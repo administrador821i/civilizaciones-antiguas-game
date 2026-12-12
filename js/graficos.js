@@ -1039,7 +1039,7 @@
         minX: -70, maxX: 70, minY: 1.5, maxY: 24, minZ: -55, maxZ: 65,
         vx: 0.65, vy: -0.55, vz: 0.3, swirl: 0.7
       });
-    } else if (civId === "maya" || civId === "angkor"){
+    } else if (civId === "chichen" || civId === "angkor"){
       // Luciérnagas y esporas doradas selváticas
       createParticleLayer(parent, {
         count: 95, seed: 601, spark: true, additive: true, size: 0.34, opacity: 0.65,
@@ -1091,7 +1091,7 @@
         { type: "rect", minX: 52, maxX: 60, minZ: -68, maxZ: 68, y: 0.02 }
       ];
       grassColor = 0x5c9434;
-    } else if (civId === "maya" || civId === "angkor" || civId === "aztec"){
+    } else if (civId === "chichen" || civId === "angkor" || civId === "tenochtitlan"){
       zones = [
         { type: "ring", rIn: 56, rOut: 82, y: 0.05 }
       ];
@@ -1282,14 +1282,14 @@
       atlantis: { sash: 0xff8c38, head: 0xf7cb45, skin: 0xd4a37d },
       egypt:    { sash: 0x1d5db8, head: 0xf4c44e, skin: 0xc6885b },
       inca:     { sash: 0xc93f2b, head: 0xd99d30, skin: 0xbd7f54 },
-      rome:     { sash: 0x9e1c24, head: 0x5c361d, skin: 0xd8a884 },
-      greece:   { sash: 0x1c4eb8, head: 0x4b3322, skin: 0xd9aa86 },
-      babylon:  { sash: 0x1146a8, head: 0x2b221a, skin: 0xc28658 },
-      changan:  { sash: 0xe2aa1e, head: 0x1e1e24, skin: 0xdab08c },
-      petra:    { sash: 0xb72c22, head: 0xf5f1e8, skin: 0xc78d62 },
-      maya:     { sash: 0x2b8a57, head: 0x1e88b8, skin: 0xb87a4e },
-      aztec:    { sash: 0xc93f2b, head: 0x2b8a57, skin: 0xb97b50 },
-      angkor:   { sash: 0xf4a428, head: 0x26201c, skin: 0xb87e52 }
+      rome:         { sash: 0x9e1c24, head: 0x5c361d, skin: 0xd8a884 },
+      athens:       { sash: 0x1c4eb8, head: 0x4b3322, skin: 0xd9aa86 },
+      babylon:      { sash: 0x1146a8, head: 0x2b221a, skin: 0xc28658 },
+      changan:      { sash: 0xe2aa1e, head: 0x1e1e24, skin: 0xdab08c },
+      petra:        { sash: 0xb72c22, head: 0xf5f1e8, skin: 0xc78d62 },
+      chichen:      { sash: 0x2b8a57, head: 0x1e88b8, skin: 0xb87a4e },
+      tenochtitlan: { sash: 0xc93f2b, head: 0x2b8a57, skin: 0xb97b50 },
+      angkor:       { sash: 0xf4a428, head: 0x26201c, skin: 0xb87e52 }
     };
     var st = styles[civId] || styles.atlantis;
 
