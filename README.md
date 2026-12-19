@@ -18,3 +18,11 @@ Abre `index.html` en el navegador. No necesita servidor ni instalación.
 ## Próximas
 
 Babilonia, Atenas, Roma, Chichén Itzá y China.
+
+## Planetas en 3D (Blender)
+
+`blender/sistema_solar.py` genera `blender/sistema_solar.blend`: el Sol, los 8 planetas, la Luna, Plutón, los anillos de Saturno y Urano y el cinturón de asteroides, con texturas propias (Gran Mancha Roja, casquetes de Marte, nubes y atmósfera de la Tierra, corazón de Plutón), rotación de cada planeta con su inclinación real y órbitas animadas en un bucle de 240 fotogramas.
+
+- Abrir: `blender/sistema_solar.blend` (las texturas van dentro del archivo).
+- Regenerar: `python blender/sistema_solar.py salida --render --anim --retratos` con el módulo `bpy` (`pip install bpy`, Python 3.11).
+- Para el juego: `assets/planetas/*.glb`, un archivo por cuerpo con su textura y su giro, listo para `GLTFLoader` de three.js.
