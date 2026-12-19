@@ -250,8 +250,10 @@ def girar(obj, eje, vueltas):
 
 
 def vueltas_orbita(dias):
-    # Comprimido: Mercurio da ~1 vuelta en 10 s, los exteriores se mueven menos pero se ve el movimiento.
-    return 4 * (88 / dias) ** 0.5  # girar() lo redondea a vueltas enteras por bucle
+    # Velocidad relativa comprimida: Mercurio da 4 vueltas en el bucle de 10 s.
+    # Limitación: girar() exige vueltas enteras (mín. 1) para que el bucle cierre, así que
+    # Marte, Júpiter, Saturno, Urano, Neptuno y Plutón dan 1 vuelta cada 10 s, no su velocidad real.
+    return 4 * (88 / dias) ** 0.5
 
 
 def vueltas_giro(horas):
