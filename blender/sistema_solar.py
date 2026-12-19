@@ -278,7 +278,7 @@ objs = {}
 for nombre, fn, r, dist, dias, horas, tilt in PLANETAS:
     piv = bpy.data.objects.new(f"Orbita_{nombre}", None)
     sc.collection.objects.link(piv)
-    piv.rotation_euler[2] = (hash(nombre) % 628) / 100  # posición inicial distinta para cada uno
+    piv.rotation_euler[2] = (sum(map(ord, nombre)) % 628) / 100  # estable entre ejecuciones (hash() cambia por proceso)  # posición inicial distinta para cada uno
     girar(piv, 2, vueltas_orbita(dias))
     eje = bpy.data.objects.new(f"Eje_{nombre}", None)  # sostiene la inclinación sin heredar el giro orbital
     sc.collection.objects.link(eje)
