@@ -238,6 +238,8 @@ def lineal(obj):
 
 
 def girar(obj, eje, vueltas):
+    # Vueltas enteras (con signo) para que la pose en el fotograma 241 sea igual a la del 1 y el bucle no salte.
+    vueltas = math.copysign(max(1, round(abs(vueltas))), vueltas)
     obj.rotation_mode = "XYZ"
     r0 = list(obj.rotation_euler)
     obj.keyframe_insert("rotation_euler", frame=1)
@@ -249,7 +251,7 @@ def girar(obj, eje, vueltas):
 
 def vueltas_orbita(dias):
     # Comprimido: Mercurio da ~1 vuelta en 10 s, los exteriores se mueven menos pero se ve el movimiento.
-    return max(0.04, (88 / dias) ** 0.5)
+    return 4 * (88 / dias) ** 0.5  # girar() lo redondea a vueltas enteras por bucle
 
 
 def vueltas_giro(horas):
