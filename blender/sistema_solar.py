@@ -425,18 +425,18 @@ bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "sistema_solar.blend"))
 print("BLEND", os.path.join(OUT, "sistema_solar.blend"))
 
 # GLB por planeta (malla + textura + su giro) para cargarlo en three.js con GLTFLoader
-for nombre in ["Sol", "Luna", "Tierra_Nubes", "Saturno_Anillos"] + [p[0] for p in PLANETAS]:
+for nombre in ["Sol", "Luna"] + [p[0] for p in PLANETAS]:
     bpy.ops.object.select_all(action="DESELECT")
     o = bpy.data.objects[nombre]
     o.select_set(True)
     if nombre == "Saturno":
         bpy.data.objects["Saturno_Anillos"].select_set(True)
+    if nombre == "Urano":
+        bpy.data.objects["Urano_Anillos"].select_set(True)
     if nombre == "Tierra":
         bpy.data.objects["Tierra_Nubes"].select_set(True)
-    if nombre in ("Saturno_Anillos", "Tierra_Nubes"):
-        continue
     bpy.ops.export_scene.gltf(filepath=os.path.join(GLB, nombre.lower() + ".glb"), use_selection=True,
-                              export_format="GLB", export_animations=True, export_image_format="JPEG")
+                              export_format="GLB", export_animations=True, export_image_format="AUTO")  # AUTO conserva el PNG con alfa en nubes y anillos
 
 if "--render" in sys.argv:
     sc.frame_set(60)
