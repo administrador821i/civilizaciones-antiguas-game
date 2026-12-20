@@ -285,18 +285,20 @@
       "}",
       "#story-title-screen.hidden{ opacity:0; pointer-events:none; visibility:hidden; }",
       ".st-title-card{",
-      "  width:min(640px, 100%); background:linear-gradient(160deg, rgba(18,24,36,.95), rgba(10,14,22,.96));",
-      "  border:1px solid rgba(244,196,84,.42); border-radius:22px; padding:30px 32px; text-align:center;",
+      "  width:min(740px, 100%); max-height:92vh; overflow-y:auto; background:linear-gradient(160deg, rgba(18,24,36,.95), rgba(10,14,22,.96));",
+      "  border:1px solid rgba(244,196,84,.42); border-radius:22px; padding:26px 30px; text-align:center;",
       "  box-shadow:0 24px 70px rgba(0,0,0,.78), 0 0 40px rgba(244,196,84,.12);",
       "}",
       ".st-kicker{ font-family:'IBM Plex Mono', monospace; font-size:11px; letter-spacing:.2em; text-transform:uppercase; color:#5eead4; margin-bottom:10px; }",
       ".st-title-card h1{ margin:0 0 10px; font-size:clamp(26px, 4.2vw, 38px); line-height:1.1; background:linear-gradient(135deg,#fff,#f4c454 65%,#ff9e44); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }",
-      ".st-sub{ margin:0 auto 20px; max-width:520px; font-size:14px; line-height:1.6; color:#cbd5e1; }",
-      ".st-acts-preview{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:24px; text-align:left; }",
-      ".st-act-pill{ background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:10px 12px; }",
-      ".st-act-pill b{ display:block; font-size:12px; color:#f4c454; margin-bottom:2px; }",
+      ".st-sub{ margin:0 auto 18px; max-width:580px; font-size:13.5px; line-height:1.58; color:#cbd5e1; }",
+      ".st-acts-preview{ display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:9px; margin-bottom:20px; text-align:left; }",
+      ".st-act-pill{ background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:9px 11px; }",
+      ".st-act-pill.cosmos{ border-color:rgba(94,234,212,.38); background:rgba(14,165,233,.08); }",
+      ".st-act-pill b{ display:block; font-size:11.5px; color:#f4c454; margin-bottom:2px; }",
+      ".st-act-pill.cosmos b{ color:#5eead4; }",
       ".st-act-pill span{ font-size:11px; color:#9aa0a6; }",
-      ".st-btn-row{ display:flex; flex-direction:column; gap:10px; max-width:340px; margin:0 auto; }",
+      ".st-btn-row{ display:flex; flex-direction:column; gap:9px; max-width:380px; margin:0 auto; }",
       ".st-btn{ border:1px solid rgba(255,255,255,.15); border-radius:12px; padding:13px 18px; font-size:14px; font-weight:700; color:#fff; background:rgba(255,255,255,.07); transition:all .16s ease; display:flex; align-items:center; justify-content:center; gap:8px; }",
       ".st-btn:hover{ transform:translateY(-1px); border-color:#8ab4f8; background:rgba(138,180,248,.16); }",
       ".st-btn.primary{ background:linear-gradient(135deg,#d99a1e,#f4c454); color:#1a1200; border-color:#ffe082; box-shadow:0 8px 24px rgba(244,196,84,.32); }",
@@ -445,17 +447,20 @@
     titleEl.id = "story-title-screen";
     titleEl.innerHTML = [
       '<div class="st-title-card">',
-      '  <div class="st-kicker">Tierra · Civilizaciones Antiguas 3D · Campaña Narrativa</div>',
+      '  <div class="st-kicker">Tierra · Civilizaciones Antiguas 3D · Saga Estelar (5 Actos)</div>',
       '  <h1>Crónicas del Primer Horizonte</h1>',
-      '  <p class="st-sub">Una anomalía de oricalco enlaza tres civilizaciones milenarias en su máximo esplendor. Encarna a la arqueoastrónoma <b>Elena Valdés</b>, detén a la <b>Orden del Eclipse</b> y restaura los Tres Sellos antes de que la memoria del pasado se desvanezca.</p>',
+      '  <p class="st-sub">Una anomalía de oricalco enlaza las civilizaciones antiguas de la Tierra con un mapa estelar hacia <b>45 Mundos Habitables</b> y <b>Zeta Reticuli</b>. Encarna a <b>Elena Valdés</b>, restaura los Tres Sellos, aborda tu nave espacial <b>«Horizonte-I»</b> y cruza la galaxia.</p>',
       '  <div class="st-acts-preview">',
       '    <div class="st-act-pill"><b>Acto I · 9600 a.C.</b><span>🔱 La Atlántida<br>El Fuego del Oricalco</span></div>',
       '    <div class="st-act-pill"><b>Acto II · 2560 a.C.</b><span>🏺 Antiguo Egipto<br>El Juramento de la Esfinge</span></div>',
       '    <div class="st-act-pill"><b>Acto III · 1470 d.C.</b><span>🦙 Machu Picchu<br>El Amarre del Sol</span></div>',
+      '    <div class="st-act-pill cosmos"><b>Acto IV · Vía Láctea</b><span>🪐 45 Mundos Habitables<br>El Puente Estelar</span></div>',
+      '    <div class="st-act-pill cosmos"><b>Acto V · 39 Años Luz</b><span>✨ Zeta Reticuli<br>Galaxias y Grupo Local</span></div>',
       '  </div>',
       '  <div class="st-btn-row">',
-      '    <button type="button" class="st-btn primary" id="st-btn-new">▶ Nueva Aventura</button>',
+      '    <button type="button" class="st-btn primary" id="st-btn-new">▶ Nueva Aventura (Desde Acto I)</button>',
       '    <button type="button" class="st-btn secondary" id="st-btn-continue">⏩ Continuar Aventura</button>',
+      '    <button type="button" class="st-btn" id="st-btn-space" style="border-color:rgba(94,234,212,.55);color:#5eead4;">🚀 Despegar al Espacio (Nave + 45 Mundos + Zeta)</button>',
       '    <button type="button" class="st-btn" id="st-btn-free">🌍 Explorar el Planeta Libremente</button>',
       '  </div>',
       '</div>'
@@ -550,6 +555,7 @@
       '  </div>',
       '  <div class="st-tabs" id="st-journal-tabs">',
       '    <button type="button" class="st-tab active" data-tab="campaign">📜 Campaña</button>',
+      '    <button type="button" class="st-tab" data-tab="space">🌌 Acto IV–V · Espacio</button>',
       '    <button type="button" class="st-tab" data-tab="relics">💎 Reliquias e Inventario</button>',
       '    <button type="button" class="st-tab" data-tab="echoes">🌍 Ecos (8 Civs)</button>',
       '    <button type="button" class="st-tab" data-tab="chars">👤 Personajes</button>',
@@ -569,6 +575,7 @@
       titleEl: titleEl,
       btnNew: document.getElementById("st-btn-new"),
       btnContinue: document.getElementById("st-btn-continue"),
+      btnSpace: document.getElementById("st-btn-space"),
       btnFree: document.getElementById("st-btn-free"),
       globePill: globePill,
       globeAct: document.getElementById("st-globe-act"),
@@ -754,11 +761,37 @@
           target: { x: -18, z: -11.5, label: "Altar del Intihuatana" }
         };
       default:
+        var wp = (window.GameWorlds && typeof window.GameWorlds.getProgress === "function")
+          ? window.GameWorlds.getProgress()
+          : null;
+        if (wp && !wp.completed){
+          var sm = window.GameWorlds.STELLAR_MISSIONS && window.GameWorlds.STELLAR_MISSIONS[wp.stepIndex];
+          var targetPlanet = sm ? sm.planet : "Próxima Centauri b";
+          return {
+            actLabel: "ACTO IV · EL PUENTE ESTELAR",
+            title: "Rumbo a " + targetPlanet,
+            desc: "Aborda tu nave espacial «Horizonte-I» ([E] junto a la nave o botón 🚀 Mi Nave) y despega hacia los 45 Mundos Habitables (" + wp.cosmicRelics + "/3 Reliquias Cósmicas).",
+            civId: null,
+            spaceTarget: "mundos",
+            target: null
+          };
+        }
+        if (wp && !wp.zetaArchiveScanned){
+          return {
+            actLabel: "ACTO V · ZETA RETICULI",
+            title: "El Archivo Galáctico",
+            desc: "Despega en «Horizonte-I» hacia el sistema binario Zeta Reticuli y la Vía Láctea 3D para registrar el Archivo Galáctico.",
+            civId: null,
+            spaceTarget: "zeta",
+            target: null
+          };
+        }
         return {
-          actLabel: "CAMPAÑA COMPLETADA",
-          title: "Primer Horizonte Sellado",
-          desc: "¡Has protegido la memoria de las 3 civilizaciones madre! Busca los 8 Ecos Históricos en el resto del planeta.",
+          actLabel: "SAGA COMPLETADA (ACTOS I–V)",
+          title: "Primer y Segundo Horizonte Sellados",
+          desc: "¡Has unido la historia de la Tierra con las estrellas! Explora libremente las 11 civilizaciones, los 45 Mundos Habitables y Zeta Reticuli.",
           civId: null,
+          spaceTarget: "mundos",
           target: null
         };
     }
@@ -1058,39 +1091,57 @@
 
   function showVictoryModal(){
     var mins = Math.max(1, Math.round(state.playTimeSec / 60));
+    var wp = (window.GameWorlds && typeof window.GameWorlds.getProgress === "function")
+      ? window.GameWorlds.getProgress()
+      : { cosmicRelics: 0, visitedPlanets: 0 };
     setStoryModalOpen(true);
     dom.modalBox.innerHTML = [
       '<div style="text-align:center;padding:6px 4px;">',
-      '  <div class="st-kicker">Final de Campaña · Crónicas del Primer Horizonte</div>',
-      '  <h2 style="font-size:28px;margin:4px 0 10px;background:linear-gradient(135deg,#fff,#f4c454,#5eead4);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">¡El Primer Horizonte Ha Sido Sellado!</h2>',
-      '  <p style="font-size:14px;line-height:1.68;color:#d2d6dc;max-width:580px;margin:0 auto 14px;">',
-      '    Al acoplarse el <b>Astrolabio de Oricalco</b>, el <b>Piramidión de Electro</b> y el <b>Disco Solar de Inti</b> sobre el Intihuatana, un haz de luz dorada une los Andes con Guiza y el océano Atlántico. La sombra de <b>Vesper</b> se disuelve entre las nubes de Huayna Picchu.',
+      '  <div class="st-kicker">Fin de los Actos I–III · Se Abre el Puente Estelar</div>',
+      '  <h2 style="font-size:27px;margin:4px 0 10px;background:linear-gradient(135deg,#fff,#f4c454,#5eead4);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">¡El Primer Horizonte Ha Sido Sellado!</h2>',
+      '  <p style="font-size:13.8px;line-height:1.65;color:#d2d6dc;max-width:590px;margin:0 auto 12px;">',
+      '    Al acoplarse el <b>Astrolabio de Oricalco</b>, el <b>Piramidión de Electro</b> y el <b>Disco Solar de Inti</b> sobre el Intihuatana, un haz dorado enlaza los Andes con Guiza y La Atlántida… pero en el cielo se proyecta un <b>mapa estelar secreto</b>: las antiguas civilizaciones trazaron una ruta hacia <b>45 Mundos Habitables</b> y las estrellas gemelas de <b>Zeta Reticuli</b>.',
       '  </p>',
-      '  <p style="font-size:13.5px;line-height:1.6;color:#5eead4;max-width:560px;margin:0 auto 18px;">',
-      '    La memoria de las civilizaciones antiguas permanece viva. Pero el planeta aún guarda <b>8 Ecos Históricos</b> en Babilonia, Roma, Atenas, Tenochtitlán, Chichén Itzá, Angkor Wat, Chang\'an y Petra esperando ser descubiertos.',
+      '  <p style="font-size:13.2px;line-height:1.58;color:#5eead4;max-width:570px;margin:0 auto 16px;">',
+      '    <b>¡Vesper ha huido al espacio profundo!</b> Tu nave exploradora <b>«Horizonte-I»</b> aguarda encendida en la plataforma de lanzamiento para iniciar el <b>Acto IV: El Puente Estelar</b> y el <b>Acto V: Zeta Reticuli y Galaxias</b>.',
       '  </p>',
-      '  <div class="st-acts-preview" style="margin-bottom:18px;">',
-      '    <div class="st-act-pill"><b>💎 Reliquias</b><span>' + countRelics() + ' / 3 Restauradas</span></div>',
+      '  <div class="st-acts-preview" style="margin-bottom:16px;">',
+      '    <div class="st-act-pill"><b>💎 Reliquias Tierra</b><span>' + countRelics() + ' / 3 Restauradas</span></div>',
       '    <div class="st-act-pill"><b>🌍 Ecos Históricos</b><span>' + countEchoes() + ' / 8 Descubiertos</span></div>',
+      '    <div class="st-act-pill cosmos"><b>🌌 Reliquias Cósmicas</b><span>' + wp.cosmicRelics + ' / 3 · ' + wp.visitedPlanets + '/45 Mundos</span></div>',
       '    <div class="st-act-pill"><b>📜 Inscripciones</b><span>' + countInscriptions() + ' / 3 · ' + mins + ' min</span></div>',
       '  </div>',
-      '  <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:14px;margin-bottom:18px;font-size:12px;line-height:1.6;color:#9aa0a6;">',
-      '    <b style="color:#f4c454;display:block;margin-bottom:4px;">CRÉDITOS</b>',
-      '    <b>Tierra · Civilizaciones Antiguas 3D — Crónicas del Primer Horizonte</b><br>',
-      '    Guion, Misiones y Sistema Narrativo: Equipo de Historia · Motor 3D: Three.js r186<br>',
-      '    Dirección Visual y Shaders: Equipo de Gráficos · Audio, Ajustes y Empaquetado: Equipo de Configuración',
+      '  <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-bottom:10px;">',
+      '    <button type="button" class="st-btn primary" id="st-vic-act4">🚀 Abordar Nave → Acto IV: 45 Mundos Habitables</button>',
+      '    <button type="button" class="st-btn secondary" id="st-vic-zeta">✨ Acto V: Zeta Reticuli y Galaxias</button>',
       '  </div>',
       '  <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">',
-      '    <button type="button" class="st-btn primary" id="st-vic-explore">🌍 Seguir Explorando las 11 Civilizaciones</button>',
+      '    <button type="button" class="st-btn" id="st-vic-explore">🌍 Seguir Explorando las 11 Civilizaciones</button>',
       '    <button type="button" class="st-btn" id="st-vic-journal">📖 Abrir Códice Completo</button>',
       '  </div>',
       '</div>'
     ].join("");
     dom.modalOverlay.classList.add("show");
+    document.getElementById("st-vic-act4").addEventListener("click", function(){
+      closeAllModals();
+      if (window.GameShip && typeof window.GameShip.launchToSpace === "function"){
+        window.GameShip.launchToSpace("mundos");
+      } else if (window.GameWorlds){
+        window.GameWorlds.startActIV();
+      }
+    });
+    document.getElementById("st-vic-zeta").addEventListener("click", function(){
+      closeAllModals();
+      if (window.GameShip && typeof window.GameShip.launchToSpace === "function"){
+        window.GameShip.launchToSpace("zeta");
+      } else if (window.GameWorlds){
+        window.GameWorlds.openZeta();
+      }
+    });
     document.getElementById("st-vic-explore").addEventListener("click", closeAllModals);
     document.getElementById("st-vic-journal").addEventListener("click", function(){
       closeAllModals();
-      openJournal("relics");
+      openJournal("space");
     });
   }
 
@@ -1111,6 +1162,10 @@
     });
 
     var html = "";
+    var wp = (window.GameWorlds && typeof window.GameWorlds.getProgress === "function")
+      ? window.GameWorlds.getProgress()
+      : { stepIndex: 0, totalMissions: 4, cosmicRelics: 0, visitedPlanets: 0, landedPlanets: 0, completed: false, endingChoice: null, zetaExplored: false, zetaArchiveScanned: false };
+
     if (currentJournalTab === "campaign"){
       var m = getMissionDescriptor();
       var acts = [
@@ -1133,6 +1188,47 @@
         html += '<button type="button" class="st-mini-btn" data-travel="' + a.id + '" style="width:100%;padding:6px;">✈️ Viajar aquí</button>';
         html += '</div>';
       });
+      // Acto IV y Acto V (Expansión Espacial)
+      html += '<div class="st-card' + (wp.completed ? ' found' : '') + '">';
+      html += '<span class="st-badge">' + (wp.completed ? '✔ Completado' : (state.act >= 4 ? '▶ En curso' : 'Desbloqueado · Nave Lista')) + '</span>';
+      html += '<h4>🪐 Acto IV · 45 Mundos Habitables</h4>';
+      html += '<p style="margin-bottom:10px;">El Puente Estelar: Próxima b, TRAPPIST-1 e, K2-18 b y Kepler-442 b (' + wp.cosmicRelics + '/3 Reliquias Cósmicas).</p>';
+      html += '<button type="button" class="st-mini-btn" data-space-launch="mundos" style="width:100%;padding:6px;border-color:#5eead4;color:#5eead4;">🚀 Despegar con Horizonte-I</button>';
+      html += '</div>';
+
+      html += '<div class="st-card' + (wp.zetaArchiveScanned ? ' found' : '') + '">';
+      html += '<span class="st-badge">' + (wp.zetaArchiveScanned ? '✔ Archivo Registrado' : (wp.zetaExplored ? '▶ Explorado' : 'Epílogo Galáctico')) + '</span>';
+      html += '<h4>✨ Acto V · Zeta Reticuli y Galaxias</h4>';
+      html += '<p style="margin-bottom:10px;">Sistema binario Zeta Reticuli, Barnard, Tau Ceti, Vía Láctea 3D y el Grupo Local.</p>';
+      html += '<button type="button" class="st-mini-btn" data-space-launch="zeta" style="width:100%;padding:6px;border-color:#c4b5fd;color:#c4b5fd;">✨ Saltar a Zeta Reticuli</button>';
+      html += '</div>';
+      html += '</div>';
+    } else if (currentJournalTab === "space"){
+      var missions = (window.GameWorlds && window.GameWorlds.STELLAR_MISSIONS) ? window.GameWorlds.STELLAR_MISSIONS : [];
+      var wState = (window.GameWorlds && typeof window.GameWorlds.getState === "function") ? window.GameWorlds.getState() : { completedMissions: {} };
+      html += '<div class="st-card found" style="margin-bottom:12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">';
+      html += '<div><span class="st-badge">NAVE EXPLORADORA «HORIZONTE-I»</span>';
+      html += '<h4 style="margin-top:6px;">🌌 Expedición Interestelar (Actos IV – V)</h4>';
+      html += '<p>Mundos visitados: <b>' + wp.visitedPlanets + '/45</b> · Aterrizajes: <b>' + wp.landedPlanets + '</b> · Reliquias Cósmicas: <b>' + wp.cosmicRelics + '/3</b>' + (wp.endingChoice ? (' · Final: <b>' + (wp.endingChoice === "sealed_sanctuary" ? "El Santuario Sellado" : "El Faro Abierto") + '</b>') : '') + '</p></div>';
+      html += '<button type="button" class="st-mini-btn" id="st-open-ship-pc" style="padding:8px 13px;border-color:#f4c454;color:#f4c454;">🕹️ Abordar Nave «Horizonte-I»</button>';
+      html += '</div>';
+
+      html += '<div class="st-grid">';
+      missions.forEach(function(sm){
+        var done = !!(wState.completedMissions && wState.completedMissions[sm.id]);
+        html += '<div class="st-card' + (done ? ' found' : '') + '">';
+        html += '<span class="st-badge">' + (done ? '✔ COMPLETADO' : ('DESTINO ' + (sm.index + 1) + '/4')) + ' · ' + sm.earthLink + '</span>';
+        html += '<h4>' + sm.relicIcon + ' ' + sm.planet + '</h4>';
+        html += '<p style="margin-bottom:8px;"><b>' + sm.title + ':</b> ' + sm.objective + '</p>';
+        html += '<button type="button" class="st-mini-btn" data-planet-jump="' + sm.planet + '" style="width:100%;padding:6px;">🚀 Saltar a ' + sm.planet + '</button>';
+        html += '</div>';
+      });
+      html += '<div class="st-card' + (wp.zetaArchiveScanned ? ' found' : '') + '">';
+      html += '<span class="st-badge">' + (wp.zetaArchiveScanned ? '✔ ARCHIVO REGISTRADO' : 'ACTO V · 39 AÑOS LUZ') + '</span>';
+      html += '<h4>✨ Zeta Reticuli y Vía Láctea 3D</h4>';
+      html += '<p style="margin-bottom:8px;">Explora las estrellas gemelas de Zeta Reticuli, Estrella de Barnard, Epsilon Eridani, Tau Ceti y el Grupo Local de Galaxias.</p>';
+      html += '<button type="button" class="st-mini-btn" data-space-launch="zeta" style="width:100%;padding:6px;border-color:#c4b5fd;color:#c4b5fd;">✨ Despegar a Zeta Reticuli</button>';
+      html += '</div>';
       html += '</div>';
     } else if (currentJournalTab === "relics"){
       html += '<div class="st-kicker" style="text-align:left;margin:4px 0 8px;">Reliquias Principales (' + countRelics() + '/3)</div>';
@@ -1202,6 +1298,36 @@
         travelToCiv(btn.getAttribute("data-travel"));
       });
     });
+    dom.journalContent.querySelectorAll("[data-space-launch]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var target = btn.getAttribute("data-space-launch");
+        closeAllModals();
+        if (window.GameShip && typeof window.GameShip.launchToSpace === "function"){
+          window.GameShip.launchToSpace(target);
+        } else if (window.GameWorlds){
+          if (target === "zeta") window.GameWorlds.openZeta();
+          else window.GameWorlds.open();
+        }
+      });
+    });
+    dom.journalContent.querySelectorAll("[data-planet-jump]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var pName = btn.getAttribute("data-planet-jump");
+        closeAllModals();
+        if (window.GameWorlds && typeof window.GameWorlds.open === "function"){
+          window.GameWorlds.open(pName, "orbit");
+        }
+      });
+    });
+    var shipPcBtn = document.getElementById("st-open-ship-pc");
+    if (shipPcBtn){
+      shipPcBtn.addEventListener("click", function(){
+        closeAllModals();
+        if (window.GameShip && typeof window.GameShip.openFlightComputer === "function"){
+          window.GameShip.openFlightComputer();
+        }
+      });
+    }
     var rv = document.getElementById("st-replay-victory");
     if (rv) rv.addEventListener("click", function(){ closeAllModals(); showVictoryModal(); });
   }
@@ -1954,8 +2080,22 @@
     dom.globeAct.textContent = m.actLabel;
     dom.globeObj.textContent = m.title;
 
-    // Mostrar botón rápido de viaje si el objetivo activo está en otra civilización
-    if (m.civId && civ && civ.id !== m.civId){
+    // Mostrar botón rápido de viaje si el objetivo activo está en otra civilización o en el espacio (Acto IV–V)
+    if (m.spaceTarget && !m.civId){
+      dom.hudTravel.style.display = "block";
+      dom.hudTravel.textContent = m.spaceTarget === "zeta"
+        ? "✨ Despegar a Zeta Reticuli (Acto V)"
+        : "🚀 Despegar a 45 Mundos (Acto IV)";
+      dom.hudTravel.onclick = function(){
+        if (window.GameShip && typeof window.GameShip.launchToSpace === "function"){
+          window.GameShip.launchToSpace(m.spaceTarget);
+        } else if (window.GameWorlds){
+          if (m.spaceTarget === "zeta") window.GameWorlds.openZeta();
+          else window.GameWorlds.open();
+        }
+      };
+      dom.hudTracker.style.display = "none";
+    } else if (m.civId && civ && civ.id !== m.civId){
       var targetCiv = getCivById(m.civId);
       dom.hudTravel.style.display = "block";
       dom.hudTravel.textContent = "✈️ Viajar a " + (targetCiv ? targetCiv.shortName : m.civId);
@@ -2005,9 +2145,32 @@
     dom.btnContinue.addEventListener("click", function(){
       dom.titleEl.classList.add("hidden");
       var m = getMissionDescriptor();
-      travelToCiv(m.civId || "atlantis");
+      if (m.spaceTarget && !m.civId){
+        if (window.GameShip && typeof window.GameShip.openFlightComputer === "function"){
+          window.GameShip.openFlightComputer();
+        } else if (window.GameWorlds){
+          if (m.spaceTarget === "zeta") window.GameWorlds.openZeta();
+          else window.GameWorlds.open();
+        }
+      } else {
+        travelToCiv(m.civId || "atlantis");
+      }
       showToast("Partida reanudada: " + m.title, "🧭");
     });
+
+    if (dom.btnSpace){
+      dom.btnSpace.addEventListener("click", function(){
+        state.started = true;
+        saveState();
+        dom.titleEl.classList.add("hidden");
+        updateHUD();
+        if (window.GameShip && typeof window.GameShip.openFlightComputer === "function"){
+          window.GameShip.openFlightComputer();
+        } else if (window.GameWorlds){
+          window.GameWorlds.open();
+        }
+      });
+    }
 
     dom.btnFree.addEventListener("click", function(){
       state.started = true;
@@ -2021,6 +2184,13 @@
       var m = getMissionDescriptor();
       if (!state.prologueSeen){
         showPrologueModal();
+      } else if (m.spaceTarget && !m.civId){
+        if (window.GameShip && typeof window.GameShip.launchToSpace === "function"){
+          window.GameShip.launchToSpace(m.spaceTarget);
+        } else if (window.GameWorlds){
+          if (m.spaceTarget === "zeta") window.GameWorlds.openZeta();
+          else window.GameWorlds.open();
+        }
       } else {
         travelToCiv(m.civId || "atlantis");
       }
@@ -2059,6 +2229,8 @@
         return;
       }
       if (k === "j" && dom.titleEl.classList.contains("hidden")){
+        if (window.GameWorlds && window.GameWorlds.isOpen && window.GameWorlds.isOpen()) return;
+        if (window.GameShip && ((window.GameShip.isFlying && window.GameShip.isFlying()) || (window.GameShip.isModalOpen && window.GameShip.isModalOpen()))) return;
         if (dom.journalOverlay.classList.contains("show")){
           closeAllModals();
         } else if (!storyModalOpen){
@@ -2173,10 +2345,16 @@
     resetSave: function(){
       state = cloneDefault();
       try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      if (window.GameWorlds && typeof window.GameWorlds.resetSave === "function"){
+        try { window.GameWorlds.resetSave(); } catch (e) {}
+      }
       updateTitleButtons();
       rebuildStoryEntities();
       updateHUD();
       showToast("Progreso de historia reiniciado.", "🔄");
+    },
+    refreshHUD: function(){
+      updateHUD();
     },
     openJournal: function(tab){
       openJournal(tab);

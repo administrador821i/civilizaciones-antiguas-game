@@ -1,28 +1,24 @@
-# Civilizaciones Antiguas
+# Civilizaciones Antiguas y Universo 3D
 
-Un planeta Tierra estilo Google Earth donde las civilizaciones antiguas están recreadas en su esplendor, tal como eran antes de desaparecer, y se pueden explorar por dentro como en un juego.
+Experiencia 3D unificada en el navegador (Three.js / WebGL + activos Blender 5.3 GLB+LOD): explora la Tierra con **11 civilizaciones antiguas en su apogeo**, el **Grupo Local (6 galaxias)**, el **Sistema Solar 3D** y mundos habitables reales con entrada atmosférica en vivo y aterrizaje libre.
 
 ## Cómo jugar
 
-Abre `index.html` en el navegador. No necesita servidor ni instalación.
+- **Opción rápida**: abre `http://localhost:8080/index.html` ejecutando `INICIAR_JUEGO_HD.bat` (o `python servidor_hd.py`). Es necesario servirlo por HTTP local para cargar los modelos `.glb`.
+- **Controles principales**:
+  - `☰ Mundos`: único menú desplegable para viajar entre galaxias, sistemas y planetas.
+  - `WASD` / Flechas / `Scroll`: volar o caminar.
+  - `V`: alternar entre **vuelo libre** y **caminata a pie** en cualquier planeta sólido.
+  - `Espacio`: subir en vuelo / saltar a pie. `Q` / `C`: descender y **aterrizar donde quieras**.
+  - `E`: interactuar, escanear anomalías o despegar junto a la nave `Horizonte-I`.
 
-- Gira y acerca el planeta, busca una civilización o usa la línea de tiempo por eras.
-- Entra a cada civilización y explora su interior: camina (WASD o el control en pantalla), vista aérea, tour automático o salta directo a los puntos de interés.
+## Contenido unificado
 
-## Civilizaciones incluidas
+### 11 Civilizaciones Antiguas (Blender 5.3 GLB + LOD)
+Atlántida, Antiguo Egipto (Guiza completa: 3 pirámides, Esfinge pintada `esfinge_perfecta`, pilono, colosos, obeliscos, calzada y palmeras), Machu Picchu (Inca), Babilonia, Atenas, Roma, Tenochtitlán, Chichén Itzá, Angkor Wat, Chang'an y Petra.
 
-- **Atlántida** — isla de anillos con el Templo de Poseidón.
-- **Antiguo Egipto** — Giza: pirámides de caliza blanca con piramidión dorado, la Gran Esfinge completa, la calzada procesional, el templo del valle y el Nilo con felucas.
-- **Machu Picchu** — ciudadela inca con techos de ichu y terrazas de cultivo.
-
-## Próximas
-
-Babilonia, Atenas, Roma, Chichén Itzá y China.
-
-## Planetas en 3D (Blender)
-
-`blender/sistema_solar.py` genera `blender/sistema_solar.blend`: el Sol, los 8 planetas, la Luna, Plutón, los anillos de Saturno y Urano y el cinturón de asteroides, con texturas propias (Gran Mancha Roja, casquetes de Marte, nubes y atmósfera de la Tierra, corazón de Plutón), rotación de cada planeta con su inclinación real y órbitas animadas en un bucle de 240 fotogramas.
-
-- Abrir: `blender/sistema_solar.blend` (las texturas van dentro del archivo).
-- Regenerar: `python blender/sistema_solar.py salida --render --anim --retratos` con el módulo `bpy` (`pip install bpy`, Python 3.11).
-- Para el juego: `assets/planetas/*.glb`, un archivo por cuerpo con su textura y su giro, listo para `GLTFLoader` de three.js.
+### Mundos Planetarios y Universo 3D
+- **6 Galaxias** y **sistemas multi-estelares reales** sobre espacio profundo (`#000103`), con **ruido 3D isotrópico sin costuras** y **nubes ciclónicas animadas en vivo** (GLSL).
+- **Próxima Centauri b**: entrada atmosférica con cúpula ciclónica 3D, cañón volcánico, río oscuro reflectante, rocas de basalto y vuelo/aterrizaje libre (sin vista interior `Corte 3D`).
+- **Sgr A\* Arenis** (`calido_arido/` — 44 GLB+LOD + nave platinada), **Gliese 667 C c** (`gliese_667/` — 28 GLB+LOD) y **Kepler-442 b** (`kepler_442b/` — 30 GLB+LOD) con hemisferios 360° completos.
+- **Planetas del Sistema Solar en 3D (PR #3)**: `assets/planetas/*.glb` y `blender/sistema_solar.py` / `sistema_solar.blend` (Sol, 8 planetas, Luna, Plutón, anillos de Saturno y Urano).

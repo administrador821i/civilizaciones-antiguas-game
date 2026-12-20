@@ -20,6 +20,8 @@
 
   var DEFAULT_SETTINGS = {
     quality: "auto", // auto | bajo | medio | alto | ultra
+    resMode: "nativa", // nativa | 4k | dinamica (GameGraphics.setResolutionMode)
+    haptics: true,
     masterVol: 0.75,
     musicVol: 0.55,
     sfxVol: 0.80,
@@ -89,6 +91,11 @@
       tabSave: "Partida",
       lblQuality: "Calidad Gráfica",
       lblQualityAuto: "Automática",
+      lblRes: "Resolución de render",
+      rNativa: "Nativa",
+      r4k: "4K",
+      rDinamica: "Dinámica (auto FPS)",
+      lblHaptics: "Vibración del mando",
       qBajo: "Bajo",
       qMedio: "Medio",
       qAlto: "Alto",
@@ -141,6 +148,11 @@
       tabSave: "Save Data",
       lblQuality: "Graphics Quality",
       lblQualityAuto: "Automatic",
+      lblRes: "Render resolution",
+      rNativa: "Native",
+      r4k: "4K",
+      rDinamica: "Dynamic (auto FPS)",
+      lblHaptics: "Gamepad vibration",
       qBajo: "Low",
       qMedio: "Medium",
       qAlto: "High",
@@ -245,8 +257,36 @@
         console.warn("[Config] Error aplicando calidad:", err);
       }
     }
+    applyResolutionSetting();
     try {
       window.dispatchEvent(new CustomEvent("game:qualitychange", { detail: { quality: q, mode: settings.quality } }));
+    } catch (_) {}
+  }
+
+  // Resolución de render: nativa | 4k | dinamica (contrato con GameGraphics, ver tablero #12)
+  function applyResolutionSetting() {
+    var G = window.GameGraphics;
+    if (!G || typeof G.setResolutionMode !== "function") return;
+    try {
+      G.setResolutionMode(settings.resMode);
+    } catch (err) {
+      console.warn("[Config] Error aplicando resolución:", err);
+    }
+  }
+
+  // Vibración del mando (Gamepad Haptics), solo si hay mando con actuador
+  function rumble(strong, weak, ms) {
+    if (!settings.haptics || !navigator || typeof navigator.getGamepads !== "function") return;
+    try {
+      var pads = navigator.getGamepads() || [];
+      for (var i = 0; i < pads.length; i++) {
+        var gp = pads[i];
+        var act = gp && (gp.vibrationActuator || (gp.hapticActuators && gp.hapticActuators[0]));
+        if (act && typeof act.playEffect === "function") {
+          act.playEffect("dual-rumble", { duration: ms, strongMagnitude: strong, weakMagnitude: weak });
+          return;
+        }
+      }
     } catch (_) {}
   }
 
@@ -474,6 +514,9 @@
     }
 
     function playSfx(name) {
+      if (name === "relic") rumble(0.7, 0.9, 260);
+      else if (name === "interact") rumble(0.3, 0.5, 90);
+      else if (name === "jump") rumble(0.15, 0.25, 60);
       if (!unlocked || settings.muted || !ensureContext()) return;
       if (ctx.state === "suspended") ctx.resume().catch(function () {});
       var now = ctx.currentTime;
@@ -776,6 +819,14 @@
               '<button type="button" class="cfg-q-btn" data-q="ultra" id="cfg-q-ultra"></button>' +
             '</div>' +
           '</div>' +
+          '<div class="cfg-row" style="flex-direction:column;align-items:stretch;">' +
+            '<label id="cfg-lbl-res"></label>' +
+            '<div class="cfg-q-group" id="cfg-res-group">' +
+              '<button type="button" class="cfg-q-btn" data-res="nativa" id="cfg-res-nativa"></button>' +
+              '<button type="button" class="cfg-q-btn" data-res="4k" id="cfg-res-4k"></button>' +
+              '<button type="button" class="cfg-q-btn" data-res="dinamica" id="cfg-res-dinamica"></button>' +
+            '</div>' +
+          '</div>' +
           '<div class="cfg-row">' +
             '<label for="cfg-chk-fps" id="cfg-lbl-fps"></label>' +
             '<input type="checkbox" id="cfg-chk-fps" />' +
@@ -798,6 +849,7 @@
         '</div>' +
         '<div class="cfg-panel" data-cfg-panel="controls">' +
           '<div class="cfg-row"><label id="cfg-lbl-sens"></label><input type="range" class="cfg-range" id="cfg-sens" min="30" max="250" /><span class="val" id="cfg-sens-v"></span></div>' +
+          '<div class="cfg-row"><label for="cfg-chk-haptics" id="cfg-lbl-haptics"></label><input type="checkbox" id="cfg-chk-haptics" /></div>' +
           '<div style="font-size:11.5px;color:#9aa0a6;" id="cfg-lbl-keybinds"></div>' +
           '<div id="cfg-keybind-list" style="display:flex;flex-direction:column;gap:6px;"></div>' +
           '<button type="button" class="cfg-menu-btn" id="cfg-btn-reset-keys"></button>' +
@@ -843,6 +895,11 @@
     setTxt("cfg-q-ultra", t("qUltra"));
     setTxt("cfg-lbl-fps", t("lblShowFps"));
     setTxt("cfg-lbl-lang", t("lblLang"));
+    setTxt("cfg-lbl-res", t("lblRes"));
+    setTxt("cfg-res-nativa", t("rNativa"));
+    setTxt("cfg-res-4k", t("r4k"));
+    setTxt("cfg-res-dinamica", t("rDinamica"));
+    setTxt("cfg-lbl-haptics", t("lblHaptics"));
 
     var hwBox = document.getElementById("cfg-hw-box");
     if (hwBox) {
@@ -925,6 +982,11 @@
     document.querySelectorAll("[data-lang]").forEach(function (b) {
       b.classList.toggle("active", b.getAttribute("data-lang") === settings.lang);
     });
+    document.querySelectorAll("#cfg-res-group [data-res]").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-res") === settings.resMode);
+    });
+    var hapChk = document.getElementById("cfg-chk-haptics");
+    if (hapChk) hapChk.checked = !!settings.haptics;
     var setVal = function (id, v) { var el = document.getElementById(id); if (el) el.value = v; };
     var setTxt = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
     var setChk = function (id, v) { var el = document.getElementById(id); if (el) el.checked = !!v; };
@@ -1011,6 +1073,22 @@
       saveSettings();
       syncInputsFromSettings();
       applyQualitySetting();
+    });
+
+    // Resolución (nativa / 4K / dinámica) y vibración
+    document.getElementById("cfg-res-group").addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-res]");
+      if (!btn) return;
+      AudioEngine.playSfx("click");
+      settings.resMode = btn.getAttribute("data-res");
+      saveSettings();
+      syncInputsFromSettings();
+      applyResolutionSetting();
+    });
+    document.getElementById("cfg-chk-haptics").addEventListener("change", function () {
+      settings.haptics = !!this.checked;
+      saveSettings();
+      if (settings.haptics) rumble(0.5, 0.5, 140);
     });
 
     // Language buttons
