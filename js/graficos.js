@@ -2103,7 +2103,7 @@
         colorA: 0xffb7d0, colorB: 0xffe6f0,
         minX: -70, maxX: 70, minY: 1.5, maxY: 24, minZ: -55, maxZ: 65, vx: 0.65, vy: -0.55, vz: 0.3, swirl: 0.7
       });
-    } else if (civId === "maya" || civId === "angkor"){
+    } else if (civId === "chichen" || civId === "angkor"){
       createParticleLayer(parent, {
         count: 110, seed: 601, spark: true, additive: true, size: 0.34, opacity: 0.68,
         colorA: 0xd8ff78, colorB: 0xffe066,
@@ -2139,7 +2139,7 @@
     } else if (civId === "egypt"){
       zones = [{ type: "rect", minX: 52.5, maxX: 60.5, minZ: -68, maxZ: 68, y: 0.02 }];
       grassColor = 0x5c9434; flowerColor = 0xfff0a8;
-    } else if (civId === "maya" || civId === "angkor" || civId === "aztec"){
+    } else if (civId === "chichen" || civId === "angkor" || civId === "tenochtitlan"){
       zones = [{ type: "ring", rIn: 56, rOut: 82, y: 0.05 }];
       grassColor = 0x387d34; flowerColor = 0xffb74d;
     } else {

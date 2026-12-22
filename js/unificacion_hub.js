@@ -250,6 +250,7 @@
         '<div class="uh-brand"><h3>☰ Universo &amp; Civilizaciones 3D</h3><small>Portal Unificado · 11 Civs GLB+LOD</small></div>' +
         '<div class="uh-head-acts">' +
           '<a class="uh-pill" href="index.html" title="Ir al Portal Unificado">🏠 Portal</a>' +
+          '<a class="uh-pill" href="Edicion-Unificada.html" title="Jugar Edición Unificada: Reloj Cósmico y Éxodo">⏳ Éxodo</a>' +
           '<button type="button" class="uh-pill" id="uh-clean-btn" title="Oculta paneles secundarios para vista limpia">✨ Limpio</button>' +
           '<button type="button" class="uh-pill" id="uh-close-btn" aria-label="Cerrar">✕</button>' +
         '</div>' +

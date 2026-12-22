@@ -1,0 +1,172 @@
+:root {
+  --hud-bg: rgba(11, 16, 28, 0.78);
+  --hud-border: rgba(245, 197, 94, 0.32);
+  --hud-gold: #f5c55e;
+  --hud-cyan: #38bdf8;
+  --hud-text: #f1f5f9;
+  --hud-muted: #94a3b8;
+}
+
+#hud-universo {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  color: var(--hud-text);
+  z-index: 20;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: 16px;
+  gap: 14px;
+  transition: opacity 0.25s ease;
+}
+
+.panel-astrolabio {
+  pointer-events: auto;
+  background: var(--hud-bg);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
+  padding: 12px 16px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.barra-cosmica {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.control-tiempo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.control-tiempo input[type="range"] {
+  accent-color: var(--hud-gold);
+  width: 150px;
+  cursor: pointer;
+}
+
+.alineaciones-activas {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.chip-alineacion {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 6px 10px;
+  min-width: 165px;
+  font-size: 0.78rem;
+}
+
+.chip-alineacion.resonancia {
+  border-color: var(--hud-gold);
+  box-shadow: 0 0 14px rgba(245, 197, 94, 0.35);
+}
+
+.barra-progreso {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  margin-top: 5px;
+  overflow: hidden;
+}
+
+.barra-progreso > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--hud-cyan), var(--hud-gold));
+  transition: width 0.2s ease;
+}
+
+.zona-central {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  overflow: hidden;
+}
+
+.panel-lateral {
+  width: 315px;
+  max-height: calc(100vh - 155px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.panel-lateral h3 {
+  margin: 0 0 4px;
+  font-size: 0.92rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--hud-gold);
+  border-bottom: 1px solid var(--hud-border);
+  padding-bottom: 6px;
+}
+
+.tarjeta-item {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 0.83rem;
+}
+
+.acciones-tarjeta {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-hud {
+  background: rgba(245, 197, 94, 0.16);
+  color: var(--hud-gold);
+  border: 1px solid var(--hud-gold);
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.btn-hud:hover:not(:disabled) {
+  background: rgba(245, 197, 94, 0.32);
+}
+
+.btn-hud:disabled {
+  cursor: not-allowed;
+}
+
+.btn-hud.exodo {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(245, 197, 94, 0.32));
+  color: #fff;
+  font-weight: 600;
+}
+
+.notificacion-banner {
+  pointer-events: auto;
+  justify-self: center;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid var(--hud-gold);
+  color: var(--hud-gold);
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+.notificacion-banner.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
