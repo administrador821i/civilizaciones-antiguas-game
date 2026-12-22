@@ -428,7 +428,7 @@
 
   function crearAgua(THREE) {
     function* lamina(altura, xs, zs) {
-      var prof = [], g = yield* rejilla(THREE, xs, zs, function (x, z) { prof.push(AGUA - altura(x, z)); return AGUA; }, function (k) { return prof[k] > -0.03; });
+      var prof = [], g = yield* rejilla(THREE, xs, zs, function (x, z) { var l = Math.abs(x) - LADO; prof.push(l > 0 ? (15 - Math.abs(z - rioLejos(x))) * 0.1 : AGUA - altura(x, z)); return AGUA + Math.max(0, l) * 0.002; }, function (k) { return prof[k] > -0.03; });
       g.setAttribute("aProf", new THREE.BufferAttribute(new Float32Array(prof), 1));
       var p = g.attributes.position, fl = new Float32Array(p.count * 3); // mapa de corriente: dirección, rapidez y espuma
       for (var i = 0; i < p.count; i++) { if (i % 400 === 0) yield; corriente(p.getX(i), p.getZ(i), fl, i * 3); }
@@ -457,7 +457,7 @@
         "  vec3 H=normalize(V+uSolDir); float sp=pow(max(dot(N,H),0.),700.)*2.5;",
         "  float esp=(1.-smoothstep(0.,.055,vProf+(rr(p*5.+t*.4)-.5)*.05))*smoothstep(-.02,.012,vProf)*.22;", // hilo húmedo en la orilla
         "  float e1=(rr(pa*1.7+rr(pa*4.)*.8)*.45+rr(pa*4.6)*.33+rr(pa*11.)*.22)*wa+(rr(pb*1.7+rr(pb*4.)*.8)*.45+rr(pb*4.6)*.33+rr(pb*11.)*.22)*wb; e1=mix(.5,e1,1.35); float or=smoothstep(.9,.0,vProf)*smoothstep(.5,1.1,ve)*.5; esp=max(esp,smoothstep(.66-vFl.z*.50-or*.35,1.0-vFl.z*.35,e1)*min(1.,vFl.z*1.4+or+smoothstep(.95,1.5,ve)*.35)*.7);", // espuma que la corriente estira
-        "  float a=clamp(F*1.12+.015,0.,1.); float b=smoothstep(-.005,.05,vProf);",
+        "  float a=clamp(F*1.12+.015,0.,1.); float b=smoothstep(-.005,.05,vProf)*(1.-smoothstep(480.,630.,abs(vW.x)));",
         "  gl_FragColor=vec4((R*a+uSolCol*sp*F*2.2+vec3(.55,.62,.6)*esp)*b, max(a,esp)*b);",
         "  #include <tonemapping_fragment>",
         "  #include <colorspace_fragment>",
@@ -497,7 +497,7 @@
       dentro = false;
     }
     m.userData.montar = function* (altura) {
-      var L = [[ejes(-98, 98, -16, 32, 0.6, 1.4), ejes(18, 72, 18, 72, 0.6, 0.6)], [ejes(-LADO, -98, 0, 0, 1, 1.4), ejes(10, 74, 0, 0, 1, 0.9)], [ejes(98, LADO, 0, 0, 1, 1.4), ejes(8, 86, 0, 0, 1, 0.9)]];
+      var L = [[ejes(-98, 98, -16, 32, 0.6, 1.4), ejes(18, 72, 18, 72, 0.6, 0.6)], [ejes(-LADO, -98, 0, 0, 1, 1.4), ejes(10, 74, 0, 0, 1, 0.9)], [ejes(98, LADO, 0, 0, 1, 1.4), ejes(8, 86, 0, 0, 1, 0.9)], [ejes(-640, -LADO, 0, 0, 10, 10), ejes(0, 120, 0, 0, 3, 3)], [ejes(LADO, 640, 0, 0, 10, 10), ejes(0, 120, 0, 0, 3, 3)]]; // las dos últimas siguen por la lejanía
       for (var i = 0; i < L.length; i++) { var l = new THREE.Mesh(yield* lamina(altura, L[i][0], L[i][1]), mat); l.renderOrder = 1; l.onBeforeRender = reflejar; m.add(l); }
     };
     return m;
