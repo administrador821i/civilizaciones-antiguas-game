@@ -326,7 +326,7 @@
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor
     });
     var m = new THREE.Mesh(g, mat);
-    m.name = "trozo_agua"; m.renderOrder = 1; m.userData.ocultar = []; m.userData.cada = 1; var cuadro = 0;
+    m.name = "trozo_agua"; m.renderOrder = 1; m.userData.ocultar = []; m.userData.detalle = []; m.userData.cada = 1; var cuadro = 0;
     var cam = new THREE.PerspectiveCamera(), plano = new THREE.Plane(), v4 = new THREE.Vector4(), q = new THREE.Vector4(), dir = new THREE.Vector3(), ojo = new THREE.Vector3(), rot = new THREE.Matrix4(), dentro = false;
     m.onBeforeRender = function (R, escena, camara) {
       ojo.setFromMatrixPosition(camara.matrixWorld);
@@ -348,9 +348,11 @@
       v4.multiplyScalar(2 / v4.dot(q));
       e[2] = v4.x; e[6] = v4.y; e[10] = v4.z + 1; e[14] = v4.w;
       var antes = R.getRenderTarget(), sombra = R.shadowMap.autoUpdate, oc = m.userData.ocultar, vis = oc.map(function (o) { var w = o.visible; o.visible = false; return w; });
+      var det = m.userData.detalle, alto = det.map(function (d) { var w = d.alto.visible; if (w) { d.alto.visible = false; d.bajo.visible = true; } return w; }); // el reflejo ondulado no necesita el detalle fino
       m.visible = false; R.shadowMap.autoUpdate = false;
       R.setRenderTarget(rt); R.clear(); R.render(escena, cam);
       R.shadowMap.autoUpdate = sombra; R.setRenderTarget(antes); m.visible = true;
+      det.forEach(function (d, i) { if (alto[i]) { d.alto.visible = true; d.bajo.visible = false; } });
       oc.forEach(function (o, i) { o.visible = vis[i]; });
       if (camara.viewport) R.state.viewport(camara.viewport);
       dentro = false;
@@ -359,10 +361,10 @@
   }
 
   /** mechón de briznas curvas de geometría maciza: nítido de cerca y sin transparencias que ordenar */
-  function crearCesped(THREE, semilla, n, radio, alto) {
+  function crearCesped(THREE, semilla, n, radio, alto, ancho) {
     var R = azar(semilla), pos = [], nor = [], uv = [], ao = [], idx = [];
     for (var b = 0; b < n; b++) {
-      var a = R() * 6.283, d = Math.sqrt(R()) * radio, x = Math.cos(a) * d, z = Math.sin(a) * d, h = alto * (0.45 + R() * 0.75), g = R() * 6.283, cae = h * (0.15 + R() * 0.7), an = 0.007 + R() * 0.007, k0 = pos.length / 3, tono = R();
+      var a = R() * 6.283, d = Math.sqrt(R()) * radio, x = Math.cos(a) * d, z = Math.sin(a) * d, h = alto * (0.45 + R() * 0.75), g = R() * 6.283, cae = h * (0.15 + R() * 0.7), an = (0.007 + R() * 0.007) * (ancho || 1), k0 = pos.length / 3, tono = R();
       for (var k = 0; k < 4; k++) {
         var t = k / 3, c = cae * t * t, w = an * (1 - t * t * 0.9), px = x + Math.cos(g) * c, pz = z + Math.sin(g) * c, y = h * t * (1 - 0.25 * t * cae / h);
         for (var l = -1; l < 2; l += 2) { pos.push(px - Math.sin(g) * w * l, y, pz + Math.cos(g) * w * l); nor.push(Math.cos(a) * 0.35, 0.9, Math.sin(a) * 0.35); uv.push(tono, t); ao.push(0.30 + 0.75 * t, t * t, 0); }
@@ -373,6 +375,34 @@
     G.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     G.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); G.setAttribute("aAO", new THREE.Float32BufferAttribute(ao, 3)); G.setIndex(idx);
     return [{ nombre: "cesped", mat: "brizna", geo: G }];
+  }
+
+  /** versión lejana de una planta de tarjetas: cada tarjeta curva de 9 vértices pasa a ser un rectángulo de 2 triángulos */
+  function simplificarHojas(THREE, geo) {
+    var a = geo.attributes, idx = [], n = a.position.count, ix = geo.index, i0 = ix.getX(0), i1 = ix.getX(1), i2 = ix.getX(2), u = a.uv;
+    var giro = (u.getX(i1) - u.getX(i0)) * (u.getY(i2) - u.getY(i0)) - (u.getY(i1) - u.getY(i0)) * (u.getX(i2) - u.getX(i0)) > 0; // mismo lado que el original
+    for (var k = 0; k < n; k += 9) {
+      var c = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(function (s) { // esquinas de la tarjeta, por sus coordenadas de textura
+        var m = -1e9, q = k; for (var i = k; i < k + 9; i++) { var v = a.uv.getX(i) * s[0] + a.uv.getY(i) * s[1]; if (v > m) { m = v; q = i; } } return q;
+      });
+      if (giro) idx.push(c[0], c[1], c[2], c[2], c[1], c[3]); else idx.push(c[0], c[2], c[1], c[2], c[3], c[1]);
+    }
+    return conIndice(THREE, geo, idx);
+  }
+  function conIndice(THREE, geo, idx) {
+    var a = geo.attributes, g = new THREE.BufferGeometry(); Object.keys(a).forEach(function (q) { g.setAttribute(q, a[q]); }); g.setIndex(idx); return g;
+  }
+  /** versión lejana del ramaje: solo el tronco y las ramas más largas, que son las que asoman entre la copa */
+  function podar(THREE, geo) {
+    var ix = geo.index.array, p = geo.attributes.position, raiz = [], cajas = {};
+    function f(i) { while (raiz[i] !== i) i = raiz[i] = raiz[raiz[i]]; return i; }
+    for (var i = 0; i < p.count; i++) raiz.push(i);
+    for (i = 0; i < ix.length; i += 3) { raiz[f(ix[i + 1])] = f(ix[i]); raiz[f(ix[i + 2])] = f(ix[i]); }
+    for (i = 0; i < p.count; i++) { var k = f(i); (cajas[k] || (cajas[k] = new THREE.Box3())).expandByPoint(new THREE.Vector3().fromBufferAttribute(p, i)); }
+    var orden = Object.keys(cajas).sort(function (a, b) { return cajas[b].min.distanceTo(cajas[b].max) - cajas[a].min.distanceTo(cajas[a].max); }), queda = {};
+    orden.slice(0, Math.ceil(orden.length * 0.3)).forEach(function (q) { queda[q] = 1; });
+    var idx = []; for (i = 0; i < ix.length; i += 3) if (queda[f(ix[i])]) idx.push(ix[i], ix[i + 1], ix[i + 2]);
+    return conIndice(THREE, geo, idx);
   }
 
   // ---------- materiales ----------
@@ -434,7 +464,7 @@
     function lejosDeArboles(x, z, d) { for (var i = 0; i < arboles.length; i++) if (Math.hypot(x - arboles[i][0], z - arboles[i][1]) < d) return false; return true; }
     function prado(x, z) { return PRADOS.some(function (p) { return Math.hypot(x - p.x, z - p.z) < p.r; }); }
     function arbol(x, z, s, t, ry) {
-      arboles.push([x, z]); S.pon("arbol_" + t, x, altura(x, z) - 0.05, z, s, ry == null ? R() * T : ry, 0.06, 1, 50);
+      arboles.push([x, z]); S.pon("arbol_" + t, x, altura(x, z) - 0.05, z, s, ry == null ? R() * T : ry, 0.06, 1, 34);
       for (var i = 0; i < 6; i++) { // cobertura al pie
         var a = R() * T, d = 0.7 + R() * 1.8, u = x + Math.cos(a) * d, w = z + Math.sin(a) * d;
         if (lago(u, w) < -0.6 && aSenda(u, w) > 1.4 && aObra(u, w) > 0.3) S.pon(i % 2 ? "helecho" : "mata", u, altura(u, w), w, i % 2 ? 1.6 + R() : 0.6 + R() * 0.5, R() * T, 0.2);
@@ -532,7 +562,7 @@
         if (alta) e *= t === "arbolito" ? 0.55 : 1.18;
         if (nombre === "puente") e *= 1.1 + S.R() * 0.65;
         if (t === "arbolito") t = "arbol_" + "abc"[Math.floor(S.R() * 3)]; else if (t === "helecho") e *= 1.7; else if (t === "mata") e *= 1.05;
-        S.pon(t, x + p.x, y + p.y, z + p.z, e, ry, a[0] === 1 ? 0.05 : 0.25, 1, t === "helecho" ? 14 : 60);
+        S.pon(t, x + p.x, y + p.y, z + p.z, e, ry, a[0] === 1 ? 0.05 : 0.25, 1, t === "helecho" ? 14 : 40);
       });
     }
     EDIFICIOS.forEach(function (b) { pieza(b.m, b.x, 0.02, b.z, b.s, b.rot); });
@@ -544,6 +574,8 @@
     function por(mat) { return V.filter(function (v) { return v.mat === mat; }); }
     ["arbol_a", "arbol_b", "arbol_c", "cortina", "hiedra"].forEach(function (n) { P[n] = de(n); });
     P.cesped_a = crearCesped(THREE, 1, 40, 0.22, 0.20); P.cesped_b = crearCesped(THREE, 2, 28, 0.20, 0.32);
+    P.cesped_a[0].lejos = crearCesped(THREE, 1, 13, 0.22, 0.20, 2.4)[0].geo; P.cesped_b[0].lejos = crearCesped(THREE, 2, 9, 0.20, 0.32, 2.4)[0].geo;
+    V.forEach(function (v) { if (v.mat === "hoja") v.lejos = simplificarHojas(THREE, v.geo); else if (v.mat === "corteza") v.lejos = podar(THREE, v.geo); });
     P.mata = V.filter(function (v) { return /^mata/.test(v.nombre); });
     P.arbusto_fino = de("arbusto_fino"); P.arbusto = de("arbusto").filter(function (v) { return P.arbusto_fino.indexOf(v) < 0; });
     P.helecho = [por("fern_02")[1]]; P.anturio = [por("anthurium_botany_01")[0]];
@@ -563,11 +595,17 @@
       if (!partes || !partes.length || !partes[0]) return;
       var menuda = /^(cesped|hierba|maleza|trebol|flor)/.test(l.tipo), sombra = /^(arbol|arbusto|mata|roca)/.test(l.tipo);
       partes.forEach(function (pt) {
-        var im = new THREE.InstancedMesh(pt.geo, M[pt.mat], l.m.length);
+        var le = null, im = new THREE.InstancedMesh(pt.geo, M[pt.mat], l.m.length);
         for (var i = 0; i < l.m.length; i++) { im.setMatrixAt(i, l.m[i]); if (pt.mat !== "corteza") im.setColorAt(i, l.c[i]); }
         im.castShadow = sombra; im.receiveShadow = true; im.computeBoundingSphere(); im.name = "trozo_" + l.tipo;
         grupo.add(im);
-        if (menuda || l.tipo === "helecho" || l.tipo === "anturio") { cerca.push({ m: im, c: im.boundingSphere.center, d: im.boundingSphere.radius + (menuda ? 40 : 34) }); agua.userData.ocultar.push(im); }
+        if (pt.lejos) {
+          le = new THREE.InstancedMesh(pt.lejos, M[pt.mat], 0); le.count = im.count; le.instanceMatrix = im.instanceMatrix; le.instanceColor = im.instanceColor;
+          le.boundingSphere = im.boundingSphere; le.castShadow = sombra; le.receiveShadow = true; le.visible = false; le.name = im.name; grupo.add(le);
+          var de = { alto: im, bajo: le, c: im.boundingSphere.center, r: im.boundingSphere.radius + (menuda ? 5 : /^arbol/.test(l.tipo) ? 16 : 11) };
+          agua.userData.detalle.push(de); if (menuda) agua.userData.ocultar.push(le);
+        }
+        if (menuda || l.tipo === "helecho" || l.tipo === "anturio") { cerca.push({ m: im, bajo: le, c: im.boundingSphere.center, d: im.boundingSphere.radius + (menuda ? 40 : 34) }); agua.userData.ocultar.push(im); }
       });
     });
     return cerca;
@@ -613,7 +651,7 @@
     c.sun.color.setRGB(1.0, 0.74, 0.47); c.sun.intensity = 4.4;
     c.sun.position.copy(luz).multiplyScalar(190).add(new THREE.Vector3(0, 0, 4)); c.sun.target.position.set(0, 0, 4); c.worldRoot.add(c.sun.target);
     var sc = c.sun.shadow; sc.mapSize.set(4096, 4096); sc.camera.left = -92; sc.camera.right = 92; sc.camera.top = 92; sc.camera.bottom = -92; sc.camera.near = 20; sc.camera.far = 380; sc.camera.updateProjectionMatrix();
-    sc.bias = -0.0004; sc.normalBias = 0.06; sc.radius = 1.6; sc.autoUpdate = false; sc.needsUpdate = true; estado.sombra = sc; estado.composer = c.composer;
+    sc.bias = -0.0004; sc.normalBias = 0.06; sc.radius = 1.6; sc.autoUpdate = false; sc.needsUpdate = true; estado.sombra = sc; estado.composer = c.composer; estado.renderer = c.renderer;
     c.hemi.color.set(0xbfe0ee); c.hemi.groundColor.set(0x4d5a34); c.hemi.intensity = 1.0;
     if (c.bloomPass) { c.bloomPass.strength = 0.09; c.bloomPass.radius = 0.45; c.bloomPass.threshold = 1.3; }
     if (c.composer) [c.composer.renderTarget1, c.composer.renderTarget2].forEach(function (r) { if (r && r.samples !== 4) { r.samples = 4; r.dispose(); } });
@@ -634,7 +672,7 @@
   /** baja el coste por pasos si el equipo no llega a 28 fps; de más caro y menos visible a menos caro */
   function aligerar(estado) {
     var a = performance.now(), d = a - (estado.previo || a); estado.previo = a;
-    if (!estado.listo || estado.entorno || estado.nivel >= 2) return;
+    if (!estado.listo || estado.entorno || estado.nivel >= 3) return;
     if (d > 3000) { estado.cuadros = estado.ms = 0; return; } // pestaña oculta o carga
     estado.cuadros++; estado.ms += d;
     if (estado.ms < 2000 || estado.cuadros < 5) return;
@@ -646,7 +684,8 @@
       if (estado.composer) [estado.composer.renderTarget1, estado.composer.renderTarget2].forEach(function (r) { r.samples = 0; r.dispose(); });
       estado.cadaSombra = 600; // casi todo es fijo: basta con refrescarla de vez en cuando
       estado.agua.userData.cada = 2;
-    } else { estado.agua.userData.cada = 4; estado.alcance = 0.55; }
+    } else if (estado.nivel === 2) { estado.agua.userData.cada = 3; estado.alcance = 0.7; }
+    else { var pr = estado.renderer.getPixelRatio() * 0.75; estado.renderer.setPixelRatio(pr); if (estado.composer) estado.composer.setPixelRatio(pr); }
   }
 
   /** ámbar translúcido con vetas para el cristal del primer plano */
@@ -694,7 +733,10 @@
           U.uT.value = t; estado.n++; aligerar(estado);
           if (estado.sombra && estado.n % estado.cadaSombra === 0) estado.sombra.needsUpdate = true;
           if (estado.entorno && estado.entorno()) estado.entorno = null;
-          if (camara) for (var i = 0; i < estado.cerca.length; i++) { var c = estado.cerca[i]; c.m.visible = camara.position.distanceTo(c.c) < c.d * estado.alcance; }
+          if (!camara) return;
+          var i, p = camara.position, de = estado.agua.userData.detalle;
+          for (i = 0; i < de.length; i++) { de[i].alto.visible = p.distanceTo(de[i].c) < de[i].r; de[i].bajo.visible = !de[i].alto.visible; }
+          for (i = 0; i < estado.cerca.length; i++) { var c = estado.cerca[i], v = p.distanceTo(c.c) < c.d * estado.alcance; if (!c.bajo) c.m.visible = v; else if (!v) c.m.visible = c.bajo.visible = false; }
         }
       };
     }

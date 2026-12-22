@@ -51,6 +51,29 @@
     return scene;
   }
 
+  /** une por material las mallas fijas de un GLB, para dibujar cada material de una vez */
+  function fusionar(THREE, escena) {
+    var porMat = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+    escena.updateMatrixWorld(true);
+    escena.traverse(function (o) {
+      if (!o.isMesh) return;
+      var d = porMat.get(o.material); if (!d) porMat.set(o.material, d = { pos: [], nor: [], uv: [], idx: [] });
+      var a = o.geometry.attributes, ix = o.geometry.index, k0 = d.pos.length / 3; nm.getNormalMatrix(o.matrixWorld);
+      for (var i = 0; i < a.position.count; i++) {
+        v.fromBufferAttribute(a.position, i).applyMatrix4(o.matrixWorld); d.pos.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); d.nor.push(v.x, v.y, v.z);
+        d.uv.push(a.uv ? a.uv.getX(i) : 0, a.uv ? a.uv.getY(i) : 0);
+      }
+      for (var j = 0, n = ix ? ix.count : a.position.count; j < n; j++) d.idx.push(k0 + (ix ? ix.getX(j) : j));
+    });
+    return Array.from(porMat, function (e) {
+      var g = new THREE.BufferGeometry(), d = e[1];
+      g.setAttribute("position", new THREE.Float32BufferAttribute(d.pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(d.nor, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(d.uv, 2)); g.setIndex(d.idx);
+      return { geo: g, mat: e[0] };
+    });
+  }
+
   function cloneSkinned(THREE, scene) {
     if (THREE.SkeletonUtils && typeof THREE.SkeletonUtils.clone === "function") {
       return THREE.SkeletonUtils.clone(scene);
@@ -153,6 +176,21 @@
     var birdActors = [];
     var patrolShips = [];
     var cache = {};
+    var lotes = [], camLotes = null; // modelos fijos instanciados y posición de cámara del último reparto de detalle
+
+    /** reparte cada ejemplar entre el modelo detallado y el sencillo según su distancia a la cámara */
+    function repartirLotes(cam) {
+      if (camLotes && camLotes.distanceToSquared(cam) < 9) return;
+      camLotes = (camLotes || new THREE.Vector3()).copy(cam);
+      lotes.forEach(function (l) {
+        l.niveles.forEach(function (ims) { ims.forEach(function (im) { im.count = 0; }); });
+        l.m.forEach(function (m) {
+          var e = m.elements, lejos = l.niveles.length > 1 && Math.hypot(e[12] - cam.x, e[13] - cam.y, e[14] - cam.z) >= l.dist;
+          l.niveles[lejos ? 1 : 0].forEach(function (im) { im.setMatrixAt(im.count++, m); });
+        });
+        l.niveles.forEach(function (ims) { ims.forEach(function (im) { im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; }); });
+      });
+    }
 
     function loadPair(baseName) {
       if (cache[baseName]) return cache[baseName];
@@ -176,6 +214,26 @@
         if (!pair || !pair[0]) return;
         var s0 = pair[0].scene;
         var s1 = pair[1] ? pair[1].scene : null;
+        var fijos = placements.filter(function (pl) { return !pl.enTrozo; }), eje = new THREE.Vector3(0, 1, 0);
+        placements = placements.filter(function (pl) { return pl.enTrozo; });
+        if (fijos.length) {
+          lotes.push({
+            dist: lodDist,
+            m: fijos.map(function (pl) {
+              var y = sampleMinY(getHeightAt, pl.x, pl.z, pl.r !== undefined ? pl.r : defaultRadius, pl.sink !== undefined ? pl.sink : 0.16) + (pl.yOff || 0), e = pl.s || 1.0;
+              return new THREE.Matrix4().compose(new THREE.Vector3(pl.x, y, pl.z), new THREE.Quaternion().setFromAxisAngle(eje, pl.rot || 0), new THREE.Vector3(e, e, e));
+            }),
+            niveles: (s1 ? [s0, s1] : [s0]).map(function (sc, nv) {
+              return fusionar(THREE, sc).map(function (pt) {
+                var im = new THREE.InstancedMesh(pt.geo, pt.mat, fijos.length);
+                im.name = baseName + "_lod" + nv; im.count = 0; im.visible = false; im.receiveShadow = true;
+                im.frustumCulled = false; // rodean toda la escena: siempre hay alguno a la vista
+                group.add(im); return im;
+              });
+            })
+          });
+          camLotes = null; // obliga a repartir de nuevo
+        }
         for (var i = 0; i < placements.length; i++) {
           var pl = placements[i];
           var isFar = Math.hypot(pl.x, pl.z) > 105;
@@ -378,7 +436,11 @@
       var t = Number.isFinite(elapsed) ? elapsed : performance.now() * 0.001;
 
       if (riverData.tex) riverData.tex.offset.x = (riverData.tex.offset.x + step * 0.05) % 1.0;
-      for (var mi = 0; mi < mixers.length; mi++) mixers[mi].update(step);
+      if (camara) {
+        repartirLotes(camara.position);
+        deerActors.concat(birdActors).forEach(function (a) { a.mesh.visible = a.mesh.position.distanceToSquared(camara.position) < 130 * 130; });
+      }
+      for (var mi = 0; mi < mixers.length; mi++) if (mixers[mi].getRoot().visible) mixers[mi].update(step);
 
       for (var di = 0; di < deerActors.length; di++) {
         var d = deerActors[di];
