@@ -2609,6 +2609,7 @@
     }
   }
 
+  /* ==================== 24. API PÚBLICA window.GameGraphics ==================== */
   /* ===== GRAFICOS: MONUMENTOS GLB SOBRE EL GLOBO (blender/generar_monumentos_glb.py) ===== */
   var EARTH_R = 10; // mismo radio que el globo del HTML principal
   var ASENTAMIENTOS = [
@@ -2649,7 +2650,7 @@
     console.warn("[graficos] Monumentos GLB no cargados (hace falta un servidor HTTP).", err);
   });
 
-  /* ==================== 24. API PÚBLICA window.GameGraphics ==================== */
+  /* ===== GRAFICOS: API PÚBLICA window.GameGraphics ===== */
   function setQuality(level){
     var key = String(level || "alto").toLowerCase();
     if (!QUALITY_PRESETS[key]) key = "alto";
