@@ -29,8 +29,8 @@ Babilonia, Atenas, Roma, Chichén Itzá y China.
 
 ## Monumentos en 3D (Blender)
 
-`blender/generar_monumentos_glb.py` genera `assets/monumentos/civilizaciones_modulares.glb`: círculo megalítico, zigurat y observatorio, con un material de piedra compartido y el pivote en la base.
+`blender/generar_monumentos_glb.py` genera `assets/monumentos/civilizaciones_modulares.glb`: crómlech (era 1), zigurat (era 2), templo clásico (era 3) y observatorio (era 4), con la piedra horneada en un atlas compartido de color, normal y rugosidad.
 
-- Regenerar: `blender --background --python blender/generar_monumentos_glb.py` (o `python` con el módulo `bpy`).
+- Regenerar: `blender --background --python blender/generar_monumentos_glb.py` (o `python` con el módulo `bpy`). El horneado tarda unos 6 minutos con 4 núcleos.
 - `js/graficos.js` los coloca en el globo de `Tierra-Civilizaciones-Antiguas-3D.html`; para añadir un sitio, agrega una línea a `ASENTAMIENTOS`.
 - Hace falta abrir el juego desde un servidor (`python -m http.server`): con `file://` el navegador bloquea la carga del GLB.

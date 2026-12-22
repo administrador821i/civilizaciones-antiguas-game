@@ -1538,6 +1538,7 @@
     { id: "ur",         lat: 30.9625, lon: 46.1031,  modelo: "Era2_Zigurat",      escala: 0.18, azimut: 0.4 },
     { id: "giza",       lat: 29.9792, lon: 31.1342,  modelo: "Era2_Zigurat",      escala: 0.22, azimut: 0.0 },
     { id: "stonehenge", lat: 51.1789, lon: -1.8262,  modelo: "Era1_Monolito",     escala: 0.15, azimut: 1.1 },
+    { id: "atenas",     lat: 37.9715, lon: 23.7257,  modelo: "Era3_Templo",       escala: 0.20, azimut: 1.3 },
     { id: "chichen",    lat: 20.6843, lon: -88.5678, modelo: "Era4_Observatorio", escala: 0.19, azimut: 0.7 }
   ];
 
@@ -1553,6 +1554,8 @@
 
   // Un InstancedMesh (una draw call) por modelo.
   function desplegarMonumentos(gltf){
+    var mat = gltf.scene.children[0].material; // compartido por los cuatro modelos
+    [mat.map, mat.normalMap, mat.roughnessMap].forEach(function(t){ t.anisotropy = getMaxAniso(8); });
     gltf.scene.children.forEach(function(base){
       var sitios = ASENTAMIENTOS.filter(function(a){ return a.modelo === base.name; });
       if (!sitios.length) return;
