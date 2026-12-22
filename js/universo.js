@@ -2224,6 +2224,8 @@
     scene.fog = null;
     scene.background = new THREE.Color(0x000103);
     if (envTexSpace) scene.environment = envTexSpace;
+    if (composer) [composer.renderTarget1, composer.renderTarget2].forEach(function (r) { if (r.samples) { r.samples = 0; r.dispose(); } });
+    dom.canvas.style.filter = ""; // un planeta puede haber puesto el suyo (ajustarEscena)
     if (renderer) renderer.toneMappingExposure = 0.88;
     if (bloomPass) { bloomPass.strength = 0.06; bloomPass.radius = 0.24; bloomPass.threshold = 1.48; }
   }
@@ -3040,7 +3042,8 @@
       ].join("\n"),
       side: THREE.BackSide, depthWrite: false, fog: false
     });
-    worldRoot.add(new THREE.Mesh(new THREE.SphereGeometry(1080, 40, 26), skyMat));
+    var skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1080, 40, 26), skyMat);
+    worldRoot.add(skyMesh);
     animData.skyMat = skyMat;
     animData.skyDualOrbit = (sys.binaryMode === "close" && stars.length >= 2);
     animData.skyBaseSun1 = d1.clone();
@@ -3130,7 +3133,8 @@
       if (renderer) renderer.toneMappingExposure = 0.86;
       if (bloomPass) { bloomPass.strength = 0.08; bloomPass.radius = 0.24; bloomPass.threshold = 1.35; }
     }
-    worldRoot.add(new THREE.HemisphereLight(sky.hemiSky, sky.hemiGnd, p.noAtm ? 0.14 : (isBioWorld ? 0.44 : (isCalidoArido ? 0.54 : 0.56))));
+    var hemiL = new THREE.HemisphereLight(sky.hemiSky, sky.hemiGnd, p.noAtm ? 0.14 : (isBioWorld ? 0.44 : (isCalidoArido ? 0.54 : 0.56)));
+    worldRoot.add(hemiL);
     var sunL1 = new THREE.DirectionalLight(c1, isBioWorld ? 1.05 : (isCalidoArido ? 1.32 : 1.45));
     sunL1.position.copy(d1).multiplyScalar(isFullPlanetKit ? 190 : 180);
     if (!p.gasGiant) {
@@ -3498,6 +3502,14 @@
             }
           });
           worldRoot.add(civGrp);
+          // Un planeta puede traer su propia luz y cielo (hoy solo el trozo de prueba de Gliese 667 C c)
+          if (civGrp.userData && typeof civGrp.userData.ajustarEscena === "function" && surfMesh) {
+            civGrp.userData.ajustarEscena({
+              scene: scene, renderer: renderer, composer: composer, bloomPass: bloomPass, worldRoot: worldRoot,
+              skyMesh: skyMesh, skyStars: skyStars, sun: sunL1, sunDir: d1, hemi: hemiL, surfMesh: surfMesh,
+              vigente: function () { return civGrp.parent === worldRoot; }
+            });
+          }
           if (civGrp.userData && typeof civGrp.userData.update === "function") {
             animData.civUpdate = civGrp.userData.update;
           }
@@ -3561,7 +3573,8 @@
         worldRoot: worldRoot,
         camera: camera,
         shipDocked: shipDocked,
-        terrainY: terrainY,
+        terrainY: (civGrp && civGrp.userData.altura) || terrainY,
+        libre: civGrp && civGrp.userData.libre,
         addTag: addTag,
         surfPos: state.surfPos,
         getSurfYaw: function () { return state.surfYaw; }
