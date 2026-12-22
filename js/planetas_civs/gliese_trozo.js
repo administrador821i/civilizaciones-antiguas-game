@@ -326,11 +326,12 @@
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor
     });
     var m = new THREE.Mesh(g, mat);
-    m.name = "trozo_agua"; m.renderOrder = 1; m.userData.ocultar = [];
+    m.name = "trozo_agua"; m.renderOrder = 1; m.userData.ocultar = []; m.userData.cada = 1; var cuadro = 0;
     var cam = new THREE.PerspectiveCamera(), plano = new THREE.Plane(), v4 = new THREE.Vector4(), q = new THREE.Vector4(), dir = new THREE.Vector3(), ojo = new THREE.Vector3(), rot = new THREE.Matrix4(), dentro = false;
     m.onBeforeRender = function (R, escena, camara) {
       ojo.setFromMatrixPosition(camara.matrixWorld);
       if (dentro || !camara.isPerspectiveCamera || ojo.y <= AGUA) return;
+      if (cuadro++ % m.userData.cada) return; // en equipos lentos se reutiliza el último reflejo
       dentro = true;
       rot.extractRotation(camara.matrixWorld);
       dir.set(0, 0, -1).applyMatrix4(rot).add(ojo);
@@ -612,7 +613,7 @@
     c.sun.color.setRGB(1.0, 0.74, 0.47); c.sun.intensity = 4.4;
     c.sun.position.copy(luz).multiplyScalar(190).add(new THREE.Vector3(0, 0, 4)); c.sun.target.position.set(0, 0, 4); c.worldRoot.add(c.sun.target);
     var sc = c.sun.shadow; sc.mapSize.set(4096, 4096); sc.camera.left = -92; sc.camera.right = 92; sc.camera.top = 92; sc.camera.bottom = -92; sc.camera.near = 20; sc.camera.far = 380; sc.camera.updateProjectionMatrix();
-    sc.bias = -0.0004; sc.normalBias = 0.06; sc.radius = 1.6; sc.autoUpdate = false; sc.needsUpdate = true; estado.sombra = sc;
+    sc.bias = -0.0004; sc.normalBias = 0.06; sc.radius = 1.6; sc.autoUpdate = false; sc.needsUpdate = true; estado.sombra = sc; estado.composer = c.composer;
     c.hemi.color.set(0xbfe0ee); c.hemi.groundColor.set(0x4d5a34); c.hemi.intensity = 1.0;
     if (c.bloomPass) { c.bloomPass.strength = 0.09; c.bloomPass.radius = 0.45; c.bloomPass.threshold = 1.3; }
     if (c.composer) [c.composer.renderTarget1, c.composer.renderTarget2].forEach(function (r) { if (r && r.samples !== 4) { r.samples = 4; r.dispose(); } });
@@ -628,6 +629,24 @@
     for (var i = 0; i < p.count; i++) if (dentroTrozo(p.getX(i), p.getZ(i), 5)) p.setY(i, p.getY(i) - 9);
     p.needsUpdate = true;
     estado.suelo.castShadow = false; estado.agua.receiveShadow = false;
+  }
+
+  /** baja el coste por pasos si el equipo no llega a 28 fps; de más caro y menos visible a menos caro */
+  function aligerar(estado) {
+    var a = performance.now(), d = a - (estado.previo || a); estado.previo = a;
+    if (!estado.listo || estado.entorno || estado.nivel >= 2) return;
+    if (d > 3000) { estado.cuadros = estado.ms = 0; return; } // pestaña oculta o carga
+    estado.cuadros++; estado.ms += d;
+    if (estado.ms < 2000 || estado.cuadros < 5) return;
+    var fps = estado.cuadros * 1000 / estado.ms; estado.cuadros = estado.ms = 0;
+    if (!estado.asentado) { estado.asentado = true; return; } // la primera ventana incluye compilar sombreadores
+    if (fps >= 28) return;
+    estado.nivel++; estado.asentado = false;
+    if (estado.nivel === 1) {
+      if (estado.composer) [estado.composer.renderTarget1, estado.composer.renderTarget2].forEach(function (r) { r.samples = 0; r.dispose(); });
+      estado.cadaSombra = 600; // casi todo es fijo: basta con refrescarla de vez en cuando
+      estado.agua.userData.cada = 2;
+    } else { estado.agua.userData.cada = 4; estado.alcance = 0.55; }
   }
 
   /** ámbar translúcido con vetas para el cristal del primer plano */
@@ -648,7 +667,7 @@
     NAVE: NAVE, PRADOS: PRADOS, CRISTAL: CRISTAL, dentro: dentroTrozo,
     /** monta el trozo en `grupo` y devuelve los ganchos que usa el planeta */
     crear: function (THREE, grupo, alturaPlaneta) {
-      var altura = crearAltura(alturaPlaneta), estado = { n: 0, cerca: [] }, g = new THREE.Group();
+      var altura = crearAltura(alturaPlaneta), estado = { n: 0, cerca: [], nivel: 0, cuadros: 0, ms: 0, cadaSombra: 3, alcance: 1 }, g = new THREE.Group();
       g.name = "Gliese_trozo_prueba"; grupo.add(g);
       estado.suelo = crearSuelo(THREE, altura); estado.agua = crearAgua(THREE, altura);
       estado.agua.userData.ocultar.push(estado.suelo);
@@ -656,6 +675,7 @@
       cargarModelos(THREE).then(function (G) { estado.cerca = construir(THREE, g, G, materiales(THREE), altura, estado.agua); estado.listo = true; if (estado.sombra) estado.sombra.needsUpdate = true; })
         .catch(function (e) { console.warn("[gliese_trozo] no se pudieron cargar los modelos", e); });
       return {
+        nivel: function () { return estado.nivel; },
         listo: function () { return !!estado.listo && !estado.entorno; },
         altura: function (x, z) { return dentroTrozo(x, z) ? altura(x, z) : alturaPlaneta(x, z); },
         ajustarEscena: function (c) { ajustarEscena(THREE, c, estado); },
@@ -671,10 +691,10 @@
           return h;
         },
         update: function (t, dt, camara) {
-          U.uT.value = t; estado.n++;
-          if (estado.sombra && estado.n % 3 === 0) estado.sombra.needsUpdate = true;
+          U.uT.value = t; estado.n++; aligerar(estado);
+          if (estado.sombra && estado.n % estado.cadaSombra === 0) estado.sombra.needsUpdate = true;
           if (estado.entorno && estado.entorno()) estado.entorno = null;
-          if (camara) for (var i = 0; i < estado.cerca.length; i++) { var c = estado.cerca[i]; c.m.visible = camara.position.distanceTo(c.c) < c.d; }
+          if (camara) for (var i = 0; i < estado.cerca.length; i++) { var c = estado.cerca[i]; c.m.visible = camara.position.distanceTo(c.c) < c.d * estado.alcance; }
         }
       };
     }
