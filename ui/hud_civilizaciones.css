@@ -90,12 +90,13 @@
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  min-height: 0;
   overflow: hidden;
 }
 
 .panel-lateral {
   width: 315px;
-  max-height: calc(100vh - 155px);
+  max-height: 100%;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -169,4 +170,33 @@
 .notificacion-banner.visible {
   opacity: 1;
   transform: translateY(0);
+}
+
+/* Partida sobre el globo (Tierra-Civilizaciones-Antiguas-3D.html?partida): el HUD sustituye a los paneles
+   de exploración libre; la ficha de cada ciudad se abre entre los dos paneles. */
+html:not(.partida) #estado-partida { display: none; }
+
+#estado-partida {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: #03060f;
+  color: #cbd5e1;
+}
+
+.partida :is(.ge-top-left, .ge-voyager-strip, .ge-controls-br, .ge-status-bar, #story-title-screen, #story-globe-pill, #story-hud, #uni-hub-btn),
+.partida .gm3d-switcher:not(#gm3d-host.active ~ *),
+.partida body.in-city #hud-universo,
+.partida #gm3d-host.active ~ #hud-universo {
+  display: none !important;
+}
+
+.partida #ge-card {
+  top: 137px;
+  right: 347px;
+  width: 280px;
+  max-height: calc(100vh - 153px);
 }

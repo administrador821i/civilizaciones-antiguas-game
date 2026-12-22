@@ -1,7 +1,7 @@
 import { DESTINOS_EXODO } from './exodo_espacial.js';
 
 const CLAVE_AUTOGUARDADO = 'civilizaciones_antiguas_save_v1';
-const VERSION_ESQUEMA = 1;
+const VERSION_ESQUEMA = 2; // 2: las ciudades usan los id del globo
 const RECURSOS = ['sustento', 'piedra', 'astronomia', 'estabilidad'];
 
 const esNumero = Number.isFinite;
@@ -59,8 +59,6 @@ export class GestorPartidasJSON {
         lon: civ.lon,
         era: civ.era || 1,
         modelo: civ.modelo,
-        escala: civ.escala,
-        azimut: civ.azimut,
         enRuinas: Boolean(civ.enRuinas),
         recursos: { ...civ.recursos },
         tecnologias: civ.tecnologias instanceof Set ? [...civ.tecnologias] : [...(civ.tecnologias || [])],
@@ -152,8 +150,7 @@ export class GestorPartidasJSON {
     motorHistoria,
     motorNiebla,
     motorCiv,
-    motorExodo,
-    rutaGlbMonumentos
+    motorExodo
   }) {
     motorCosmos.tiempoSimuladoDias = datos.cosmos.tiempoSimuladoDias;
     motorCosmos.velocidadTiempo = datos.cosmos.velocidadTiempo;
@@ -178,7 +175,7 @@ export class GestorPartidasJSON {
       motorNiebla.revelarZona(z.lat, z.lon, z.radioGrados);
     }
 
-    await motorCiv.desplegarCivilizaciones(rutaGlbMonumentos, asentamientos);
+    motorCiv.actualizarCiudades(asentamientos);
 
     motorExodo.restaurarColonias(datos.exodo?.coloniasCompletadas || []);
     motorHistoria.crisisActivas.clear();

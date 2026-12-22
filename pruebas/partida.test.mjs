@@ -16,7 +16,7 @@ const { MotorExodoEspacial } = await import('../js/exodo_espacial.js');
 const { MotorHistoriaYEstrategia, ARBOL_TECNOLOGICO } = await import('../js/historia_estrategia.js');
 
 const partida = () => ({
-  version: 1,
+  version: 2,
   cosmos: { tiempoSimuladoDias: 10, velocidadTiempo: 2, eventosCompletados: [] },
   exploracion: { zonasReveladas: [{ lat: 1, lon: 2, radioGrados: 15 }] },
   exodo: { coloniasCompletadas: [{ planeta: 'marte', civilizacion: 'Ur' }] },

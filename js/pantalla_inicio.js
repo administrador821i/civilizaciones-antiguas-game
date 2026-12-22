@@ -1,10 +1,10 @@
 export const CIVILIZACIONES_FUNDADORAS = [
   {
-    id: 'ur',
-    nombre: 'Sumeria (Ur de Caldea)',
+    id: 'babylon',
+    nombre: 'Mesopotamia (Babilonia)',
     subtitulo: 'Maestros del Zigurat y Efemérides Lunares',
-    lat: 30.9625,
-    lon: 46.1031,
+    lat: 32.5422,
+    lon: 44.4211,
     modeloInicial: 'Era2_Zigurat',
     eraInicial: 2,
     bonoTexto: '+35 Piedra inicial · Enfoque en Oposición de Marte',
@@ -12,7 +12,7 @@ export const CIVILIZACIONES_FUNDADORAS = [
     techInicial: 'calendario_solar'
   },
   {
-    id: 'giza',
+    id: 'egypt',
     nombre: 'Imperio Antiguo (Guiza)',
     subtitulo: 'Alineación Cardinal y Arquitectura Monumental',
     lat: 29.9792,
@@ -36,11 +36,11 @@ export const CIVILIZACIONES_FUNDADORAS = [
     techInicial: 'calendario_solar'
   },
   {
-    id: 'stonehenge',
-    nombre: 'Cultura Megalítica (Salisbury)',
-    subtitulo: 'Observadores de Solsticios y Eclipses',
-    lat: 51.1789,
-    lon: -1.8262,
+    id: 'inca',
+    nombre: 'Imperio Inca (Machu Picchu)',
+    subtitulo: 'Observadores de Solsticios en el Intihuatana',
+    lat: -13.1631,
+    lon: -72.5450,
     modeloInicial: 'Era1_Monolito',
     eraInicial: 1,
     bonoTexto: '+25% alcance de expediciones cartográficas iniciales',
@@ -111,7 +111,7 @@ export class PantallaInicioSelector {
     this._vincularEventos(partidaGuardada);
 
     const primera = CIVILIZACIONES_FUNDADORAS[0];
-    this.motorCiv.volarACivilizacion(primera.lat, primera.lon, 2.4, 1.8);
+    this.motorCiv.volarACivilizacion(primera.lat, primera.lon, 1.8, 14);
   }
 
   _vincularEventos(partidaGuardada) {
@@ -123,7 +123,7 @@ export class PantallaInicioSelector {
 
         const civ = CIVILIZACIONES_FUNDADORAS.find((c) => c.id === this.seleccionadaId);
         if (civ) {
-          this.motorCiv.volarACivilizacion(civ.lat, civ.lon, 2.2, 1.5);
+          this.motorCiv.volarACivilizacion(civ.lat, civ.lon, 1.5, 14);
         }
       });
     });

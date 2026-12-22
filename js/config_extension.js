@@ -1,8 +1,9 @@
+// Los id son los de CIVILIZATIONS (Tierra-Civilizaciones-Antiguas-3D.html): cada ciudad tiene su pin y su recreación a pie.
 export const ASENTAMIENTOS_INICIALES = [
-  { id: 'ur', nombre: 'Ur (Sumeria)', lat: 30.9625, lon: 46.1031, era: 2, modelo: 'Era2_Zigurat', escala: 0.18, azimut: 0.4 },
-  { id: 'giza', nombre: 'Meseta de Guiza', lat: 29.9792, lon: 31.1342, era: 2, modelo: 'Era2_Zigurat', escala: 0.22, azimut: 0.0 },
-  { id: 'stonehenge', nombre: 'Salisbury', lat: 51.1789, lon: -1.8262, era: 1, modelo: 'Era1_Monolito', escala: 0.15, azimut: 1.1 },
-  { id: 'chichen', nombre: 'Chichén Itzá', lat: 20.6843, lon: -88.5678, era: 2, modelo: 'Era4_Observatorio', escala: 0.19, azimut: 0.7 }
+  { id: 'babylon', nombre: 'Babilonia', lat: 32.5422, lon: 44.4211, era: 2, modelo: 'Era2_Zigurat' },
+  { id: 'egypt', nombre: 'Meseta de Guiza', lat: 29.9792, lon: 31.1342, era: 2, modelo: 'Era2_Zigurat' },
+  { id: 'inca', nombre: 'Machu Picchu', lat: -13.1631, lon: -72.5450, era: 1, modelo: 'Era1_Monolito' },
+  { id: 'chichen', nombre: 'Chichén Itzá', lat: 20.6843, lon: -88.5678, era: 2, modelo: 'Era4_Observatorio' }
 ];
 
 export const RADIOS_PLANETAS = {

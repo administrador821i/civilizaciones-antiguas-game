@@ -67,6 +67,21 @@ export function renderizarTarjetaEstrategica(civ, motorHistoria, eventosAstronom
   `;
 }
 
+function igualarHijos(viejo, nuevo) {
+  while (viejo.childNodes.length > nuevo.childNodes.length) viejo.lastChild.remove();
+  [...nuevo.childNodes].forEach((n, i) => {
+    const v = viejo.childNodes[i];
+    if (!v) viejo.append(n);
+    else if (v.nodeName !== n.nodeName) v.replaceWith(n);
+    else if (n.nodeType !== Node.ELEMENT_NODE) { if (v.data !== n.data) v.data = n.data; }
+    else {
+      for (const { name } of [...v.attributes]) if (!n.hasAttribute(name)) v.removeAttribute(name);
+      for (const { name, value } of n.attributes) if (v.getAttribute(name) !== value) v.setAttribute(name, value);
+      igualarHijos(v, n);
+    }
+  });
+}
+
 export class ControladorHUDCodice {
   constructor(opciones) {
     this.asentamientos = opciones.asentamientos;
@@ -117,17 +132,9 @@ export class ControladorHUDCodice {
     document.body.appendChild(hud);
   }
 
-  // Los recursos crecen con el reloj: sin este refresco, los botones no se habilitarían.
-  // Con el puntero pulsado se espera, para no reemplazar un botón a mitad de un clic.
-  _refrescarCadaSegundo() {
-    let pulsado = false;
-    window.addEventListener('pointerdown', () => { pulsado = true; });
-    for (const fin of ['pointerup', 'pointercancel']) window.addEventListener(fin, () => { pulsado = false; });
-    setInterval(() => { if (!pulsado && !document.hidden) this.refrescarPaneles(); }, 1000);
-  }
-
   _vincularEventos() {
-    this._refrescarCadaSegundo();
+    // Los recursos crecen con el reloj: sin este refresco, los botones no se habilitarían.
+    setInterval(() => { if (!document.hidden) this.refrescarPaneles(); }, 1000);
     const slider = document.getElementById('hud-slider-tiempo');
     const etiqueta = document.getElementById('hud-valor-tiempo');
 
@@ -177,15 +184,13 @@ export class ControladorHUDCodice {
     if (html !== this._htmlAlineaciones) contenedor.innerHTML = this._htmlAlineaciones = html;
   }
 
-  // No toca el DOM si nada cambió y conserva el foco del teclado en el mismo botón.
+  // Cambia solo lo distinto: los botones siguen siendo los mismos y no se escapan del puntero ni pierden el foco.
   _pintar(lista, html) {
     if (lista._html === html) return;
     lista._html = html;
-    const [attr] = lista.contains(document.activeElement)
-      ? [...document.activeElement.attributes].filter((a) => a.name.startsWith('data-'))
-      : [];
-    lista.innerHTML = html;
-    if (attr) lista.querySelector(`[${attr.name}="${attr.value}"]`)?.focus({ preventScroll: true });
+    const nueva = lista.cloneNode(false);
+    nueva.innerHTML = html;
+    igualarHijos(lista, nueva);
   }
 
   refrescarPaneles() {
@@ -208,7 +213,7 @@ export class ControladorHUDCodice {
             </div>
             <div class="acciones-tarjeta">
               ${descubierta
-                ? `<button class="btn-hud" data-volar="${rel.lat},${rel.lon}">Enfocar Órbita</button>`
+                ? `<button class="btn-hud" data-ciudad="${rel.id}">Ver ciudad</button>`
                 : `<button class="btn-hud" data-expedicion="${rel.id}">Enviar Expedición</button>`
               }
             </div>
@@ -240,7 +245,8 @@ export class ControladorHUDCodice {
             </div>
             ${renderizarTarjetaEstrategica(civ, this.motorHistoria, this.motorCosmos.eventosCompletados)}
             <div class="acciones-tarjeta">
-              <button class="btn-hud" data-volar="${civ.lat},${civ.lon}">Volar</button>
+              <button class="btn-hud" data-ciudad="${civ.id}">Volar</button>
+              <button class="btn-hud" data-entrar="${civ.id}">Entrar a pie</button>
               <button class="btn-hud" data-gmaps="${civ.id}">Terreno 3D</button>
               ${clavePlaneta
                 ? `<button class="btn-hud exodo" data-exodo="${civ.id}:${clavePlaneta}">
@@ -258,11 +264,12 @@ export class ControladorHUDCodice {
   }
 
   _enlazarBotonesDinamicos() {
-    document.querySelectorAll('[data-volar]').forEach((btn) => {
-      btn.onclick = () => {
-        const [lat, lon] = btn.dataset.volar.split(',').map(Number);
-        this.motorCivilizaciones.volarACivilizacion(lat, lon, 0.85, 2.0);
-      };
+    document.querySelectorAll('[data-ciudad]').forEach((btn) => {
+      btn.onclick = () => this.motorCivilizaciones.verCiudad(btn.dataset.ciudad);
+    });
+
+    document.querySelectorAll('[data-entrar]').forEach((btn) => {
+      btn.onclick = () => this.motorCivilizaciones.entrarEnCiudad(btn.dataset.entrar);
     });
 
     document.querySelectorAll('[data-expedicion]').forEach((btn) => {
@@ -271,7 +278,7 @@ export class ControladorHUDCodice {
         const origen = this.asentamientos[0];
         if (reliquia && origen) {
           this.motorNiebla.despacharExpedicion(origen, reliquia, 6.5);
-          this.mostrarAviso(`Expedición partida desde ${origen.nombre} rumbo a ${reliquia.pistaAstronomica}`);
+          this.mostrarAviso(`Expedición partida desde ${origen.nombre}: ${reliquia.pistaAstronomica}`);
         }
       };
     });

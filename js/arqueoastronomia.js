@@ -4,6 +4,7 @@ import * as THREE from 'three';
 // atravesarían la Tierra justo en la conjunción y la oposición que hay que observar.
 const ESCALA_ORBITAS = 3;
 const GIRO_PLANETAS = 0.05; // rad/s
+const GIRO_TIERRA = 0.01; // un día dura unos 10 minutos, vaya como vaya el reloj
 
 export class MotorArqueoastronomia {
   constructor(scene, cuerposCelestes, onEventoDesbloqueado) {
@@ -14,6 +15,8 @@ export class MotorArqueoastronomia {
     this.tiempoSimuladoDias = 0;
     this.velocidadTiempo = 2.0;
     this.eventosCompletados = new Set();
+    this.giroTierra = 0;
+    this.giroPendiente = 0;
 
     this.orbitas = {
       mercurio: { radio: 18, periodo: 87.97, faseInicial: 0.4 },
@@ -40,7 +43,7 @@ export class MotorArqueoastronomia {
       {
         id: 'oposicion_marte_sumeria',
         titulo: 'Oposición de Nergal (Marte en Perigeo)',
-        civilizacionId: 'ur',
+        civilizacionId: 'babylon',
         tipo: 'oposicion_geocentrica',
         astroA: 'sol',
         astroB: 'marte',
@@ -51,7 +54,7 @@ export class MotorArqueoastronomia {
       {
         id: 'gran_sicigia_exterior',
         titulo: 'Gran Conjunción Júpiter-Saturno',
-        civilizacionId: 'giza',
+        civilizacionId: 'egypt',
         tipo: 'conjuncion_geocentrica',
         astroA: 'jupiter',
         astroB: 'saturno',
@@ -96,11 +99,29 @@ export class MotorArqueoastronomia {
           centro.y,
           centro.z + Math.sin(angulo) * radio
         );
-        if (this.velocidadTiempo > 0) malla.rotation.y += deltaSeg * GIRO_PLANETAS;
+        if (nombre === 'tierra') {
+          this._girarTierra(deltaSeg);
+          malla.rotation.y = this.giroTierra - angulo; // sin restar la órbita, a 60 d/s el Sol daría vueltas al globo
+        } else if (this.velocidadTiempo > 0) {
+          malla.rotation.y += deltaSeg * GIRO_PLANETAS;
+        }
       }
     }
 
     return this.evaluarAlineaciones();
+  }
+
+  // Lleva el Sol a media mañana de una longitud en lo que dura un vuelo, por el lado corto.
+  ponerDeDia(lon) {
+    const vuelta = 2 * Math.PI;
+    const falta = -THREE.MathUtils.degToRad(lon + 40 + 180) - this.giroTierra;
+    this.giroPendiente = falta - vuelta * Math.round(falta / vuelta);
+  }
+
+  _girarTierra(deltaSeg) {
+    const paso = this.giroPendiente * Math.min(1, deltaSeg * 3);
+    this.giroPendiente -= paso;
+    this.giroTierra += paso + (this.velocidadTiempo > 0 ? deltaSeg * GIRO_TIERRA : 0);
   }
 
   calcularElongacionGrados(nombreAstroA, nombreAstroB) {

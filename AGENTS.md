@@ -29,24 +29,28 @@ civilizaciones-antiguas-game/
 │   ├── historia_estrategia.js             # Simulación de recursos, árbol tecnológico y crisis paleoclimáticas
 │   ├── exodo_espacial.js                  # Trayectorias Bézier interplanetarias y cúpulas Fresnel en otros mundos
 │   ├── audio_espacial.js                  # Síntesis procedural Web Audio API (drone, viento, escalas antiguas)
-│   ├── postproceso_web.js                 # ACES Filmic, sombras PCFSoft, UnrealBloomPass y atajos de teclado
+│   ├── sistema_solar.js                   # Sol, Luna y planetas alrededor del globo fijo de la Tierra
+│   ├── three_global.js                    # Reexporta como módulo el THREE global de la página
+│   ├── atajos_teclado.js                  # Atajos de teclado de la partida
 │   ├── ui_codice.js                       # Controlador del HUD diegético, telemetría y códice interactivo
 │   ├── gestor_partidas.js                 # Guardado/carga JSON validado y autoguardado en localStorage
 │   ├── pantalla_inicio.js                 # Selector de civilización fundadora con vista orbital en vivo
 │   └── main_juego.js                      # Orquestador maestro que integra todos los subsistemas
 ├── ui/
 │   └── hud_civilizaciones.css             # Estilos glassmórficos del HUD, alertas de crisis y barras de progreso
-├── assets/texturas/                       # Mapas reales de la Tierra (blender/texturas_tierra.py)
 ├── pruebas/partida.test.mjs               # node --test: guardado y éxodo
-└── Edicion-Unificada.html                 # Página del juego (sale de plantillas/integracion_index.html del kit)
+├── Tierra-Civilizaciones-Antiguas-3D.html # Con ?partida, la página del juego; sin él, el globo de siempre
+└── Edicion-Unificada.html                 # Redirección a la página del juego
 ```
 
 ### Diferencias con el kit original
 - `js/historia.js` es la campaña narrativa de la Tierra histórica; el módulo del kit con ese nombre es `js/historia_estrategia.js`.
 - `blender/generar_monumentos_glb.py` es la versión realista del repositorio, no la del kit. Exporta **sin Draco** porque `three.min.js` no trae `DRACOLoader`.
-- Los monumentos, la niebla y las expediciones cuelgan del grupo de la Tierra, que orbita y rota; el vuelo de cámara se calcula en sus coordenadas.
+- **La partida se juega sobre el globo que ya existía** (texturas, nubes, atmósfera, estrellas, pines, ficha y recorridos a pie de `Tierra-Civilizaciones-Antiguas-3D.html`), no sobre `tierra.glb`. No añadir otra Tierra ni monumentos encima del globo.
+- El globo está fijo en el origen. `cuerpos.tierra` es un ancla que orbita y rota; `sistema_solar.js` mueve el resto del sistema con la matriz inversa.
+- Las ciudades son las 11 de `CIVILIZATIONS` y usan sus id. Cuatro son fundadoras (`babylon`, `egypt`, `inca`, `chichen`) y siete se descubren con expediciones; sustituyen a Ur, Stonehenge y las reliquias del kit, que no están recreadas.
+- El vuelo de cámara es el del globo (`GameAPI.globo.volar`) y lleva el Sol a la ciudad de destino. El giro de la Tierra no depende del Reloj Cósmico.
 - Las órbitas se alejan ×3 (`ESCALA_ORBITAS`) para que Venus y Marte no atraviesen la Tierra. Los ángulos no cambian.
-- `tierra.glb` trae continentes inventados y sin relieve: la página le aplica los mapas de `assets/texturas/`.
 - La compresión de los planetas llega al 80-93 %, por encima del 70-85 % previsto, porque las texturas pasan a WebP.
 - `js/colonias_exodo.js` dibuja en `Mundos-Habitables.html` las colonias de la partida.
 

@@ -1,51 +1,30 @@
 import * as THREE from 'three';
 
+// Ciudades del globo que hay que descubrir (mismos id que CIVILIZATIONS).
 export const RELIQUIAS_OCULTAS = [
-  {
-    id: 'gobekli',
-    nombre: 'Göbekli Tepe',
-    lat: 37.2232,
-    lon: 38.9224,
-    modelo: 'Era1_Monolito',
-    era: 1,
-    pistaAstronomica: 'Alineación con Deneb y el meridiano de Anatolia'
-  },
-  {
-    id: 'caral',
-    nombre: 'Ciudad Sagrada de Caral',
-    lat: -10.8931,
-    lon: -77.5203,
-    modelo: 'Era2_Zigurat',
-    era: 2,
-    pistaAstronomica: 'Solsticio austral sobre el valle de Supe'
-  },
-  {
-    id: 'mohenjo',
-    nombre: 'Mohenjo-Daro',
-    lat: 27.3242,
-    lon: 68.1357,
-    modelo: 'Era2_Zigurat',
-    era: 3,
-    pistaAstronomica: 'Orto helíaco de las Pléyades en el Indo'
-  },
-  {
-    id: 'tiwanaku',
-    nombre: 'Puerta del Sol (Tiwanaku)',
-    lat: -16.5547,
-    lon: -68.6739,
-    modelo: 'Era4_Observatorio',
-    era: 3,
-    pistaAstronomica: 'Equinoccio andino a 3.850 m de altitud'
-  }
+  { id: 'athens', nombre: 'Atenas (Acrópolis)', lat: 37.9715, lon: 23.7257, modelo: 'Era3_Templo', era: 3,
+    pistaAstronomica: 'Salida del Sol sobre el monte Himeto, al otro lado del Egeo' },
+  { id: 'petra', nombre: 'Petra', lat: 30.3285, lon: 35.4444, modelo: 'Era3_Templo', era: 3,
+    pistaAstronomica: 'Luz de solsticio en un desfiladero de arenisca roja' },
+  { id: 'rome', nombre: 'Roma Imperial', lat: 41.8902, lon: 12.4922, modelo: 'Era3_Templo', era: 3,
+    pistaAstronomica: 'Un óculo abierto al mediodía entre siete colinas' },
+  { id: 'atlantis', nombre: 'La Atlántida', lat: 31.20, lon: -28.40, modelo: 'Era3_Templo', era: 3,
+    pistaAstronomica: 'Anillos de agua más allá de las Columnas de Hércules' },
+  { id: 'tenochtitlan', nombre: 'Tenochtitlán', lat: 19.4326, lon: -99.1332, modelo: 'Era2_Zigurat', era: 2,
+    pistaAstronomica: 'Equinoccio entre dos templos gemelos sobre un lago' },
+  { id: 'angkor', nombre: 'Angkor Wat', lat: 13.4125, lon: 103.8670, modelo: 'Era3_Templo', era: 3,
+    pistaAstronomica: 'El Sol corona la torre central en el equinoccio de primavera' },
+  { id: 'changan', nombre: 'Chang’an', lat: 34.2890, lon: 108.9630, modelo: 'Era4_Observatorio', era: 3,
+    pistaAstronomica: 'Una capital orientada a la estrella polar, al final de la seda' }
 ];
 
 const PUNTOS_ARCO = 96;
 
 export class SistemaNieblaYExpediciones {
-  constructor(scene, radioTierra, motorCivilizaciones, onDescubrimiento = null) {
+  constructor(scene, radioTierra, direccionSol, onDescubrimiento = null) {
     this.scene = scene;
     this.radioTierra = radioTierra;
-    this.motorCiv = motorCivilizaciones;
+    this.direccionSol = direccionSol; // vector vivo
     this.onDescubrimiento = onDescubrimiento;
 
     this.anchoTex = 1024;
@@ -78,14 +57,17 @@ export class SistemaNieblaYExpediciones {
       uniforms: {
         uMascara: { value: this.texturaMascara },
         uTiempo: { value: 0 },
+        uDirSol: { value: this.direccionSol },
         uColorPergamino: { value: new THREE.Color(0xd6c39c) },
         uColorTinta: { value: new THREE.Color(0x5c4628) }
       },
       vertexShader: `
         varying vec2 vUv;
         varying vec3 vNormalView;
+        varying vec3 vNormalMundo;
         void main() {
           vUv = uv;
+          vNormalMundo = normalize(mat3(modelMatrix) * normal);
           vNormalView = normalize(normalMatrix * normal);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }
@@ -97,6 +79,8 @@ export class SistemaNieblaYExpediciones {
         uniform vec3 uColorTinta;
         varying vec2 vUv;
         varying vec3 vNormalView;
+        varying vec3 vNormalMundo;
+        uniform vec3 uDirSol;
 
         float hash(vec2 p) {
           return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -125,7 +109,9 @@ export class SistemaNieblaYExpediciones {
           vec3 colorBase = mix(uColorPergamino * (0.85 + 0.25 * grano), uColorTinta, reticula);
           float borde = smoothstep(0.0, 0.35, abs(vNormalView.z));
 
-          gl_FragColor = vec4(colorBase, oculto * 0.92 * borde);
+          // Velo fino: el globo se reconoce debajo, y anochece con él.
+          float dia = smoothstep(-0.2, 0.5, dot(vNormalMundo, uDirSol));
+          gl_FragColor = vec4(colorBase * (0.12 + 0.88 * dia), oculto * 0.5 * borde);
         }
       `
     });
@@ -285,17 +271,5 @@ export class SistemaNieblaYExpediciones {
         this.expedicionesActivas.splice(i, 1);
       }
     }
-  }
-}
-
-export function sincronizarConGmaps3D(civilizacion, instanciaGmaps3D) {
-  if (instanciaGmaps3D && typeof instanciaGmaps3D.centrarEnCoordenadas === 'function') {
-    instanciaGmaps3D.centrarEnCoordenadas({
-      lat: civilizacion.lat,
-      lng: civilizacion.lon,
-      tilt: 67.5,
-      range: 1400,
-      titulo: civilizacion.nombre
-    });
   }
 }

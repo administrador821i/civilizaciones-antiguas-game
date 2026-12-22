@@ -1,0 +1,264 @@
+/**
+ * Módulo Civilización: Petra Real · Oasis de los Nabateos (petra)
+ * Agente: agente-guardianes
+ *
+ * Elementos monumentales (GLB Blender 5.3 LOD0/LOD1 + entorno vivo Three.js):
+ *   - Fachada monumental de Al-Khazneh / El Tesoro (0, 0, -34) esculpida en acantilado rosado
+ *     con frontón partido, tholos central, urna real y columnas corintias
+ *   - Desfiladero del Siq (0, 0, 56) con paso libre X ∈ [-6, 6]
+ *   - Teatro Nabateo excavado en la roca (48, 0, 14) mirando a la plaza
+ *   - Plaza ceremonial de arenisca rosada, oasis turquesa con palmeras arraigadas,
+ *     altares de incienso nabateos y caravanas caminando
+ */
+(function () {
+  "use strict";
+
+  window.CivModules = window.CivModules || {};
+
+  function getTHREE(helpers) {
+    return (helpers && helpers.THREE) || window.THREE;
+  }
+
+  function getLoader(THREE, helpers) {
+    if (helpers && helpers.gltfLoader) return helpers.gltfLoader;
+    if (THREE && typeof THREE.GLTFLoader === "function") return new THREE.GLTFLoader();
+    if (typeof window.GLTFLoader === "function") return new window.GLTFLoader();
+    return null;
+  }
+
+  function prepGLBMesh(obj) {
+    obj.traverse(function (c) {
+      if (c.isMesh) {
+        c.castShadow = true;
+        c.receiveShadow = true;
+        if (c.material) {
+          var mats = Array.isArray(c.material) ? c.material : [c.material];
+          for (var i = 0; i < mats.length; i++) {
+            var m = mats[i];
+            if (m && m.isMeshStandardMaterial) {
+              var nm = ((m.name || "") + " " + (c.name || "")).toLowerCase();
+              m.envMapIntensity = 0.85;
+              m.map = null;
+              m.metalnessMap = null;
+              m.roughnessMap = null;
+              if (/gold|oro|urn/.test(nm)) {
+                m.color.setHex(0xf2c44e); m.metalness = 0.52; m.roughness = 0.28;
+                if (m.emissive) { m.emissive.setHex(0x3d2800); m.emissiveIntensity = 0.28; }
+              } else if (/cliff|canyon|siq|rock|roca/.test(nm)) {
+                m.color.setHex(0xc47e65); m.metalness = 0.03; m.roughness = 0.84;
+              } else {
+                m.color.setHex(0xdf9e85); m.metalness = 0.03; m.roughness = 0.78;
+              }
+              m.needsUpdate = true;
+            }
+          }
+        }
+      }
+    });
+  }
+
+  function loadLODPair(THREE, loader, baseUrl, namePrefix, lodDist, fallbackFn) {
+    var lod = new THREE.LOD();
+    lod.name = "LOD_" + namePrefix;
+
+    var loadOne = function (url) {
+      return new Promise(function (resolve, reject) {
+        if (!loader) return reject(new Error("No GLTFLoader"));
+        loader.load(
+          url,
+          function (gltf) {
+            var s = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+            if (!s) return reject(new Error("Empty GLB"));
+            prepGLBMesh(s);
+            resolve(s);
+          },
+          undefined,
+          reject
+        );
+      });
+    };
+
+    var p = Promise.all([
+      loadOne(baseUrl + namePrefix + "_lod0.glb"),
+      loadOne(baseUrl + namePrefix + "_lod1.glb").catch(function () { return null; }),
+    ])
+      .then(function (res) {
+        lod.addLevel(res[0], 0);
+        if (res[1]) lod.addLevel(res[1], lodDist);
+      })
+      .catch(function () {
+        if (typeof fallbackFn === "function") lod.addLevel(fallbackFn(), 0);
+      });
+
+    return { lod: lod, promise: p };
+  }
+
+  function addDesertPalm(THREE, parent, x, z, scale) {
+    var g = new THREE.Group();
+    g.position.set(x, 0, z);
+    var trunkMat = new THREE.MeshStandardMaterial({ color: 0x8c6848, roughness: 0.86, metalness: 0.02 });
+    var leafMat = new THREE.MeshStandardMaterial({ color: 0x43823d, roughness: 0.68, metalness: 0.0 });
+    var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.20 * scale, 0.34 * scale, 6.4 * scale, 8), trunkMat);
+    trunk.position.y = 3.0 * scale; // rooted cleanly below y=0
+    trunk.castShadow = true;
+    g.add(trunk);
+    for (var i = 0; i < 8; i++) {
+      var a = (i / 8) * Math.PI * 2;
+      var frond = new THREE.Mesh(new THREE.BoxGeometry(2.4 * scale, 0.12 * scale, 0.60 * scale), leafMat);
+      frond.position.set(Math.cos(a) * 1.1 * scale, 6.0 * scale, Math.sin(a) * 1.1 * scale);
+      frond.rotation.set(0, -a, -0.34);
+      frond.castShadow = true;
+      g.add(frond);
+    }
+    parent.add(g);
+  }
+
+  window.CivModules["petra"] = function (root, helpers) {
+    helpers = helpers || {};
+    var THREE = getTHREE(helpers);
+    if (!THREE) return null;
+
+    var loader = getLoader(THREE, helpers);
+    var baseUrl = (helpers.assetBase || "assets/blender/petra/");
+    if (!baseUrl.endsWith("/")) baseUrl += "/";
+
+    var group = new THREE.Group();
+    group.name = "Civilizacion_Petra_Real";
+    root.add(group);
+
+    // 1. Rose-Sandstone Valley Floor & Ceremonial Plaza
+    var valleyMat = new THREE.MeshStandardMaterial({ color: 0xd99e7c, roughness: 0.88, metalness: 0.02 });
+    var ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), valleyMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    group.add(ground);
+
+    var plazaMat = new THREE.MeshStandardMaterial({ color: 0xe3ac8c, roughness: 0.78, metalness: 0.04 });
+    var plaza = new THREE.Mesh(new THREE.BoxGeometry(46, 0.08, 42), plazaMat);
+    plaza.position.set(0, 0.04, 2);
+    plaza.receiveShadow = true;
+    group.add(plaza);
+
+    // 2. Hero Blender GLBs (LOD0 + LOD1)
+    // 2a. Al-Khazneh (El Tesoro) at (0, 0, -34) facing +Z
+    var khazneh = loadLODPair(THREE, loader, baseUrl, "al_khazneh", 90, function () {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(26, 38, 8), plazaMat);
+      m.position.y = 19;
+      return m;
+    });
+    khazneh.lod.position.set(0, 0, -34);
+    group.add(khazneh.lod);
+
+    // 2b. El Siq Canyon approach at (0, 0, 56) (clear corridor X in [-6, 6])
+    var siq = loadLODPair(THREE, loader, baseUrl, "siq_canyon", 95, function () {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(4, 22, 64), valleyMat);
+      m.position.set(12, 11, 0);
+      return m;
+    });
+    siq.lod.position.set(0, 0, 56);
+    group.add(siq.lod);
+
+    // 2c. Nabataean Rock-Cut Theater at (48, 0, 14) facing West toward plaza
+    var theater = loadLODPair(THREE, loader, baseUrl, "teatro_petra", 90, function () {
+      var m = new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 10, 16), plazaMat);
+      m.position.y = 5;
+      return m;
+    });
+    theater.lod.position.set(48, 0, 14);
+    group.add(theater.lod);
+
+    // 3. Nabataean Oasis Reflecting Pool on West side (-28, 0, 6) + Incense Altars
+    var waterMat = new THREE.MeshStandardMaterial({
+      color: 0x32b5bd,
+      roughness: 0.14,
+      metalness: 0.14,
+      emissive: 0x0d3d45,
+      emissiveIntensity: 0.24,
+    });
+    var rimMat = new THREE.MeshStandardMaterial({ color: 0xe0a484, roughness: 0.74, metalness: 0.04 });
+    var oasisRim = new THREE.Mesh(new THREE.BoxGeometry(16, 0.55, 22), rimMat);
+    oasisRim.position.set(-30, 0.275, 4);
+    oasisRim.receiveShadow = true;
+    group.add(oasisRim);
+    var oasisWater = new THREE.Mesh(new THREE.PlaneGeometry(14, 20), waterMat);
+    oasisWater.rotation.x = -Math.PI / 2;
+    oasisWater.position.set(-30, 0.58, 4);
+    group.add(oasisWater);
+
+    // 4 Nabataean incense braziers flanking the Treasury plaza
+    var fireMat = new THREE.MeshStandardMaterial({ color: 0xff8b38, emissive: 0xff621a, emissiveIntensity: 1.8 });
+    var embers = [];
+    var altarCoords = [[-12, -14], [12, -14], [-12, 14], [12, 14]];
+    for (var ai = 0; ai < altarCoords.length; ai++) {
+      var ax = altarCoords[ai][0], az = altarCoords[ai][1];
+      var ped = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 1.5, 8), rimMat);
+      ped.position.set(ax, 0.75, az);
+      ped.castShadow = true;
+      group.add(ped);
+      var flame = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), fireMat);
+      flame.position.set(ax, 1.65, az);
+      group.add(flame);
+      embers.push(flame);
+    }
+
+    // 4. Grounded Oasis Palms exclusively around the Nabataean oasis basin (zero floating)
+    var palmCoords = [
+      [-39, -6], [-39, 4], [-39, 14],
+      [-21, -7], [-21, 15], [-30, -9], [-30, 17],
+    ];
+    for (var pi = 0; pi < palmCoords.length; pi++) {
+      addDesertPalm(THREE, group, palmCoords[pi][0], palmCoords[pi][1], 0.85 + (pi % 3) * 0.14);
+    }
+
+    // 5. Animated Nabataean Traders walking from the Siq into the Plaza
+    var traders = [];
+    var cloakColors = [0xc94a38, 0xe8b954, 0x3b6ea5, 0xf2e4ce];
+    for (var ti = 0; ti < 10; ti++) {
+      var tg = new THREE.Group();
+      var body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.34, 1.45, 8),
+        new THREE.MeshStandardMaterial({ color: cloakColors[ti % cloakColors.length], roughness: 0.76 })
+      );
+      body.position.y = 0.725;
+      var head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.20, 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0xc9966b, roughness: 0.7 })
+      );
+      head.position.y = 1.62;
+      tg.add(body);
+      tg.add(head);
+      var tx = (ti % 2 === 0 ? -2.0 : 2.0) + ((ti % 3) - 1) * 0.6;
+      var tz = -12 + ti * 8.0;
+      tg.position.set(tx, 0.08, tz);
+      tg.userData = { speed: 0.65 + (ti % 3) * 0.2, dir: ti % 2 === 0 ? 1 : -1 };
+      group.add(tg);
+      traders.push(tg);
+    }
+
+    // 6. Walk Zones
+    if (typeof helpers.addWalkZone === "function") {
+      helpers.addWalkZone({ xMin: -85, xMax: 85, zMin: -65, zMax: 95, y: 0 });
+    }
+
+    // 7. Continuous Animation Updater
+    root.userData = root.userData || {};
+    root.userData.civUpdaters = root.userData.civUpdaters || [];
+    root.userData.civUpdaters.push(function (elapsed, dt) {
+      var step = Math.min(dt || 0.016, 0.05);
+      fireMat.emissiveIntensity = 1.6 + 0.45 * Math.sin(elapsed * 4.8);
+      waterMat.emissiveIntensity = 0.20 + 0.07 * Math.sin(elapsed * 2.0);
+      for (var i = 0; i < traders.length; i++) {
+        var u = traders[i].userData;
+        traders[i].position.z += u.dir * u.speed * step;
+        if (traders[i].position.z > 78) u.dir = -1;
+        if (traders[i].position.z < -16) u.dir = 1;
+        traders[i].position.y = 0.08 + Math.abs(Math.sin(elapsed * 5.2 + i)) * 0.06;
+      }
+    });
+
+    return {
+      group: group,
+      ready: Promise.all([khazneh.promise, siq.promise, theater.promise]),
+    };
+  };
+})();

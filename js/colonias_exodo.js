@@ -1,4 +1,4 @@
-/* Colonias fundadas en Edicion-Unificada.html, dibujadas en Mundos-Habitables.html.
+/* Colonias fundadas en la partida (Tierra-Civilizaciones-Antiguas-3D.html?partida), dibujadas en Mundos-Habitables.html.
    Script clásico: usa el THREE global de three.min.js. */
 (function () {
   "use strict";

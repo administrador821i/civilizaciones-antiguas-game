@@ -1,34 +1,42 @@
-import * as THREE from 'three';
 import { ASENTAMIENTOS_INICIALES, RADIOS_PLANETAS, RUTAS_ASSETS } from './config_extension.js';
+import { crearSistemaSolar } from './sistema_solar.js';
 import { MotorPlanetaYCivilizaciones } from './motor_civilizaciones.js';
 import { MotorArqueoastronomia } from './arqueoastronomia.js';
 import { configurarShaderTierraEvolutiva } from './shader_tierra_eras.js';
 import { MotorExodoEspacial } from './exodo_espacial.js';
-import { SistemaNieblaYExpediciones, sincronizarConGmaps3D } from './niebla_exploracion.js';
+import { SistemaNieblaYExpediciones } from './niebla_exploracion.js';
 import { MotorHistoriaYEstrategia } from './historia_estrategia.js';
 import { MotorAudioWeb } from './audio_espacial.js';
-import { configurarPostProcesoWeb, registrarControlesDesktop } from './postproceso_web.js';
+import { registrarControlesDesktop } from './atajos_teclado.js';
 import { ControladorHUDCodice } from './ui_codice.js';
 import { GestorPartidasJSON } from './gestor_partidas.js';
 import { PantallaInicioSelector } from './pantalla_inicio.js';
 
-export async function iniciarJuegoUnificado({ scene, camera, controls, renderer, cuerposCelestes, gmaps3D }) {
-  const clock = new THREE.Clock();
+// La partida se juega sobre el globo de Tierra-Civilizaciones-Antiguas-3D.html (window.GameAPI).
+export async function iniciarJuegoUnificado() {
+  const api = window.GameAPI;
+  const { globo, globeScene: scene } = api;
   const radioTierra = RADIOS_PLANETAS.tierra;
   const asentamientos = structuredClone(ASENTAMIENTOS_INICIALES);
+  api.geState.maxAlt = 400; // para alejarse hasta ver las órbitas
+  if (sateliteAbierto()) window.GameMaps3D.setMode('offline');
 
-  // 1. Post-procesado óptico WebGL y Audio Web procedural
-  const composer = configurarPostProcesoWeb(renderer, scene, camera);
+  // 1. Audio Web procedural
   const motorAudio = new MotorAudioWeb();
   window.addEventListener('pointerdown', () => motorAudio.inicializar(), { once: true });
 
-  // 2. Motor de monumentos instanciados y atmósfera Fresnel
-  const motorCiv = new MotorPlanetaYCivilizaciones(cuerposCelestes.tierra, camera, controls, radioTierra);
-  const matAtmosfera = motorCiv.crearAtmosferaFresnel();
-  await motorCiv.desplegarCivilizaciones(RUTAS_ASSETS.glbMonumentos, asentamientos);
+  // 2. Sistema solar alrededor del globo y ciudades del globo
+  const motorCiv = new MotorPlanetaYCivilizaciones(api);
+  motorCiv.cerrarFicha();
+  const [sistemaSolar, piezas] = await Promise.all([
+    crearSistemaSolar(scene, globo),
+    motorCiv.cargarMonumentos(RUTAS_ASSETS.glbMonumentos)
+  ]);
+  const cuerposCelestes = sistemaSolar.cuerpos;
+  motorCiv.actualizarCiudades(asentamientos);
 
-  // 3. Shader evolutivo en tierra.glb
-  const shaderTierra = configurarShaderTierraEvolutiva(cuerposCelestes.tierra);
+  // 3. Luces nocturnas sobre el material del globo
+  const shaderTierra = configurarShaderTierraEvolutiva(globo.malla.material, sistemaSolar.direccionSol);
 
   // 4. Motor de estrategia, recursos, tecnologías y crisis paleoclimáticas
   let hud = null;
@@ -36,17 +44,17 @@ export async function iniciarJuegoUnificado({ scene, camera, controls, renderer,
     onCambioEstado: () => hud?.refrescarPaneles(),
     onCrisisDisparada: (crisis, civ) => {
       hud?.mostrarAviso(`¡ALERTA EN ${civ.nombre.toUpperCase()}: ${crisis.titulo}!`);
-      motorCiv.volarACivilizacion(civ.lat, civ.lon, 1.1, 2.0);
+      motorCiv.volarACivilizacion(civ.lat, civ.lon);
       hud?.refrescarPaneles();
     },
-    onEvolucionModelo: async () => {
-      await motorCiv.desplegarCivilizaciones(RUTAS_ASSETS.glbMonumentos, asentamientos);
+    onEvolucionModelo: () => {
+      motorCiv.actualizarCiudades(asentamientos);
     }
   });
 
   // 5. Niebla cartográfica y expediciones
-  const motorNiebla = new SistemaNieblaYExpediciones(cuerposCelestes.tierra, radioTierra, motorCiv, async (reliquia) => {
-    await motorCiv.desplegarCivilizaciones(RUTAS_ASSETS.glbMonumentos, asentamientos);
+  const motorNiebla = new SistemaNieblaYExpediciones(globo.tierra, radioTierra, sistemaSolar.direccionSol, (reliquia) => {
+    motorCiv.actualizarCiudades(asentamientos);
     hud?.mostrarAviso(`¡Descubrimiento arqueológico: ${reliquia.nombre}!`);
     hud?.refrescarPaneles();
   });
@@ -54,25 +62,23 @@ export async function iniciarJuegoUnificado({ scene, camera, controls, renderer,
   asentamientos.forEach((civ) => motorNiebla.revelarZona(civ.lat, civ.lon, 15));
 
   // 6. Motor de arqueoastronomía
-  const motorCosmos = new MotorArqueoastronomia(scene, cuerposCelestes, async (evento) => {
+  const motorCosmos = new MotorArqueoastronomia(scene, cuerposCelestes, (evento) => {
     const civ = asentamientos.find((c) => c.id === evento.civilizacionId);
     if (civ) {
       civ.era = evento.eraDesbloqueada;
       civ.modelo = evento.modeloRecompensa;
-      await motorCiv.desplegarCivilizaciones(RUTAS_ASSETS.glbMonumentos, asentamientos);
-      motorCiv.volarACivilizacion(civ.lat, civ.lon, 0.8, 2.2);
+      motorCiv.actualizarCiudades(asentamientos);
+      motorCiv.volarACivilizacion(civ.lat, civ.lon);
     }
     motorAudio.reproducirAcordeResonancia();
     hud?.mostrarAviso(`Alineación completada: ${evento.titulo}`);
     hud?.refrescarPaneles();
   });
 
+  motorCiv.alVolar = (lon) => motorCosmos.ponerDeDia(lon); // ninguna ciudad se visita a oscuras
+
   // 7. Motor de éxodo espacial
-  const arquetipos = {};
-  motorCiv.instancedMeshes.forEach((mesh, nombre) => {
-    arquetipos[nombre] = { geometry: mesh.geometry, material: mesh.material };
-  });
-  const motorExodo = new MotorExodoEspacial(scene, cuerposCelestes, arquetipos, RADIOS_PLANETAS);
+  const motorExodo = new MotorExodoEspacial(scene, cuerposCelestes, piezas, RADIOS_PLANETAS);
 
   // 8. HUD diegético y atajos de escritorio
   hud = new ControladorHUDCodice({
@@ -83,7 +89,11 @@ export async function iniciarJuegoUnificado({ scene, camera, controls, renderer,
     motorExodo,
     motorHistoria,
     motorAudio,
-    onAbrirGmaps3D: (civ) => sincronizarConGmaps3D(civ, gmaps3D)
+    onAbrirGmaps3D: (civ) => {
+      motorCiv.cerrarFicha();
+      window.GameMaps3D.setMode('free3d');
+      window.GameMaps3D.flyToCiv(civ.id);
+    }
   });
 
   registrarControlesDesktop({
@@ -91,12 +101,13 @@ export async function iniciarJuegoUnificado({ scene, camera, controls, renderer,
     motorCiv,
     motorCosmos,
     motorAudio,
-    hud
+    hud,
+    enPartida: () => partidaIniciada && !sateliteAbierto() && api.getActiveMode() === 'globe'
   });
 
   // 9. Persistencia JSON y Pantalla de Inicio
   const gestorPartidas = new GestorPartidasJSON();
-  let fundadoraActualId = 'ur';
+  let fundadoraActualId = 'babylon';
 
   const revelarOriginal = motorNiebla.revelarZona.bind(motorNiebla);
   motorNiebla.revelarZona = (lat, lon, radioGrados = 14) => {
@@ -142,8 +153,7 @@ export async function iniciarJuegoUnificado({ scene, camera, controls, renderer,
           motorHistoria,
           motorNiebla,
           motorCiv,
-          motorExodo,
-          rutaGlbMonumentos: RUTAS_ASSETS.glbMonumentos
+          motorExodo
         });
         hud.refrescarPaneles();
         hud.mostrarAviso('Partida cargada correctamente desde JSON.');
@@ -161,7 +171,7 @@ export async function iniciarJuegoUnificado({ scene, camera, controls, renderer,
     });
   }
 
-  let partidaIniciada = false; // con el selector abierto el tiempo no corre ni se autoguarda
+  let partidaIniciada = false;
   let diasUltimoAutoguardado = 0;
 
   function autoguardar() {
@@ -179,6 +189,7 @@ export async function iniciarJuegoUnificado({ scene, camera, controls, renderer,
   const hudEl = document.getElementById('hud-universo');
   if (hudEl) hudEl.style.display = 'none';
 
+  motorCosmos.velocidadTiempo = 0; // la partida, nueva o cargada, trae la suya
   const selector = new PantallaInicioSelector({
     gestorPartidas,
     motorCiv,
@@ -193,8 +204,7 @@ export async function iniciarJuegoUnificado({ scene, camera, controls, renderer,
           cronicasDesbloqueadas: [`Fundación de ${c.nombre}: primeros registros del horizonte celeste.`]
         }))
       }, {
-        asentamientos, motorCosmos, motorHistoria, motorNiebla, motorCiv, motorExodo,
-        rutaGlbMonumentos: RUTAS_ASSETS.glbMonumentos
+        asentamientos, motorCosmos, motorHistoria, motorNiebla, motorCiv, motorExodo
       });
       localStorage.removeItem('civ_reliquias_v1');
       partidaIniciada = true;
@@ -205,68 +215,63 @@ export async function iniciarJuegoUnificado({ scene, camera, controls, renderer,
         civ.recursos = { ...fundadora.bonoRecursos };
         if (fundadora.techInicial) civ.tecnologias.add(fundadora.techInicial);
 
-        const radioInicial = fundadora.id === 'stonehenge' ? 22 : 16;
+        const radioInicial = fundadora.id === 'inca' ? 22 : 16;
         motorNiebla.revelarZona(civ.lat, civ.lon, radioInicial);
-        await motorCiv.desplegarCivilizaciones(RUTAS_ASSETS.glbMonumentos, asentamientos);
-        motorCiv.volarACivilizacion(civ.lat, civ.lon, 1.05, 2.0);
+        motorCiv.actualizarCiudades(asentamientos);
+        motorCiv.volarACivilizacion(civ.lat, civ.lon, 2, 12); // el globo entero, con la ciudad en el centro
       }
       if (hudEl) hudEl.style.display = 'grid';
       hud.refrescarPaneles();
       hud.mostrarAviso(`Has fundado ${fundadora.nombre}`);
     },
     onCargarPartida: async (datos) => {
-      fundadoraActualId = datos.civilizacionFundadoraId || 'ur';
+      fundadoraActualId = datos.civilizacionFundadoraId || 'babylon';
       await gestorPartidas.aplicarInstantaneaAMotores(datos, {
         asentamientos,
         motorCosmos,
         motorHistoria,
         motorNiebla,
         motorCiv,
-        motorExodo,
-        rutaGlbMonumentos: RUTAS_ASSETS.glbMonumentos
+        motorExodo
       });
       partidaIniciada = true;
       if (hudEl) hudEl.style.display = 'grid';
       hud.refrescarPaneles();
+      const fundadora = asentamientos.find((c) => c.id === fundadoraActualId);
+      if (fundadora) {
+        motorCiv.volarACivilizacion(fundadora.lat, fundadora.lon, 2, 12);
+      }
       hud.mostrarAviso('Crónica restaurada. El Reloj Cósmico continúa.');
     }
   });
   selector.mostrar();
 
-  // 10. Bucle principal de simulación y renderizado
-  function bucle() {
-    requestAnimationFrame(bucle);
-    const delta = Math.min(clock.getDelta(), 0.1);
-    if (document.body.classList.contains('satelite')) return; // tapado por el mapa: partida en pausa
+  document.getElementById('estado-partida').remove();
+
+  // 10. Un paso por fotograma del globo. A pie en una ciudad o con el satélite abierto, la partida está en pausa.
+  api.on('onTick', (delta, _transcurrido, modo) => {
+    if (modo !== 'globe' || sateliteAbierto()) return;
 
     const diasAnteriores = motorCosmos.tiempoSimuladoDias;
-    const telemetria = motorCosmos.actualizar(partidaIniciada ? delta : 0, true);
-    const deltaDias = motorCosmos.tiempoSimuladoDias - diasAnteriores;
+    const telemetria = motorCosmos.actualizar(delta, true);
+    sistemaSolar.anclar();
 
-    motorHistoria.actualizar(deltaDias);
+    motorHistoria.actualizar(motorCosmos.tiempoSimuladoDias - diasAnteriores);
     hud.actualizarTelemetria(telemetria);
 
     motorNiebla.actualizar(delta, asentamientos);
     motorExodo.actualizar(delta);
-    motorCiv.actualizar(delta);
+    shaderTierra.actualizar(delta, asentamientos);
 
-    const posSol = new THREE.Vector3();
-    const posTierra = new THREE.Vector3();
-    cuerposCelestes.sol?.getWorldPosition(posSol);
-    cuerposCelestes.tierra?.getWorldPosition(posTierra);
-    matAtmosfera.uniforms.uSunDir.value.copy(posSol).sub(posTierra).normalize();
-    shaderTierra.actualizar(delta, posSol, posTierra, asentamientos);
-
-    const distanciaSuperficie = Math.max(0, camera.position.distanceTo(posTierra) - radioTierra);
     const eraMaxima = asentamientos.reduce((max, c) => Math.max(max, c.era || 1), 1);
-    motorAudio.actualizar(distanciaSuperficie, motorCosmos.velocidadTiempo, eraMaxima);
+    motorAudio.actualizar(api.geState.alt, motorCosmos.velocidadTiempo, eraMaxima);
 
     if (motorCosmos.tiempoSimuladoDias - diasUltimoAutoguardado >= 30) {
       autoguardar();
     }
+  });
+}
 
-    composer.render();
-  }
-
-  bucle();
+function sateliteAbierto() {
+  return document.getElementById('gm3d-host').classList.contains('active');
 }
