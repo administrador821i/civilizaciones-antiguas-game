@@ -955,6 +955,7 @@
     <button class="localgroup-btn" id="localgroup-open" type="button">Galaxias cercanas · Grupo Local</button>
     <button class="hab-btn" id="habitable-open" type="button">Mundos Habitables · 45 exoplanetas</button>
     <button class="civs-btn" id="civs-open" type="button">Tierra · Civilizaciones Antiguas 3D</button>
+    <a class="civs-btn" id="unificada-open" href="Edicion-Unificada.html" style="text-decoration:none">Jugar · Reloj Cósmico y Éxodo</a>
     <button class="oort-btn" id="oort-open" type="button">Nube de Oort · Llegar →</button>
     <button class="bh-btn" id="blackholes-open" type="button">● Agujeros negros confirmados</button>
     <button class="dy-btn" id="dyson-open" type="button">Esfera de Dyson · Hipotética</button>
@@ -1442,6 +1443,13 @@
 
 <div id="err" role="alert"></div>
 
+<!-- Resuelve three y sus addons para los módulos de Edicion-Unificada (js/main_juego.js) -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
 <script src="three.min.js"></script>
 <script>
 (function(){
@@ -4608,7 +4616,7 @@
   }
   (function(){
     var dest = document.getElementById('drawer-dest');
-    ['galaxy-open','localgroup-open','habitable-open','civs-open','oort-open','blackholes-open','dyson-open','map-open'].forEach(function(id){
+    ['galaxy-open','localgroup-open','habitable-open','civs-open','unificada-open','oort-open','blackholes-open','dyson-open','map-open'].forEach(function(id){
       var b = document.getElementById(id); if (b) dest.appendChild(b);
     });
     var body = document.getElementById('drawer-body');

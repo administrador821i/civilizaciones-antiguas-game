@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Civilizaciones Antiguas 3D — Edición Unificada</title>
+  <link rel="stylesheet" href="ui/hud_civilizaciones.css">
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #03060f; }
+    #escena-webgl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #estado-carga {
+      position: fixed; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px;
+      color: #cbd5e1; font: 1rem 'Segoe UI', system-ui, sans-serif; text-align: center; pointer-events: none;
+    }
+    /* El satélite (gmaps3d.js) se abre desde el botón «Terreno 3D» de cada ciudad. */
+    body:not(.satelite) .gm3d-switcher, body.satelite #hud-universo { display: none !important; }
+  </style>
+
+  <!-- Importmap requerido para resolver Three.js y addons en navegador sin bundler -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="escena-webgl"></canvas>
+  <p id="estado-carga" role="status">Cargando el sistema solar…</p>
+  <script>
+    function errorDeCarga() {
+      document.getElementById('estado-carga').textContent = location.protocol === 'file:'
+        ? 'El juego necesita un servidor local: ejecuta «python -m http.server 3000» en esta carpeta y abre http://localhost:3000/Edicion-Unificada.html'
+        : 'No se pudo cargar el juego. Comprueba la conexión a internet y recarga la página.';
+    }
+  </script>
+
+  <script type="module" onerror="errorDeCarga()">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+    import { ASENTAMIENTOS_INICIALES, RADIOS_PLANETAS, RUTAS_ASSETS } from './js/config_extension.js';
+    import { iniciarJuegoUnificado } from './js/main_juego.js';
+
+    const PLANETAS = ['sol', 'mercurio', 'venus', 'tierra', 'luna', 'marte', 'jupiter', 'saturno'];
+
+    // Cada planeta en un grupo centrado en el origen, con el radio de RADIOS_PLANETAS y sin la
+    // posición ni la inclinación que traía de la escena de Blender (las fija el Reloj Cósmico).
+    async function cargarPlaneta(gltfLoader, manifiesto, nombre) {
+      const { scene: modelo } = await gltfLoader.loadAsync(`${RUTAS_ASSETS.dirPlanetasDraco}${nombre}.glb`);
+      for (const nodo of modelo.children) {
+        nodo.position.set(0, 0, 0);
+        nodo.quaternion.identity();
+      }
+      modelo.scale.setScalar(RADIOS_PLANETAS[nombre] / manifiesto[nombre].radioOriginal);
+      return new THREE.Group().add(modelo);
+    }
+
+    // tierra.glb trae continentes inventados: se le ponen los mapas reales para que cada ciudad caiga en su sitio.
+    async function aplicarMapasReales(tierra, anisotropia) {
+      const cargador = new THREE.TextureLoader();
+      const [color, relieve, rugosidad] = await Promise.all(
+        ['tierra_color.jpg', 'tierra_normal.webp', 'tierra_rugosidad.webp'].map((f) => cargador.loadAsync(`assets/texturas/${f}`))
+      );
+      color.colorSpace = THREE.SRGBColorSpace;
+      for (const t of [color, relieve, rugosidad]) {
+        t.flipY = false; // convención de UV de glTF
+        t.wrapS = THREE.RepeatWrapping;
+        t.anisotropy = anisotropia;
+      }
+      tierra.traverse((nodo) => {
+        if (!nodo.isMesh || nodo.material.transparent) return;
+        Object.assign(nodo.material, { map: color, normalMap: relieve, roughnessMap: rugosidad, roughness: 1, metalness: 0 });
+      });
+    }
+
+    // gmaps3d.js espera window.GameAPI: aquí se le da la parte que usa, con las ciudades de este juego.
+    async function prepararSatelite() {
+      const civilizaciones = [];
+      const registrar = (c) => civilizaciones.push({
+        id: c.id, name: c.nombre, shortName: c.nombre, icon: '🏛️', lat: c.lat, lon: c.lon, era: `Era ${c.era ?? 1}`
+      });
+      ASENTAMIENTOS_INICIALES.forEach(registrar);
+      const cerrar = () => window.GameMaps3D.setMode('offline');
+      window.GameAPI = {
+        CIVILIZATIONS: civilizaciones,
+        on() {},
+        getActiveMode: () => 'globe',
+        getActiveCiv: () => null,
+        enterCity: cerrar,
+        exitCityToEarth: cerrar
+      };
+
+      // El modo guardado es de la página de la Tierra histórica: aquí se empieza siempre sin satélite.
+      const modoPrevio = localStorage.getItem('tca_gmaps_mode');
+      localStorage.removeItem('tca_gmaps_mode');
+      await new Promise((listo, fallo) => {
+        document.head.append(Object.assign(document.createElement('script'), { src: 'js/gmaps3d.js', onload: listo, onerror: fallo }));
+      });
+      if (modoPrevio) localStorage.setItem('tca_gmaps_mode', modoPrevio);
+
+      const host = document.getElementById('gm3d-host');
+      new MutationObserver(() => document.body.classList.toggle('satelite', host.classList.contains('active')))
+        .observe(host, { attributeFilter: ['class'] });
+
+      return {
+        centrarEnCoordenadas({ lat, lng, titulo }) {
+          let civ = civilizaciones.find((c) => c.name === titulo);
+          if (!civ) {
+            registrar({ id: `sitio_${civilizaciones.length}`, nombre: titulo, lat, lon: lng });
+            civ = civilizaciones.at(-1);
+          }
+          window.GameMaps3D.setMode('free3d');
+          window.GameMaps3D.flyToCiv(civ.id);
+        }
+      };
+    }
+
+    async function arrancar() {
+      const canvas = document.getElementById('escena-webgl');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.minDistance = 0.3; // el objetivo del vuelo está en la superficie, no en el centro
+      controls.maxDistance = 600;
+
+      // Iluminación solar central + luz ambiental estelar tenue
+      scene.add(new THREE.PointLight(0xfff4d6, 3.2, 450, 0.1));
+      scene.add(new THREE.AmbientLight(0x1e293b, 0.45));
+
+      const dracoLoader = new DRACOLoader();
+      dracoLoader.setDecoderPath(RUTAS_ASSETS.dracoDecoderCDN);
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.setDRACOLoader(dracoLoader);
+
+      const respuesta = await fetch(`${RUTAS_ASSETS.dirPlanetasDraco}manifiesto_planetas.json`);
+      const manifiesto = await respuesta.json();
+      const cuerposCelestes = {};
+      await Promise.all(PLANETAS.map(async (nombre) => {
+        cuerposCelestes[nombre] = await cargarPlaneta(gltfLoader, manifiesto, nombre);
+        scene.add(cuerposCelestes[nombre]);
+      }));
+      await aplicarMapasReales(cuerposCelestes.tierra, renderer.capabilities.getMaxAnisotropy());
+
+      cuerposCelestes.saturno.rotation.order = 'ZYX'; // gira sobre su eje inclinado
+      cuerposCelestes.saturno.rotation.z = THREE.MathUtils.degToRad(26.7);
+      cuerposCelestes.tierra.rotation.y = THREE.MathUtils.degToRad(190); // Mesopotamia y Egipto de día
+      cuerposCelestes.tierra.position.set(108, 0, 0); // donde la pondrá el Reloj Cósmico el día 0
+      controls.target.copy(cuerposCelestes.tierra.position);
+      camera.position.set(80, 14, 30);
+
+      let gmaps3D = null;
+      try {
+        gmaps3D = await prepararSatelite();
+      } catch (e) {
+        console.warn('Terreno 3D no disponible:', e);
+      }
+
+      await iniciarJuegoUnificado({ scene, camera, controls, renderer, cuerposCelestes, gmaps3D });
+      document.getElementById('estado-carga').remove();
+    }
+
+    arrancar().catch((e) => {
+      console.error(e);
+      errorDeCarga();
+    });
+  </script>
+</body>
+</html>

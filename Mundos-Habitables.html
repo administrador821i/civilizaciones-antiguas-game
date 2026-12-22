@@ -7,6 +7,7 @@
 <link rel="icon" href="data:," />
 <title>Mundos Habitables — Vuelo orbital y superficie</title>
 <script src="three.min.js"></script>
+<script src="js/colonias_exodo.js"></script>
 <style>
   :root{
     --bg:#04060c; --bg2:#0a0f1e; --panel:rgba(10,15,30,.86); --panel-solid:#0b1120;
@@ -260,6 +261,7 @@
         <div class="mode-switch" role="group" aria-label="Modo de experiencia">
           <button id="btn-orbit" aria-pressed="true">Vuelo orbital</button>
           <button id="btn-surface" aria-pressed="false">Aterrizar y caminar</button>
+          <button id="btn-colonias" aria-pressed="false" hidden></button>
         </div>
         <div class="now-viewing">
           <div class="lbl" id="nv-lbl">En órbita</div>
@@ -655,8 +657,21 @@ buildPlanetBatch();
 var orbit={az:2.0,pol:1.12,dist:16,targetDist:16,auto:!REDUCED,
   from:null,to:null,t:1,dur:REDUCED?0.6:2.0,focus:new THREE.Vector3()};
 var _wv=new THREE.Vector3();
+
+/* colonias fundadas en Edicion-Unificada: en el centro, lejos de los 45 sistemas (el primero está a 70) */
+var coloniasExodo=crearColoniasExodo(labelSprite), viendoColonias=false;
+if(coloniasExodo){
+  orbitScene.add(coloniasExodo.grupo);
+  document.getElementById('btn-colonias').hidden=false;
+  document.getElementById('btn-colonias').textContent="Tus colonias · "+coloniasExodo.total;
+}
+function verColonias(ver){
+  viendoColonias=ver;
+  document.getElementById('btn-colonias').setAttribute('aria-pressed',String(ver));
+}
 function focusPoint(p){ var o=planetObjs[p.idx]; return o.group.position.clone(); }
 function flyTo(p,instant){
+  verColonias(false);
   var o=planetObjs[p.idx];
   if(!o){ pendingSelect=p; return; }
   orbitScene.updateMatrixWorld(true);
@@ -845,7 +860,10 @@ function animate(){
         }
       }
       var sel=planetObjs[selected.idx];
-      if(sel){
+      if(viendoColonias){
+        orbit.focus.lerp(coloniasExodo.grupo.position,0.08);
+        orbitLight.position.copy(camera.position);
+      } else if(sel){
         sel.mesh.getWorldPosition(_wv);
         orbit.focus.lerp(_wv,0.08);
         orbitLight.position.copy(sel.group.position);
@@ -1066,6 +1084,7 @@ function setMode(m){
 }
 $('btn-orbit').addEventListener('click',function(){ setMode("orbit"); });
 $('btn-surface').addEventListener('click',function(){ setMode("surface"); });
+$('btn-colonias').addEventListener('click',function(){ setMode("orbit"); verColonias(true); orbit.targetDist=34; });
 $('cta-fly').addEventListener('click',function(){ setMode("orbit"); flyTo(selected,false); });
 $('cta-land').addEventListener('click',function(){ setMode("surface"); });
 ['q','f-dist','f-zone','f-sort'].forEach(function(id){
