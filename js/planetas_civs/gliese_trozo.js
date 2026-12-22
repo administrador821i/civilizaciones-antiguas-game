@@ -726,6 +726,28 @@
     estado.suelo.castShadow = false; estado.agua.receiveShadow = false;
   }
 
+  /** sin MSAA los bordes quedan dentados: el pase de salida los suaviza en la propia lectura (FXAA abreviado); universo.js lo deshace al salir */
+  function suavizar(estado) {
+    var pase = estado.composer && estado.composer.passes.filter(function (q) { return q.isOutputPass; })[0]; if (!pase) return;
+    var m = pase.material, lee = "gl_FragColor = texture2D( tDiffuse, vUv );", cv = estado.renderer.domElement;
+    if (!m.userData.original && m.fragmentShader.indexOf(lee) > 0) {
+      m.userData.original = m.fragmentShader; m.uniforms.uPx = { value: [0, 0] };
+      m.fragmentShader = m.fragmentShader.replace("void main() {", [
+        "uniform vec2 uPx;",
+        "vec3 lee(vec2 d){ vec3 c=texture2D(tDiffuse,vUv+d*uPx).rgb; return c/(1.+max(c.r,max(c.g,c.b))); }", // comprimido, para que un brillo no domine la mezcla
+        "float lu(vec3 c){ return sqrt(dot(c,vec3(.299,.587,.114))); }",
+        "vec4 suave(){ vec3 c=lee(vec2(0.)); float a=lu(lee(vec2(-1.,-1.))),b=lu(lee(vec2(1.,-1.))),d=lu(lee(vec2(-1.,1.))),e=lu(lee(vec2(1.,1.))),m=lu(c);",
+        "  float mn=min(m,min(min(a,b),min(d,e))),mx=max(m,max(max(a,b),max(d,e)));",
+        "  if(mx-mn>max(.04,mx*.12)){ vec2 v=vec2((d+e)-(a+b),(a+d)-(b+e)); v=clamp(v/(min(abs(v.x),abs(v.y))+max((a+b+d+e)*.03,.008)),-6.,6.);",
+        "    vec3 A=.5*(lee(v*-.1667)+lee(v*.1667)),B=A*.5+.25*(lee(v*-.5)+lee(v*.5)); float l=lu(B); c=(l<mn||l>mx)?A:B; }",
+        "  return vec4(c/max(1.-max(c.r,max(c.g,c.b)),.002),1.); }",
+        "void main() {"
+      ].join("\n")).replace(lee, "gl_FragColor = suave();");
+      m.needsUpdate = true;
+    }
+    if (m.uniforms.uPx) m.uniforms.uPx.value = [1 / cv.width, 1 / cv.height];
+  }
+
   /** baja el coste por pasos si el equipo no llega a 28 fps; de más caro y menos visible a menos caro */
   function aligerar(estado) {
     var a = performance.now(), d = a - (estado.previo || a); estado.previo = a;
@@ -744,6 +766,7 @@
     } else if (estado.nivel === 2) { estado.agua.userData.cada = 3; estado.agua.userData.rt.setSize(640, 360); estado.alcance = 0.7; }
     else { var pr = estado.renderer.getPixelRatio() * 0.75; estado.renderer.setPixelRatio(pr); if (estado.composer) estado.composer.setPixelRatio(pr);
       if (estado.bloom) estado.bloom.setSize(estado.renderer.domElement.width / 2, estado.renderer.domElement.height / 2); }
+    suavizar(estado);
   }
 
   /** ámbar translúcido con vetas para el cristal del primer plano */
