@@ -326,7 +326,7 @@
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor
     });
     var m = new THREE.Mesh(g, mat);
-    m.name = "trozo_agua"; m.renderOrder = 1; m.userData.ocultar = []; m.userData.detalle = []; m.userData.cada = 1; var cuadro = 0;
+    m.name = "trozo_agua"; m.renderOrder = 1; m.userData.ocultar = []; m.userData.cada = 1; var cuadro = 0;
     var cam = new THREE.PerspectiveCamera(), plano = new THREE.Plane(), v4 = new THREE.Vector4(), q = new THREE.Vector4(), dir = new THREE.Vector3(), ojo = new THREE.Vector3(), rot = new THREE.Matrix4(), dentro = false;
     m.onBeforeRender = function (R, escena, camara) {
       ojo.setFromMatrixPosition(camara.matrixWorld);
@@ -348,11 +348,9 @@
       v4.multiplyScalar(2 / v4.dot(q));
       e[2] = v4.x; e[6] = v4.y; e[10] = v4.z + 1; e[14] = v4.w;
       var antes = R.getRenderTarget(), sombra = R.shadowMap.autoUpdate, oc = m.userData.ocultar, vis = oc.map(function (o) { var w = o.visible; o.visible = false; return w; });
-      var det = m.userData.detalle, alto = det.map(function (d) { var w = d.alto.visible; if (w) { d.alto.visible = false; d.bajo.visible = true; } return w; }); // el reflejo ondulado no necesita el detalle fino
       m.visible = false; R.shadowMap.autoUpdate = false;
       R.setRenderTarget(rt); R.clear(); R.render(escena, cam);
       R.shadowMap.autoUpdate = sombra; R.setRenderTarget(antes); m.visible = true;
-      det.forEach(function (d, i) { if (alto[i]) { d.alto.visible = true; d.bajo.visible = false; } });
       oc.forEach(function (o, i) { o.visible = vis[i]; });
       if (camara.viewport) R.state.viewport(camara.viewport);
       dentro = false;
@@ -378,30 +376,48 @@
   }
 
   /** versión lejana de una planta de tarjetas: cada tarjeta curva de 9 vértices pasa a ser un rectángulo de 2 triángulos */
-  function simplificarHojas(THREE, geo) {
+  function simplificarHojas(THREE, geo, unaDeCada) {
     var a = geo.attributes, idx = [], n = a.position.count, ix = geo.index, i0 = ix.getX(0), i1 = ix.getX(1), i2 = ix.getX(2), u = a.uv;
     var giro = (u.getX(i1) - u.getX(i0)) * (u.getY(i2) - u.getY(i0)) - (u.getY(i1) - u.getY(i0)) * (u.getX(i2) - u.getX(i0)) > 0; // mismo lado que el original
-    for (var k = 0; k < n; k += 9) {
+    for (var k = 0; k < n; k += 9 * (unaDeCada || 1)) {
       var c = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(function (s) { // esquinas de la tarjeta, por sus coordenadas de textura
         var m = -1e9, q = k; for (var i = k; i < k + 9; i++) { var v = a.uv.getX(i) * s[0] + a.uv.getY(i) * s[1]; if (v > m) { m = v; q = i; } } return q;
       });
       if (giro) idx.push(c[0], c[1], c[2], c[2], c[1], c[3]); else idx.push(c[0], c[2], c[1], c[2], c[3], c[1]);
     }
-    return conIndice(THREE, geo, idx);
+    var g = conIndice(THREE, geo, idx);
+    if (unaDeCada > 1) { // menos tarjetas, pero más grandes: la copa conserva el volumen
+      var p = a.position.clone(), f = Math.sqrt(unaDeCada) - 1;
+      for (k = 0; k < n; k += 9) for (var j = 0; j < 9; j++) p.setXYZ(k + j, p.getX(k + j) + (a.position.getX(k + j) - a.position.getX(k + 4)) * f, p.getY(k + j) + (a.position.getY(k + j) - a.position.getY(k + 4)) * f, p.getZ(k + j) + (a.position.getZ(k + j) - a.position.getZ(k + 4)) * f);
+      g.setAttribute("position", p);
+    }
+    return g;
   }
   function conIndice(THREE, geo, idx) {
     var a = geo.attributes, g = new THREE.BufferGeometry(); Object.keys(a).forEach(function (q) { g.setAttribute(q, a[q]); }); g.setIndex(idx); return g;
   }
   /** versión lejana del ramaje: solo el tronco y las ramas más largas, que son las que asoman entre la copa */
-  function podar(THREE, geo) {
+  function podar(THREE, geo, parte) {
     var ix = geo.index.array, p = geo.attributes.position, raiz = [], cajas = {};
     function f(i) { while (raiz[i] !== i) i = raiz[i] = raiz[raiz[i]]; return i; }
     for (var i = 0; i < p.count; i++) raiz.push(i);
     for (i = 0; i < ix.length; i += 3) { raiz[f(ix[i + 1])] = f(ix[i]); raiz[f(ix[i + 2])] = f(ix[i]); }
     for (i = 0; i < p.count; i++) { var k = f(i); (cajas[k] || (cajas[k] = new THREE.Box3())).expandByPoint(new THREE.Vector3().fromBufferAttribute(p, i)); }
     var orden = Object.keys(cajas).sort(function (a, b) { return cajas[b].min.distanceTo(cajas[b].max) - cajas[a].min.distanceTo(cajas[a].max); }), queda = {};
-    orden.slice(0, Math.ceil(orden.length * 0.3)).forEach(function (q) { queda[q] = 1; });
+    orden.slice(0, Math.ceil(orden.length * parte)).forEach(function (q) { queda[q] = 1; });
     var idx = []; for (i = 0; i < ix.length; i += 3) if (queda[f(ix[i])]) idx.push(ix[i], ix[i + 1], ix[i + 2]);
+    return conIndice(THREE, geo, idx);
+  }
+
+  /** versión lejana de una roca: junta los vértices que caen en la misma celda de una rejilla */
+  function agrupar(THREE, geo, celdas) {
+    geo.computeBoundingBox();
+    var p = geo.attributes.position, b = geo.boundingBox, t = b.getSize(new THREE.Vector3()), paso = Math.max(t.x, t.y, t.z) / celdas, repre = {}, r = [], ix = geo.index.array, idx = [];
+    for (var i = 0; i < p.count; i++) {
+      var k = Math.round((p.getX(i) - b.min.x) / paso) + "," + Math.round((p.getY(i) - b.min.y) / paso) + "," + Math.round((p.getZ(i) - b.min.z) / paso);
+      r.push(k in repre ? repre[k] : (repre[k] = i));
+    }
+    for (i = 0; i < ix.length; i += 3) { var x = r[ix[i]], y = r[ix[i + 1]], z = r[ix[i + 2]]; if (x !== y && y !== z && x !== z) idx.push(x, y, z); }
     return conIndice(THREE, geo, idx);
   }
 
@@ -449,22 +465,21 @@
 
   // ---------- siembra ----------
   function sembrar(THREE, V, altura) {
-    var R = azar(667), celdas = {}, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
+    var R = azar(667), lotes = {}, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color();
     var S = {
-      pon: function (tipo, x, y, z, s, ry, inc, sy, tam) {
-        tam = tam || (tipo === "helecho" || tipo === "anturio" ? 14 : 34);
-        var k = tipo + "|" + Math.floor(x / tam) + "|" + Math.floor(z / tam), l = celdas[k] || (celdas[k] = { tipo: tipo, m: [], c: [] });
+      pon: function (tipo, x, y, z, s, ry, inc, sy) {
+        var l = lotes[tipo] || (lotes[tipo] = { tipo: tipo, m: [], c: [] });
         e.set((R() - 0.5) * (inc || 0), ry, (R() - 0.5) * (inc || 0)); q.setFromEuler(e);
         m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s * (sy || 1), s));
         l.m.push(m4.clone());
         var v = 0.8 + R() * 0.38; c.setRGB(v * (0.94 + R() * 0.16), v, v * (0.86 + R() * 0.16)); l.c.push(c.clone());
-      }, celdas: celdas, R: R
+      }, lotes: lotes, R: R
     };
     var arboles = [], T = Math.PI * 2;
     function lejosDeArboles(x, z, d) { for (var i = 0; i < arboles.length; i++) if (Math.hypot(x - arboles[i][0], z - arboles[i][1]) < d) return false; return true; }
     function prado(x, z) { return PRADOS.some(function (p) { return Math.hypot(x - p.x, z - p.z) < p.r; }); }
     function arbol(x, z, s, t, ry) {
-      arboles.push([x, z]); S.pon("arbol_" + t, x, altura(x, z) - 0.05, z, s, ry == null ? R() * T : ry, 0.06, 1, 34);
+      arboles.push([x, z]); S.pon("arbol_" + t, x, altura(x, z) - 0.05, z, s, ry == null ? R() * T : ry, 0.06);
       for (var i = 0; i < 6; i++) { // cobertura al pie
         var a = R() * T, d = 0.7 + R() * 1.8, u = x + Math.cos(a) * d, w = z + Math.sin(a) * d;
         if (lago(u, w) < -0.6 && aSenda(u, w) > 1.4 && aObra(u, w) > 0.3) S.pon(i % 2 ? "helecho" : "mata", u, altura(u, w), w, i % 2 ? 1.6 + R() : 0.6 + R() * 0.5, R() * T, 0.2);
@@ -496,7 +511,7 @@
       var orilla = 1 - suave(1.5, 7, -s), pie = 1 - suave(1, 6, o), man = suave(0.42, 0.7, ruido(x * 0.16 + 20, z * 0.16)), lej = Math.hypot(x - 8, z - 64);
       var d = Math.max(orilla * 0.75, pie * 0.8, 0.12) * (0.25 + man); if (prado(x, z)) d *= 0.12;
       if (lej < 4.5 || R() > d) continue;
-      if (lej < 9) { S.pon(R() < 0.6 ? "helecho" : "anturio", x, altura(x, z) - 0.02, z, 0.8 + R() * 0.7, R() * T, 0.2, 1, 12); continue; }
+      if (lej < 9) { S.pon(R() < 0.6 ? "helecho" : "anturio", x, altura(x, z) - 0.02, z, 0.8 + R() * 0.7, R() * T, 0.2); continue; }
       if (x > -7 && x < 8 && z > 50 && z < 66 && R() < 0.6) continue;
       y = altura(x, z) - 0.03; var g = R();
       if (g < 0.24) S.pon("arbusto", x, y + 0.1, z, 0.45 + R() * 0.5, R() * T, 0.2);
@@ -514,11 +529,11 @@
       var se = aSenda(u, w); if (se < 1.1 || aObra(u, w) < 0.1) continue;
       var ma = ruido(u * 0.55 + 7, w * 0.55); if (ma < (cer < 11 ? 0.12 : 0.24) + (s > -0.9 ? 0.22 : 0)) continue;
       y = altura(u, w) - 0.01; g = R();
-      if (g < (cer < 10 ? 0.52 : 0.74)) S.pon(R() < 0.5 ? "cesped_a" : "cesped_b", u, y, w, 0.75 + R() * 0.7, R() * T, 0.15, 0.8 + R() * 0.6, 12);
-      else if (g < (cer < 10 ? 0.72 : 0.80)) S.pon("hierba_" + Math.floor(R() * 4), u, y, w, 1.3 + R() * 1.1, R() * T, 0.2, 1, 12);
-      else if (g < 0.88) S.pon("maleza_" + Math.floor(R() * 3), u, y, w, 1.5 + R() * 1.2, R() * T, 0.2, 1, 12);
-      else if (g < 0.97) S.pon("trebol_" + Math.floor(R() * 3), u, y, w, 2.4 + R() * 1.6, R() * T, 0.1, 1, 12);
-      else S.pon("flor_" + Math.floor(R() * 2), u, y, w, 1.2 + R() * 0.7, R() * T, 0.1, 1, 12);
+      if (g < (cer < 10 ? 0.52 : 0.74)) S.pon(R() < 0.5 ? "cesped_a" : "cesped_b", u, y, w, 0.75 + R() * 0.7, R() * T, 0.15, 0.8 + R() * 0.6);
+      else if (g < (cer < 10 ? 0.72 : 0.80)) S.pon("hierba_" + Math.floor(R() * 4), u, y, w, 1.3 + R() * 1.1, R() * T, 0.2);
+      else if (g < 0.88) S.pon("maleza_" + Math.floor(R() * 3), u, y, w, 1.5 + R() * 1.2, R() * T, 0.2);
+      else if (g < 0.97) S.pon("trebol_" + Math.floor(R() * 3), u, y, w, 2.4 + R() * 1.6, R() * T, 0.1);
+      else S.pon("flor_" + Math.floor(R() * 2), u, y, w, 1.2 + R() * 0.7, R() * T, 0.1);
     }
     // hierba alta del resto del trozo, más suelta
     for (i = 0; i < 26000; i++) {
@@ -526,7 +541,7 @@
       if (x > -34 && x < 40 && z > 18 && z < 84) continue;
       s = lago(x, z); if (s > -0.4 || aSenda(x, z) < 1.3 || aObra(x, z) < 0.2) continue;
       if (ruido(x * 0.3, z * 0.3 + 60) < 0.42) continue;
-      S.pon(R() < 0.5 ? "cesped_a" : "cesped_b", x, altura(x, z) - 0.02, z, 1.2 + R() * 0.9, R() * T, 0.15, 0.9 + R() * 0.6, 24);
+      S.pon(R() < 0.5 ? "cesped_a" : "cesped_b", x, altura(x, z) - 0.02, z, 1.2 + R() * 0.9, R() * T, 0.15, 0.9 + R() * 0.6);
     }
     // rocas de orilla en grupos, medio enterradas
     for (i = 0; i < BORDE.length * 9; i++) {
@@ -539,9 +554,9 @@
     // piedras sueltas y helechos del primer plano
     [[3.4, 60.6, 0.5], [2.4, 61.6, 0.34], [4.6, 62.4, 0.26], [0.6, 60.4, 0.42], [5.9, 62.1, 0.22], [3.7, 56.2, 0.4], [-0.6, 58.8, 0.3], [6.7, 62.6, 0.16], [3.1, 63.2, 0.2]].forEach(function (a, i) {
       S.pon("roca_" + i % 7, a[0], altura(a[0], a[1]) - a[2] * 0.12, a[1], a[2], i * 1.7, 0.3);
-      S.pon(i % 2 ? "helecho" : "maleza_" + i % 3, a[0] - a[2] * 0.8, altura(a[0] - a[2] * 0.8, a[1]) - 0.02, a[1] - a[2] * 0.4, i % 2 ? 0.9 : 2.6, i, 0.2, 1, 12);
+      S.pon(i % 2 ? "helecho" : "maleza_" + i % 3, a[0] - a[2] * 0.8, altura(a[0] - a[2] * 0.8, a[1]) - 0.02, a[1] - a[2] * 0.4, i % 2 ? 0.9 : 2.6, i, 0.2);
     });
-    [[1.2, 61.8, 1.2], [-0.8, 60.6, 1.4], [0.4, 62.6, 1.1], [2.9, 62.4, 0.8], [-2.2, 58.6, 1.5], [3.6, 59.4, 0.9], [2.2, 60.2, 1.0], [-1.6, 62.2, 1.3], [1.6, 63.6, 0.9]].forEach(function (a, i) { S.pon("helecho", a[0], altura(a[0], a[1]) - 0.02, a[1], a[2], i * 2.1, 0.2, 1, 12); });
+    [[1.2, 61.8, 1.2], [-0.8, 60.6, 1.4], [0.4, 62.6, 1.1], [2.9, 62.4, 0.8], [-2.2, 58.6, 1.5], [3.6, 59.4, 0.9], [2.2, 60.2, 1.0], [-1.6, 62.2, 1.3], [1.6, 63.6, 0.9]].forEach(function (a, i) { S.pon("helecho", a[0], altura(a[0], a[1]) - 0.02, a[1], a[2], i * 2.1, 0.2); });
     return S;
   }
 
@@ -562,7 +577,7 @@
         if (alta) e *= t === "arbolito" ? 0.55 : 1.18;
         if (nombre === "puente") e *= 1.1 + S.R() * 0.65;
         if (t === "arbolito") t = "arbol_" + "abc"[Math.floor(S.R() * 3)]; else if (t === "helecho") e *= 1.7; else if (t === "mata") e *= 1.05;
-        S.pon(t, x + p.x, y + p.y, z + p.z, e, ry, a[0] === 1 ? 0.05 : 0.25, 1, t === "helecho" ? 14 : 40);
+        S.pon(t, x + p.x, y + p.y, z + p.z, e, ry, a[0] === 1 ? 0.05 : 0.25);
       });
     }
     EDIFICIOS.forEach(function (b) { pieza(b.m, b.x, 0.02, b.z, b.s, b.rot); });
@@ -574,8 +589,14 @@
     function por(mat) { return V.filter(function (v) { return v.mat === mat; }); }
     ["arbol_a", "arbol_b", "arbol_c", "cortina", "hiedra"].forEach(function (n) { P[n] = de(n); });
     P.cesped_a = crearCesped(THREE, 1, 40, 0.22, 0.20); P.cesped_b = crearCesped(THREE, 2, 28, 0.20, 0.32);
-    P.cesped_a[0].lejos = crearCesped(THREE, 1, 13, 0.22, 0.20, 2.4)[0].geo; P.cesped_b[0].lejos = crearCesped(THREE, 2, 9, 0.20, 0.32, 2.4)[0].geo;
-    V.forEach(function (v) { if (v.mat === "hoja") v.lejos = simplificarHojas(THREE, v.geo); else if (v.mat === "corteza") v.lejos = podar(THREE, v.geo); });
+    P.cesped_a[0].b = crearCesped(THREE, 1, 13, 0.22, 0.20, 2.4)[0].geo; P.cesped_b[0].b = crearCesped(THREE, 2, 9, 0.20, 0.32, 2.4)[0].geo;
+    V.forEach(function (v) { // b: a media distancia; c: de lejos y para la sombra
+      if (v.mat === "hoja") { v.b = simplificarHojas(THREE, v.geo); v.c = simplificarHojas(THREE, v.geo, 2); }
+      else if (v.mat === "corteza") { v.b = podar(THREE, v.geo, 0.3); v.c = podar(THREE, v.geo, 0.12); }
+      else if (/^rock/.test(v.mat)) { v.b = agrupar(THREE, v.geo, 16); v.c = agrupar(THREE, v.geo, 9); }
+      else if (/^(weed|dandelion|fern)/.test(v.mat)) v.b = agrupar(THREE, v.geo, 11);
+      else if (/^(grass|shrub)/.test(v.mat)) v.b = podar(THREE, v.geo, 0.55);
+    });
     P.mata = V.filter(function (v) { return /^mata/.test(v.nombre); });
     P.arbusto_fino = de("arbusto_fino"); P.arbusto = de("arbusto").filter(function (v) { return P.arbusto_fino.indexOf(v) < 0; });
     P.helecho = [por("fern_02")[1]]; P.anturio = [por("anthurium_botany_01")[0]];
@@ -589,26 +610,62 @@
     rama.setAttribute("aAO", new THREE.BufferAttribute(new Float32Array(rama.attributes.position.count * 3).fill(0.8), 3));
     var mr = new THREE.Mesh(rama, M.corteza); mr.castShadow = true; grupo.add(mr);
 
-    var cerca = [];
-    Object.keys(S.celdas).forEach(function (k) {
-      var l = S.celdas[k], partes = P[l.tipo];
-      if (!partes || !partes.length || !partes[0]) return;
-      var menuda = /^(cesped|hierba|maleza|trebol|flor)/.test(l.tipo), sombra = /^(arbol|arbusto|mata|roca)/.test(l.tipo);
-      partes.forEach(function (pt) {
-        var le = null, im = new THREE.InstancedMesh(pt.geo, M[pt.mat], l.m.length);
-        for (var i = 0; i < l.m.length; i++) { im.setMatrixAt(i, l.m[i]); if (pt.mat !== "corteza") im.setColorAt(i, l.c[i]); }
-        im.castShadow = sombra; im.receiveShadow = true; im.computeBoundingSphere(); im.name = "trozo_" + l.tipo;
-        grupo.add(im);
-        if (pt.lejos) {
-          le = new THREE.InstancedMesh(pt.lejos, M[pt.mat], 0); le.count = im.count; le.instanceMatrix = im.instanceMatrix; le.instanceColor = im.instanceColor;
-          le.boundingSphere = im.boundingSphere; le.castShadow = sombra; le.receiveShadow = true; le.visible = false; le.name = im.name; grupo.add(le);
-          var de = { alto: im, bajo: le, c: im.boundingSphere.center, r: im.boundingSphere.radius + (menuda ? 5 : /^arbol/.test(l.tipo) ? 16 : 11) };
-          agua.userData.detalle.push(de); if (menuda) agua.userData.ocultar.push(le);
-        }
-        if (menuda || l.tipo === "helecho" || l.tipo === "anturio") { cerca.push({ m: im, bajo: le, c: im.boundingSphere.center, d: im.boundingSphere.radius + (menuda ? 40 : 34) }); agua.userData.ocultar.push(im); }
+    return Object.keys(S.lotes).map(function (k) {
+      var l = S.lotes[k], partes = (P[l.tipo] || []).filter(Boolean), n = l.m.length;
+      var menuda = /^(cesped|hierba|maleza|trebol|flor|helecho|anturio)/.test(k), arbol = /^arbol_/.test(k), roca = /^roca/.test(k);
+      var M4 = new Float32Array(n * 16), C = new Float32Array(n * 3), tam = new Float32Array(n);
+      l.m.forEach(function (m, i) { m.toArray(M4, i * 16); l.c[i].toArray(C, i * 3); tam[i] = Math.hypot(m.elements[0], m.elements[1], m.elements[2]); });
+      function malla(geos, cupo) { // una malla instanciada por pieza; todas comparten las matrices
+        var im0 = null;
+        return partes.map(function (pt, i) {
+          var im = new THREE.InstancedMesh(geos(pt), M[pt.mat], cupo);
+          if (im0) im.instanceMatrix = im0.instanceMatrix; else im0 = im;
+          if (pt.mat !== "corteza") im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cupo * 3), 3);
+          im.count = 0; im.frustumCulled = false; im.receiveShadow = true; im.name = "trozo_" + k; grupo.add(im); return im;
+        });
+      }
+      var niveles = [{ d: arbol ? 22 : /^cesped/.test(k) || menuda ? 11 : roca ? 8 : 12, im: malla(function (pt) { return pt.geo; }, n) }];
+      if (partes[0].b) niveles.push({ d: arbol || k === "mata" ? 55 : roca ? 24 : Infinity, im: malla(function (pt) { return pt.b; }, n) });
+      if (partes[0].c && niveles[1].d < Infinity) niveles.push({ d: Infinity, im: malla(function (pt) { return pt.c; }, n) });
+      niveles[niveles.length - 1].d = Infinity;
+      if (menuda) niveles.forEach(function (nv) { agua.userData.ocultar.push.apply(agua.userData.ocultar, nv.im); });
+      if (arbol || roca || /^(arbusto|mata)/.test(k)) malla(function (pt) { return pt.c || pt.geo; }, n).forEach(function (im) {
+        // la sombra usa siempre todos los ejemplares: no puede depender de hacia dónde se mira
+        im.instanceMatrix.array.set(M4); im.castShadow = true;
+        im.onBeforeShadow = function () { im.count = n; }; im.onAfterShadow = function () { im.count = 0; };
+      });
+      return { n: n, m: M4, c: C, tam: tam, niveles: niveles, roca: roca, menuda: menuda, guarda: arbol ? 25 : menuda ? 7 : 14,
+        alcance: /^cesped/.test(k) ? 48 : /^(helecho|anturio)/.test(k) ? 38 : /^(trebol|flor)/.test(k) ? 26 : menuda ? 34 : Infinity };
+    });
+  }
+
+  /** elige qué plantas se dibujan y con cuánto detalle; se rehace solo cuando la cámara se mueve o gira lo bastante */
+  function repartir(estado, cam) {
+    var e = cam.matrixWorld.elements, px = e[12], py = e[13], pz = e[14], fx = -e[8], fz = -e[10], h = Math.hypot(fx, fz) || 1, u = estado.vista;
+    fx /= h; fz /= h;
+    if (u && u.fov === cam.fov && u.asp === cam.aspect && u.alc === estado.alcance && Math.hypot(px - u.x, py - u.y, pz - u.z) < 1.5 && fx * u.fx + fz * u.fz > 0.99 && Math.abs(e[9] - u.i) < 0.08) return;
+    estado.vista = { x: px, y: py, z: pz, fx: fx, fz: fz, i: e[9], fov: cam.fov, asp: cam.aspect, alc: estado.alcance };
+    var medio = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect) + 0.24, cono = Math.abs(e[9]) > 0.5 ? -2 : Math.cos(Math.min(medio, Math.PI)); // mirando muy arriba o abajo no se recorta
+    estado.lotes.forEach(function (l) {
+      var N = l.niveles, g2 = l.guarda * l.guarda, a2 = Math.pow(l.alcance * (l.menuda ? estado.alcance : 1), 2);
+      N.forEach(function (nv) { nv.n = 0; });
+      for (var i = 0; i < l.n; i++) {
+        var k = i * 16, dx = l.m[k + 12] - px, dy = l.m[k + 13] - py, dz = l.m[k + 14] - pz, dh2 = dx * dx + dz * dz, d2 = dh2 + dy * dy;
+        if (d2 > a2 || (l.roca && d2 > 12100 * l.tam[i] * l.tam[i])) continue;
+        if (dh2 > g2 && dx * fx + dz * fz < cono * Math.sqrt(dh2)) continue;
+        var q = 0; while (d2 > N[q].d * N[q].d) q++;
+        var nv = N[q], im = nv.im[0].instanceMatrix.array, o = nv.n * 16;
+        for (var j = 0; j < 16; j++) im[o + j] = l.m[k + j];
+        for (j = 0; j < nv.im.length; j++) if (nv.im[j].instanceColor) { var c = nv.im[j].instanceColor.array, w = nv.n * 3; c[w] = l.c[i * 3]; c[w + 1] = l.c[i * 3 + 1]; c[w + 2] = l.c[i * 3 + 2]; }
+        nv.n++;
+      }
+      N.forEach(function (nv) {
+        nv.im.forEach(function (im) {
+          im.count = nv.n; im.visible = nv.n > 0; if (!nv.n) return;
+          [[im.instanceMatrix, 16], [im.instanceColor, 3]].forEach(function (b) { if (b[0]) { b[0].clearUpdateRanges(); b[0].addUpdateRange(0, nv.n * b[1]); b[0].needsUpdate = true; } });
+        });
       });
     });
-    return cerca;
   }
 
   // ---------- cielo ----------
@@ -706,12 +763,12 @@
     NAVE: NAVE, PRADOS: PRADOS, CRISTAL: CRISTAL, dentro: dentroTrozo,
     /** monta el trozo en `grupo` y devuelve los ganchos que usa el planeta */
     crear: function (THREE, grupo, alturaPlaneta) {
-      var altura = crearAltura(alturaPlaneta), estado = { n: 0, cerca: [], nivel: 0, cuadros: 0, ms: 0, cadaSombra: 3, alcance: 1 }, g = new THREE.Group();
+      var altura = crearAltura(alturaPlaneta), estado = { n: 0, nivel: 0, cuadros: 0, ms: 0, cadaSombra: 3, alcance: 1 }, g = new THREE.Group();
       g.name = "Gliese_trozo_prueba"; grupo.add(g);
       estado.suelo = crearSuelo(THREE, altura); estado.agua = crearAgua(THREE, altura);
       estado.agua.userData.ocultar.push(estado.suelo);
       g.add(estado.suelo, estado.agua);
-      cargarModelos(THREE).then(function (G) { estado.cerca = construir(THREE, g, G, materiales(THREE), altura, estado.agua); estado.listo = true; if (estado.sombra) estado.sombra.needsUpdate = true; })
+      cargarModelos(THREE).then(function (G) { estado.lotes = construir(THREE, g, G, materiales(THREE), altura, estado.agua); estado.listo = true; if (estado.sombra) estado.sombra.needsUpdate = true; })
         .catch(function (e) { console.warn("[gliese_trozo] no se pudieron cargar los modelos", e); });
       return {
         nivel: function () { return estado.nivel; },
@@ -733,10 +790,7 @@
           U.uT.value = t; estado.n++; aligerar(estado);
           if (estado.sombra && estado.n % estado.cadaSombra === 0) estado.sombra.needsUpdate = true;
           if (estado.entorno && estado.entorno()) estado.entorno = null;
-          if (!camara) return;
-          var i, p = camara.position, de = estado.agua.userData.detalle;
-          for (i = 0; i < de.length; i++) { de[i].alto.visible = p.distanceTo(de[i].c) < de[i].r; de[i].bajo.visible = !de[i].alto.visible; }
-          for (i = 0; i < estado.cerca.length; i++) { var c = estado.cerca[i], v = p.distanceTo(c.c) < c.d * estado.alcance; if (!c.bajo) c.m.visible = v; else if (!v) c.m.visible = c.bajo.visible = false; }
+          if (camara && estado.lotes) repartir(estado, camara);
         }
       };
     }
