@@ -264,19 +264,19 @@
       id: "suelo", uniforms: un,
       vCab: "attribute vec4 aPeso; varying vec4 vPeso;", vCue: "vPeso=aPeso;",
       cab: "varying vec4 vPeso; " + capas.map(function (c) { return "uniform sampler2D t_" + c + ",n_" + c + ";"; }).join("") + [
-        "vec4 gC; vec4 gN;",
+        "vec4 gC; vec4 gN; vec2 gX; vec2 gY;",
         // dos lecturas con giro y escala distintos, elegidas por ruido y altura: la baldosa nunca se ve repetida
         "void capa(sampler2D t,sampler2D n,vec2 p,float e,float k,out vec4 c,out vec4 m){",
-        "  mat2 R=mat2(.80,.60,-.60,.80); vec2 a=p*e, b=R*p*e*.71+vec2(.37,.71);",
-        "  vec4 A=texture2D(t,a),B=texture2D(t,b); float w=smoothstep(.38,.62,k+(B.a-A.a)*.45);",
-        "  vec4 Na=texture2D(n,a),Nb=texture2D(n,b); Nb.xy=(Nb.xy*2.-1.)*R*.5+.5; c=mix(A,B,w); m=mix(Na,Nb,w); }"
+        "  mat2 R=mat2(.80,.60,-.60,.80); vec2 a=p*e, b=R*p*e*.71+vec2(.37,.71), ax=gX*e, ay=gY*e, bx=R*ax*.71, by=R*ay*.71;",
+        "  vec4 A=textureGrad(t,a,ax,ay),B=textureGrad(t,b,bx,by); float w=smoothstep(.38,.62,k+(B.a-A.a)*.45);",
+        "  vec4 Na=textureGrad(n,a,ax,ay),Nb=textureGrad(n,b,bx,by); Nb.xy=(Nb.xy*2.-1.)*R*.5+.5; c=mix(A,B,w); m=mix(Na,Nb,w); }"
       ].join("\n"),
       color: [
         "vec2 P=vMundo.xz; float prof=max(0.,uAgua-vMundo.y);",
         "if(prof>0.) P+=(vec2(rr(P*1.6+uT*.7),rr(P*1.6-uT*.6+9.))-.5)*min(prof,.8)*.22;", // refracción de la superficie
         "float k=rr(P*.62)*.65+rr(P*1.9+4.)*.35, mA=rr(P*.085+2.), mB=rr(P*.31+8.);",
-        "vec4 c0,c1,c2,c3,m0,m1,m2,m3;",
-        "capa(t_hierba,n_hierba,P,.46,k,c0,m0); capa(t_musgo,n_musgo,P,.40,k,c1,m1); capa(t_guijarros,n_guijarros,P,.52,k,c2,m2); capa(t_grava,n_grava,P,.50,k,c3,m3);",
+        "vec4 c0=vec4(0.),c1=c0,c2=c0,c3=c0,m0=c0,m1=c0,m2=c0,m3=c0; gX=dFdx(P); gY=dFdy(P);", // solo se leen las capas presentes en el punto
+        "if(vPeso.x>.01) capa(t_hierba,n_hierba,P,.46,k,c0,m0); if(vPeso.y>.01) capa(t_musgo,n_musgo,P,.40,k,c1,m1); if(vPeso.z>.01) capa(t_guijarros,n_guijarros,P,.52,k,c2,m2); if(vPeso.w>.01) capa(t_grava,n_grava,P,.50,k,c3,m3);",
         "c0.rgb*=vec3(.50,.80,.30); c1.rgb*=vec3(.44,.74,.28); c3.rgb=mix(vec3(dot(c3.rgb,vec3(.33))),c3.rgb,.6)*vec3(1.25,1.2,1.08);",
         "vec4 w=vPeso*(vec4(c0.a,c1.a,c2.a,c3.a)+.25); float mx=max(max(w.x,w.y),max(w.z,w.w)); w=max(w-mx*.72,0.); w/=dot(w,vec4(1.));",
         "gC=c0*w.x+c1*w.y+c2*w.z+c3*w.w; gN=m0*w.x+m1*w.y+m2*w.z+m3*w.w;",
@@ -326,7 +326,7 @@
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor
     });
     var m = new THREE.Mesh(g, mat);
-    m.name = "trozo_agua"; m.renderOrder = 1; m.userData.ocultar = []; m.userData.cada = 1; var cuadro = 0;
+    m.name = "trozo_agua"; m.renderOrder = 1; m.userData.ocultar = []; m.userData.cada = 1; m.userData.rt = rt; var cuadro = 0;
     var cam = new THREE.PerspectiveCamera(), plano = new THREE.Plane(), v4 = new THREE.Vector4(), q = new THREE.Vector4(), dir = new THREE.Vector3(), ojo = new THREE.Vector3(), rot = new THREE.Matrix4(), dentro = false;
     m.onBeforeRender = function (R, escena, camara) {
       ojo.setFromMatrixPosition(camara.matrixWorld);
@@ -708,7 +708,7 @@
     c.sun.color.setRGB(1.0, 0.74, 0.47); c.sun.intensity = 4.4;
     c.sun.position.copy(luz).multiplyScalar(190).add(new THREE.Vector3(0, 0, 4)); c.sun.target.position.set(0, 0, 4); c.worldRoot.add(c.sun.target);
     var sc = c.sun.shadow; sc.mapSize.set(4096, 4096); sc.camera.left = -92; sc.camera.right = 92; sc.camera.top = 92; sc.camera.bottom = -92; sc.camera.near = 20; sc.camera.far = 380; sc.camera.updateProjectionMatrix();
-    sc.bias = -0.0004; sc.normalBias = 0.06; sc.radius = 1.6; sc.autoUpdate = false; sc.needsUpdate = true; estado.sombra = sc; estado.composer = c.composer; estado.renderer = c.renderer;
+    sc.bias = -0.0004; sc.normalBias = 0.06; sc.radius = 1.6; sc.autoUpdate = false; sc.needsUpdate = true; estado.sombra = sc; estado.composer = c.composer; estado.bloom = c.bloomPass; estado.renderer = c.renderer;
     c.hemi.color.set(0xbfe0ee); c.hemi.groundColor.set(0x4d5a34); c.hemi.intensity = 1.0;
     if (c.bloomPass) { c.bloomPass.strength = 0.09; c.bloomPass.radius = 0.45; c.bloomPass.threshold = 1.3; }
     if (c.composer) [c.composer.renderTarget1, c.composer.renderTarget2].forEach(function (r) { if (r && r.samples !== 4) { r.samples = 4; r.dispose(); } });
@@ -741,8 +741,9 @@
       if (estado.composer) [estado.composer.renderTarget1, estado.composer.renderTarget2].forEach(function (r) { r.samples = 0; r.dispose(); });
       estado.cadaSombra = 600; // casi todo es fijo: basta con refrescarla de vez en cuando
       estado.agua.userData.cada = 2;
-    } else if (estado.nivel === 2) { estado.agua.userData.cada = 3; estado.alcance = 0.7; }
-    else { var pr = estado.renderer.getPixelRatio() * 0.75; estado.renderer.setPixelRatio(pr); if (estado.composer) estado.composer.setPixelRatio(pr); }
+    } else if (estado.nivel === 2) { estado.agua.userData.cada = 3; estado.agua.userData.rt.setSize(640, 360); estado.alcance = 0.7; }
+    else { var pr = estado.renderer.getPixelRatio() * 0.75; estado.renderer.setPixelRatio(pr); if (estado.composer) estado.composer.setPixelRatio(pr);
+      if (estado.bloom) estado.bloom.setSize(estado.renderer.domElement.width / 2, estado.renderer.domElement.height / 2); }
   }
 
   /** ámbar translúcido con vetas para el cristal del primer plano */
