@@ -9,6 +9,16 @@ Abre `index.html` en el navegador. No necesita servidor ni instalación.
 - Gira y acerca el planeta, busca una civilización o usa la línea de tiempo por eras.
 - Entra a cada civilización y explora su interior: camina (WASD o el control en pantalla), vista aérea, tour automático o salta directo a los puntos de interés.
 
+## Edición Unificada: Reloj Cósmico y Éxodo
+
+`Edicion-Unificada.html` es una partida de estrategia sobre la Tierra y el sistema solar. Eliges una civilización fundadora, mandas expediciones que disuelven la niebla del mapa, esperas las alineaciones de los astros para subir de era, investigas, superas crisis climáticas y lanzas un arca que funda una colonia en Marte, Venus o la Luna. Las colonias aparecen también en `Mundos-Habitables.html`.
+
+- Necesita servidor local e internet: `python -m http.server 3000` y abre `http://localhost:3000/Edicion-Unificada.html`.
+- Teclas: Espacio pausa el reloj, 1-9 vuela a cada ciudad, H oculta los paneles, S silencia.
+- La partida se guarda sola en el navegador; «Guardar JSON» y «Cargar JSON» la llevan a otro equipo.
+- Pruebas: `node --test pruebas/partida.test.mjs`. Reglas técnicas: `AGENTS.md`.
+- Mapas de la Tierra: NASA (Blue Marble, topografía y agua), tomados del paquete `three-globe` (MIT).
+
 ## Civilizaciones incluidas
 
 - **Atlántida** — isla de anillos con el Templo de Poseidón.

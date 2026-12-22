@@ -135,6 +135,7 @@
       "#gm3d-sat-tiles,#gm3d-sat-labels{position:absolute;left:0;top:0;pointer-events:none;}",
       ".gm3d-tile{position:absolute;width:256px;height:256px;image-rendering:auto;pointer-events:none;opacity:0;transition:opacity .22s ease;background:#0a1626;}",
       ".gm3d-tile.loaded{opacity:1;}",
+      "#gm3d-sat-labels .gm3d-tile{background:none;}",
       "#gm3d-sat-horizon{position:absolute;inset:0 0 auto 0;height:26%;pointer-events:none;background:linear-gradient(180deg,rgba(12,32,62,0.92) 0%,rgba(28,68,118,0.42) 55%,rgba(28,68,118,0) 100%);opacity:0;transition:opacity .4s;}",
       "#gm3d-sat-viewport.is-3d #gm3d-sat-horizon{opacity:1;}",
 
@@ -590,6 +591,7 @@
       for (var i = 0; i < keys.length; i++) {
         if (!needed[keys[i]]) {
           var el = cache[keys[i]];
+          if (el) el.removeAttribute("src"); // cancela la descarga: un vuelo largo encolaba miles de teselas
           if (el && el.parentNode) el.parentNode.removeChild(el);
           delete cache[keys[i]];
         }

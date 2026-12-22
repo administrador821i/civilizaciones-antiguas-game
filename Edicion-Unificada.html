@@ -81,7 +81,8 @@
     async function prepararSatelite() {
       const civilizaciones = [];
       const registrar = (c) => civilizaciones.push({
-        id: c.id, name: c.nombre, shortName: c.nombre, icon: '🏛️', lat: c.lat, lon: c.lon, era: `Era ${c.era ?? 1}`
+        id: c.id, name: c.nombre, shortName: c.nombre, icon: '🏛️', lat: c.lat, lon: c.lon, era: `Era ${c.era ?? 1}`,
+        peakText: 'vuelve al globo, junto a su monumento'
       });
       ASENTAMIENTOS_INICIALES.forEach(registrar);
       const cerrar = () => window.GameMaps3D.setMode('offline');

@@ -26,7 +26,7 @@ civilizaciones-antiguas-game/
 │   ├── arqueoastronomia.js                # Reloj cósmico, cálculo de elongación/elevación y haz de resonancia
 │   ├── shader_tierra_eras.js              # Inyección GLSL onBeforeCompile para luces nocturnas y relieve/agua
 │   ├── niebla_exploracion.js              # Niebla cartográfica dinámica 1024x512, expediciones y puente gmaps3d.js
-│   ├── historia.js                        # Simulación de recursos, árbol tecnológico y crisis paleoclimáticas
+│   ├── historia_estrategia.js             # Simulación de recursos, árbol tecnológico y crisis paleoclimáticas
 │   ├── exodo_espacial.js                  # Trayectorias Bézier interplanetarias y cúpulas Fresnel en otros mundos
 │   ├── audio_espacial.js                  # Síntesis procedural Web Audio API (drone, viento, escalas antiguas)
 │   ├── postproceso_web.js                 # ACES Filmic, sombras PCFSoft, UnrealBloomPass y atajos de teclado
@@ -36,9 +36,19 @@ civilizaciones-antiguas-game/
 │   └── main_juego.js                      # Orquestador maestro que integra todos los subsistemas
 ├── ui/
 │   └── hud_civilizaciones.css             # Estilos glassmórficos del HUD, alertas de crisis y barras de progreso
-└── plantillas/
-    └── integracion_index.html             # Plantilla de importmap, contenedores DOM y arranque
+├── assets/texturas/                       # Mapas reales de la Tierra (blender/texturas_tierra.py)
+├── pruebas/partida.test.mjs               # node --test: guardado y éxodo
+└── Edicion-Unificada.html                 # Página del juego (sale de plantillas/integracion_index.html del kit)
 ```
+
+### Diferencias con el kit original
+- `js/historia.js` es la campaña narrativa de la Tierra histórica; el módulo del kit con ese nombre es `js/historia_estrategia.js`.
+- `blender/generar_monumentos_glb.py` es la versión realista del repositorio, no la del kit. Exporta **sin Draco** porque `three.min.js` no trae `DRACOLoader`.
+- Los monumentos, la niebla y las expediciones cuelgan del grupo de la Tierra, que orbita y rota; el vuelo de cámara se calcula en sus coordenadas.
+- Las órbitas se alejan ×3 (`ESCALA_ORBITAS`) para que Venus y Marte no atraviesen la Tierra. Los ángulos no cambian.
+- `tierra.glb` trae continentes inventados y sin relieve: la página le aplica los mapas de `assets/texturas/`.
+- La compresión de los planetas llega al 80-93 %, por encima del 70-85 % previsto, porque las texturas pasan a WebP.
+- `js/colonias_exodo.js` dibuja en `Mundos-Habitables.html` las colonias de la partida.
 
 ---
 
