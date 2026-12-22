@@ -464,6 +464,23 @@
 <link rel="stylesheet" href="ui/hud_civilizaciones.css">
 <!-- ?partida abre el juego (Reloj Cósmico, expediciones y éxodo) sobre este mismo globo -->
 <script>if (new URLSearchParams(location.search).has("partida")) document.documentElement.classList.add("partida");</script>
+<!-- Los módulos de la partida comparten el three.js de esta página -->
+<script type="importmap">
+{ "imports": {
+  "three": "./js/three_global.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+if (document.documentElement.classList.contains("partida")) {
+  import("./js/main_juego.js").then((juego) => juego.iniciarJuegoUnificado()).catch((e) => {
+    console.error(e);
+    document.getElementById("estado-partida").textContent = location.protocol === "file:"
+      ? "La partida necesita un servidor local: ejecuta INICIAR_JUEGO_HD.bat y ábrela desde http://localhost"
+      : "No se pudo cargar la partida. Comprueba la conexión a internet y recarga la página.";
+  });
+}
+</script>
 </head>
 <body>
 
@@ -4098,22 +4115,5 @@
 <script src="js/mundos.js"></script>
 <script src="js/nave.js"></script>
 <script src="js/unificacion_hub.js?v=1"></script>
-<!-- Los módulos de la partida comparten el three.js de esta página -->
-<script type="importmap">
-{ "imports": {
-  "three": "./js/three_global.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
-} }
-</script>
-<script type="module">
-if (document.documentElement.classList.contains("partida")) {
-  import("./js/main_juego.js").then((juego) => juego.iniciarJuegoUnificado()).catch((e) => {
-    console.error(e);
-    document.getElementById("estado-partida").textContent = location.protocol === "file:"
-      ? "La partida necesita un servidor local: ejecuta INICIAR_JUEGO_HD.bat y ábrela desde http://localhost"
-      : "No se pudo cargar la partida. Comprueba la conexión a internet y recarga la página.";
-  });
-}
-</script>
 </body>
 </html>
