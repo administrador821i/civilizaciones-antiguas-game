@@ -39,6 +39,7 @@
   var PUENTES = [{ x: 0, z: 36 }, { x: -58, z: 36 }];
   var PUENTE_L = 31, PUENTE_H = 3.3;
   var NAVE = { x: 16.5, z: 23.5, r: 8.6, rot: -1.0 };
+  var PISTA = { y: 0.2 };
   var HORIZONTE = { x: -24, z: 58, r: 7.5 };
   var CRISTAL = { x: 2.0, z: 57.6, r: 1.5 };
   var PRADOS = [{ x: 68, z: -2, r: 13 }, { x: -72, z: -2, r: 13 }, { x: -58, z: 104, r: 15 }, { x: -92, z: 92, r: 12 }, { x: 108, z: -34, r: 15 }, { x: 128, z: 92, r: 14 }]; // los ciervos pastan aquí
@@ -809,7 +810,7 @@
         S.pon(q < 0.45 ? "mata" : q < 0.75 ? "arbusto_fino" : q < 0.9 ? "arbusto" : "helecho", f.x + p.x, y + p.y - 0.08, f.z + p.z, (q < 0.9 ? 0.45 : 1.2) + S.R() * 0.6, S.R() * T, 0.4);
       }
     });
-    grupo.add(crearSaltos(THREE), crearFaroles(THREE, altura, M));
+    grupo.add(crearSaltos(THREE), crearFaroles(THREE, altura, M), crearPista(THREE, altura, M));
 
     // piezas de cada tipo de planta
     var P = {}, V = G.vegetacion.partes;
@@ -985,6 +986,14 @@
       vertexShader: "attribute vec4 aS; uniform float uT,uAlto,uNie; varying float vA,vG,vR; void main(){ float v=fract(uT*mix(.16,.62,aS.y)+aS.x), an=aS.w*6.2831, k=aS.z; vec3 d=vec3(cos(an)*.9,1.,sin(an)*.8+.5); vec3 p=position+mix(d*vec3(1.6,1.1,1.6)*k*sqrt(v)+vec3(.8,0.,.2)*v*v*k, d*vec3(1.1,1.5,1.1)*k*v-vec3(0.,1.6*k*v*v,0.), aS.y); vec4 m=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; float D=-m.z; gl_PointSize=min(mix(mix(.8,3.0,v)*k,.10*sqrt(k),aS.y)*uAlto/max(D,.5),420.); vA=mix(.17,.75,aS.y)*smoothstep(0.,.12,v)*(1.-v)*exp(-D*D*uNie*uNie)*smoothstep(.6,3.,D); vG=aS.y; vR=aS.w*40.; }",
       fragmentShader: "varying float vA,vG,vR;\n" + RUIDO_GLSL + "\nvoid main(){ vec2 q=gl_PointCoord-.5; float r=length(q)*2.; float a=vA*smoothstep(1.,mix(.05,.5,vG),r+(rr(q*4.+vR)-.5)*.6*(1.-vG)); if(a<.004) discard; gl_FragColor=vec4(vec3(.93,.92,.87),a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
     m.frustumCulled = false; m.renderOrder = 4; m.name = "trozo_salpicaduras"; return m;
+  }
+
+  /** la única plataforma del planeta: disco de piedra con dos anillos, bajo la nave posada */
+  function crearPista(THREE, altura, M) {
+    var h = 0, i; for (i = 0; i < 24; i++) h = Math.max(h, altura(NAVE.x + Math.cos(i * 0.2618) * 6, NAVE.z + Math.sin(i * 0.2618) * 6)); PISTA.y = h + 0.12;
+    var p = [[0, 0], [3.0, 0], [3.05, -0.05], [3.25, -0.05], [3.3, 0], [6.2, 0], [6.25, -0.05], [6.45, -0.05], [6.5, 0], [7.1, 0], [7.25, -0.08], [7.3, -1.1]].reverse().map(function (q) { return new THREE.Vector2(q[0], q[1]); });
+    var g = new THREE.LatheGeometry(p, 72), a = new Float32Array(g.attributes.position.count * 3).fill(1); for (i = 0; i < a.length / 3; i++) if (g.attributes.position.getY(i) < -0.01) a[i * 3] = 0.35;
+    g.setAttribute("aAO", new THREE.BufferAttribute(a, 3)); var m = new THREE.Mesh(g, M.piedra); m.position.set(NAVE.x, PISTA.y, NAVE.z); m.receiveShadow = m.castShadow = true; m.name = "trozo_pista"; return m;
   }
 
   /** faroles a los lados de los caminos; el globo brilla por encima del umbral del resplandor */
@@ -1334,7 +1343,7 @@
 
   window.GlieseTrozo = {
     cristal: cristal,
-    NAVE: NAVE, PRADOS: PRADOS, CRISTAL: CRISTAL,
+    NAVE: NAVE, PISTA: PISTA, PRADOS: PRADOS, CRISTAL: CRISTAL,
     /** descarga y descodifica modelos y texturas mientras el jugador aún está en el espacio */
     precargar: function (THREE) { cargarModelos(THREE); materiales(THREE); ["hierba", "musgo", "guijarros", "grava"].forEach(function (c) { textura(THREE, c, { repite: 1, aniso: 8, flip: 1 }); textura(THREE, c + "_n", { repite: 1, aniso: 4, dato: 1, flip: 1 }); }); textura(THREE, "nubes", { repite: 1, flip: 1, aniso: 4 }); textura(THREE, "cumulos", { flip: 1, aniso: 2 }); },
     /** monta el planeta en `grupo` y devuelve los ganchos que usa el planeta */
@@ -1354,6 +1363,7 @@
         libre: function (x, z) { return lago(x, z) < -3 && aObra(x, z) > 4 && aSenda(x, z) > 2; },
         alturaPaseo: function (x, z, y) {
           var h = Math.max(altura(x, z), AGUA - 0.85); // se vadea la orilla sin hundirse
+          if (Math.hypot(x - NAVE.x, z - NAVE.z) < 7.2) h = Math.max(h, PISTA.y);
           for (var i = 0; i < PUENTES.length; i++) {
             var u = (z - PUENTES[i].z) / (PUENTE_L / 2);
             if (Math.abs(x - PUENTES[i].x) < 2.5 && Math.abs(u) <= 1) { var t = PUENTE_H * (1 - u * u); if (y == null || y > t - 1.1) return Math.max(h, t); }

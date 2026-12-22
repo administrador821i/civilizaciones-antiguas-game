@@ -65,6 +65,7 @@
 
     var mixers = [];
     var deerActors = [];
+    var nave = null;
     var birdActors = [];
     var cache = {};
     function loadPair(baseName) {
@@ -92,7 +93,8 @@
     loadPair("nave_tipo_tierra").then(function (pair) {
       if (!pair || !pair[0]) return;
       var posada = configureGLB(pair[0].scene.clone(true), false), N = window.GlieseTrozo.NAVE;
-      posada.name = "nave_tipo_tierra_0"; posada.position.set(N.x, mundo.altura(N.x, N.z) - 0.19, N.z); posada.rotation.y = N.rot; posada.scale.setScalar(0.8); group.add(posada);
+      posada.name = "nave_tipo_tierra_0"; posada.position.set(N.x, 0, N.z); posada.rotation.y = N.rot; posada.scale.setScalar(0.8); group.add(posada);
+      nave = posada;
     });
 
     // Fauna animada en 360°: 12 ciervos moteados + 12 aves esmeralda
@@ -171,6 +173,7 @@
       if (camara) {
         deerActors.concat(birdActors).forEach(function (a) { a.mesh.visible = a.mesh.position.distanceToSquared(camara.position) < 130 * 130; });
       }
+      if (nave) nave.position.y = window.GlieseTrozo.PISTA.y - 0.17; // la plataforma se asienta cuando el terreno está listo
       for (var mi = 0; mi < mixers.length; mi++) if (mixers[mi].getRoot().visible) mixers[mi].update(step);
 
       for (var di = 0; di < deerActors.length; di++) {
