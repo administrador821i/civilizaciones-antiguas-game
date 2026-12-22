@@ -1532,6 +1532,43 @@
     }
   }
 
+  /* ===== GRAFICOS: MONUMENTOS GLB SOBRE EL GLOBO (blender/generar_monumentos_glb.py) ===== */
+  var EARTH_R = 10; // mismo radio que el globo del HTML principal
+  var ASENTAMIENTOS = [
+    { id: "ur",         lat: 30.9625, lon: 46.1031,  modelo: "Era2_Zigurat",      escala: 0.18, azimut: 0.4 },
+    { id: "giza",       lat: 29.9792, lon: 31.1342,  modelo: "Era2_Zigurat",      escala: 0.22, azimut: 0.0 },
+    { id: "stonehenge", lat: 51.1789, lon: -1.8262,  modelo: "Era1_Monolito",     escala: 0.15, azimut: 1.1 },
+    { id: "chichen",    lat: 20.6843, lon: -88.5678, modelo: "Era4_Observatorio", escala: 0.19, azimut: 0.7 }
+  ];
+
+  function matrizAsentamiento(a){
+    var Y = new THREE.Vector3(0, 1, 0);
+    var normal = new THREE.Vector3().setFromSphericalCoords(
+      1, THREE.MathUtils.degToRad(90 - a.lat), THREE.MathUtils.degToRad(a.lon + 90));
+    var quat = new THREE.Quaternion().setFromUnitVectors(Y, normal)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(Y, a.azimut));
+    return new THREE.Matrix4().compose(
+      normal.multiplyScalar(EARTH_R), quat, new THREE.Vector3(a.escala, a.escala, a.escala));
+  }
+
+  // Un InstancedMesh (una draw call) por modelo.
+  function desplegarMonumentos(gltf){
+    gltf.scene.children.forEach(function(base){
+      var sitios = ASENTAMIENTOS.filter(function(a){ return a.modelo === base.name; });
+      if (!sitios.length) return;
+      var inst = new THREE.InstancedMesh(base.geometry, base.material, sitios.length);
+      inst.name = base.name;
+      inst.userData = base.userData; // era y tipo definidos en Blender
+      sitios.forEach(function(a, i){ inst.setMatrixAt(i, matrizAsentamiento(a)); });
+      API.globeScene.add(inst);
+    });
+  }
+
+  new THREE.GLTFLoader().load("assets/monumentos/civilizaciones_modulares.glb", desplegarMonumentos, undefined, function(err){
+    // Al abrir el HTML con file:// el navegador bloquea la carga; el juego sigue sin monumentos.
+    console.warn("[graficos] Monumentos GLB no cargados (hace falta un servidor HTTP).", err);
+  });
+
   /* ===== GRAFICOS: API PÚBLICA window.GameGraphics ===== */
   function setQuality(level){
     var key = String(level || "alto").toLowerCase();

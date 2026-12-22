@@ -26,3 +26,11 @@ Babilonia, Atenas, Roma, Chichén Itzá y China.
 - Abrir: `blender/sistema_solar.blend` (las texturas van dentro del archivo).
 - Regenerar: `python blender/sistema_solar.py salida --render --anim --retratos` con el módulo `bpy` (`pip install bpy`, Python 3.11).
 - Para el juego: `assets/planetas/*.glb`, un archivo por cuerpo con su textura y su giro, listo para `GLTFLoader` de three.js.
+
+## Monumentos en 3D (Blender)
+
+`blender/generar_monumentos_glb.py` genera `assets/monumentos/civilizaciones_modulares.glb`: círculo megalítico, zigurat y observatorio, con un material de piedra compartido y el pivote en la base.
+
+- Regenerar: `blender --background --python blender/generar_monumentos_glb.py` (o `python` con el módulo `bpy`).
+- `js/graficos.js` los coloca en el globo de `Tierra-Civilizaciones-Antiguas-3D.html`; para añadir un sitio, agrega una línea a `ASENTAMIENTOS`.
+- Hace falta abrir el juego desde un servidor (`python -m http.server`): con `file://` el navegador bloquea la carga del GLB.
