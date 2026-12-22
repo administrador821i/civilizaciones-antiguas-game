@@ -2632,6 +2632,7 @@
 
   // Un InstancedMesh (una draw call) por modelo.
   function desplegarMonumentos(gltf){
+    if (document.documentElement.classList.contains("partida")) return; // allí las ciudades son los pines del globo
     var mat = gltf.scene.children[0].material; // compartido por los cuatro modelos
     [mat.map, mat.normalMap, mat.roughnessMap].forEach(function(t){ t.anisotropy = getMaxAniso(8); });
     gltf.scene.children.forEach(function(base){
