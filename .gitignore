@@ -1,0 +1,17 @@
+# Copias de respaldo y archivos temporales de Blender / SO
+*.blend1
+*.blend2
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Archivos pesados de Blender locales (>50 MB; fuera de GitHub sin LFS)
+assets/blender/utopia/ciudad_utopia_solarpunk.blend
+assets/blender/utopia/utopia_ciudad.glb
+
+# Dependencias / logs locales
+node_modules/
+__pycache__/
+*.pyc
+*.log
