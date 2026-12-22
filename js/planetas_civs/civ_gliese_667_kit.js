@@ -61,7 +61,7 @@
     return scene.clone(true);
   }
 
-  function buildFullTurquoiseRiver(THREE, getHeightAt) {
+  function buildFullTurquoiseRiver(THREE, getHeightAt, conTrozo) {
     var g = new THREE.Group();
     g.name = "Rio_Turquesa_Planeta_Gliese667";
 
@@ -103,11 +103,14 @@
     });
 
     var waterY = sampleMinY(getHeightAt, 0, 36, 12, 0.0) + 0.08;
-    var river = new THREE.Mesh(new THREE.PlaneGeometry(580, 20), waterMat);
-    river.rotation.x = -Math.PI / 2;
-    river.position.set(0, waterY, 36);
-    river.receiveShadow = true;
-    g.add(river);
+    // con el trozo de prueba, el río antiguo solo queda a ambos lados (x < -100 y x > 100)
+    (conTrozo ? [[190, -195], [190, 195]] : [[580, 0]]).forEach(function (r) {
+      var river = new THREE.Mesh(new THREE.PlaneGeometry(r[0], 20), waterMat);
+      river.rotation.x = -Math.PI / 2;
+      river.position.set(r[1], waterY, 36);
+      river.receiveShadow = true;
+      g.add(river);
+    });
 
     // Lago secundario junto al enclave Noroeste
     var lakeNW = new THREE.Mesh(new THREE.CircleGeometry(28, 32), waterMat);
@@ -138,7 +141,11 @@
     var loader = THREE.GLTFLoader ? new THREE.GLTFLoader() : null;
     if (!loader) return group;
 
-    var riverData = buildFullTurquoiseRiver(THREE, getHeightAt);
+    // Trozo de prueba 200 x 200 m con acabado final (gliese_trozo.js): dentro de él no se coloca nada del kit
+    var trozo = window.GlieseTrozo ? window.GlieseTrozo.crear(THREE, group, getHeightAt) : null;
+    function fueraDelTrozo(pl) { return !trozo || pl.enTrozo || !window.GlieseTrozo.dentro(pl.x, pl.z, -4); }
+
+    var riverData = buildFullTurquoiseRiver(THREE, getHeightAt, !!trozo);
     group.add(riverData.group);
 
     var mixers = [];
@@ -164,6 +171,7 @@
     }
 
     function placeStaticModel(baseName, placements, lodDist, defaultRadius) {
+      placements = placements.filter(fueraDelTrozo);
       loadPair(baseName).then(function (pair) {
         if (!pair || !pair[0]) return;
         var s0 = pair[0].scene;
@@ -280,7 +288,9 @@
     ], 110, 3.5);
 
     // 1 Nave estacionada + 2 patrullando amplias rutas planetarias
-    placeStaticModel("nave_tipo_tierra", [{ x: 16, z: 18, s: 0.8, rot: -0.6, r: 3.5, sink: 0.0, yOff: 0.65 }], 110, 3.5);
+    placeStaticModel("nave_tipo_tierra", [trozo
+      ? { x: window.GlieseTrozo.NAVE.x, z: window.GlieseTrozo.NAVE.z, s: 0.8, rot: window.GlieseTrozo.NAVE.rot, r: 3.5, sink: 0.0, yOff: -0.19, enTrozo: true }
+      : { x: 16, z: 18, s: 0.8, rot: -0.6, r: 3.5, sink: 0.0, yOff: 0.65 }], 110, 3.5);
     loadPair("nave_tipo_tierra").then(function (pair) {
       if (!pair || !pair[0]) return;
       [
@@ -313,11 +323,12 @@
           act.play();
           mixers.push(mx);
         }
+        var prado = trozo && hb === hubs[0] ? window.GlieseTrozo.PRADOS[i % 2] : null;
         deerActors.push({
           mesh: deer,
-          cx: hb.x + ((i % 2 === 0 ? -1 : 1) * 26),
-          cz: hb.z + 18,
-          r: 8 + (i % 4) * 3,
+          cx: prado ? prado.x : hb.x + ((i % 2 === 0 ? -1 : 1) * 26),
+          cz: prado ? prado.z : hb.z + 18,
+          r: prado ? 5 + (i % 4) * 2 : 8 + (i % 4) * 3,
           angle: i * 1.1,
           speed: 0.16 + (i % 3) * 0.03
         });
@@ -344,7 +355,7 @@
           mesh: bird,
           cx: hb.x,
           cz: hb.z,
-          r: 32 + (i % 4) * 14,
+          r: (trozo && hb === hubs[0] ? 50 : 32) + (i % 4) * 14,
           y: 22 + (i % 5) * 6,
           angle: i * 0.85,
           speed: (i % 2 === 0 ? 1 : -1) * (0.20 + (i % 3) * 0.04)
@@ -354,7 +365,15 @@
 
     // Firma exacta que espera universo.js: civUpdate(elapsed, dt, camera)
     root.userData = root.userData || {};
-    root.userData.update = function (elapsed, dt) {
+    if (trozo) {
+      root.userData.ajustarEscena = trozo.ajustarEscena;
+      root.userData.getWalkHeight = trozo.alturaPaseo;
+      root.userData.libre = trozo.libre;
+      root.userData.altura = trozo.altura;
+      root.userData.listo = trozo.listo;
+    }
+    root.userData.update = function (elapsed, dt, camara) {
+      if (trozo) trozo.update(elapsed, dt, camara);
       var step = Math.min(Number.isFinite(dt) && dt > 0 ? dt : 0.016, 0.05);
       var t = Number.isFinite(elapsed) ? elapsed : performance.now() * 0.001;
 
@@ -366,7 +385,7 @@
         d.angle += d.speed * step;
         var dx = d.cx + Math.cos(d.angle) * d.r;
         var dz = d.cz + Math.sin(d.angle) * d.r;
-        d.mesh.position.set(dx, safeY(getHeightAt, dx, dz), dz);
+        d.mesh.position.set(dx, safeY(trozo ? trozo.altura : getHeightAt, dx, dz), dz);
         d.mesh.rotation.y = -d.angle - Math.PI * 0.5;
       }
 
