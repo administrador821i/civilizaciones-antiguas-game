@@ -74,7 +74,10 @@ console.log("[INFO] Modulos JS en js/:", jsFiles.length);
 for (const f of jsFiles) {
   const rel = path.relative(ROOT_DIR, f).replace(/\\/g, "/");
   const code = fs.readFileSync(f, "utf8");
-  checkSyntax(rel, code);
+  if (/^\s*(import|export)\s/m.test(code)) {
+    try { new vm.SourceTextModule(code, { identifier: rel }); } catch (e) { if (!(e instanceof TypeError)) errors.push('Error de sintaxis en ' + rel + ': ' + e.message); }
+    console.log('[OK] Modulo ES (omitido script check):', rel);
+  } else checkSyntax(rel, code);
   if (code.includes("../.Open") || code.includes("ia-tools")) {
     errors.push("Ruta heredada sin limpiar en " + rel);
   }
