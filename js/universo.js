@@ -2225,6 +2225,13 @@
     scene.background = new THREE.Color(0x000103);
     if (envTexSpace) scene.environment = envTexSpace;
     if (composer) [composer.renderTarget1, composer.renderTarget2].forEach(function (r) { if (r.samples) { r.samples = 0; r.dispose(); } });
+    if (composer) composer.passes.forEach(function (q) { // un planeta puede haber añadido suavizado de bordes a la salida
+      var m = q.material; if (m && m.userData.original) { m.fragmentShader = m.userData.original; delete m.userData.original; delete m.uniforms.uPx; m.needsUpdate = true; }
+    });
+    if (renderer) { // un planeta puede haber bajado la resolución para ganar fluidez
+      var pr = Math.min(window.devicePixelRatio || 1, 1.5);
+      if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); if (composer) composer.setPixelRatio(pr); }
+    }
     dom.canvas.style.filter = ""; // un planeta puede haber puesto el suyo (ajustarEscena)
     if (renderer) renderer.toneMappingExposure = 0.88;
     if (bloomPass) { bloomPass.strength = 0.06; bloomPass.radius = 0.24; bloomPass.threshold = 1.48; }
