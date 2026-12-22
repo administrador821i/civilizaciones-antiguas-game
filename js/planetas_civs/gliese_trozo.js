@@ -367,7 +367,7 @@
       pendientes.push(function () {
         var fina = false; // solo hace falta detalle donde hay orilla, sendero o edificio
         for (var x = x0; x <= x1; x += 6) for (var z = z0; z <= z1; z += 6) if (lago(x, z) > -7 || aSenda(x, z) < 6) fina = true;
-        pon(partes(x0, x1, fina ? 1.25 : 3), partes(z0, z1, fina ? 1.25 : 3));
+        pon(partes(x0, x1, fina ? 1.6 : 4), partes(z0, z1, fina ? 1.6 : 4));
       });
     })(FX[i], FX[i + 1], FZ[j], FZ[j + 1]);
     return { grupo: grupo, pendientes: pendientes };
@@ -752,7 +752,7 @@
     P.cesped_a = crearCesped(THREE, 1, 40, 0.22, 0.20); P.cesped_b = crearCesped(THREE, 2, 28, 0.20, 0.32);
     P.cesped_a[0].b = crearCesped(THREE, 1, 13, 0.22, 0.20, 2.4)[0].geo; P.cesped_b[0].b = crearCesped(THREE, 2, 9, 0.20, 0.32, 2.4)[0].geo;
     V.forEach(function (v) { // b: a media distancia; c: de lejos y para la sombra
-      if (v.mat === "hoja") { v.b = simplificarHojas(THREE, v.geo); v.c = simplificarHojas(THREE, v.geo, 2); v.d = simplificarHojas(THREE, v.geo, 7); }
+      if (v.mat === "hoja") { v.b = simplificarHojas(THREE, v.geo); v.c = simplificarHojas(THREE, v.geo, 2); v.d = simplificarHojas(THREE, v.geo, 10); }
       else if (v.mat === "corteza") { v.b = podar(THREE, v.geo, 0.3); v.c = podar(THREE, v.geo, 0.12); v.d = podar(THREE, v.geo, 0.03); }
       else if (/^rock/.test(v.mat)) { v.b = agrupar(THREE, v.geo, 16); v.c = agrupar(THREE, v.geo, 9); }
       else if (/^(weed|dandelion|fern)/.test(v.mat)) v.b = agrupar(THREE, v.geo, 11);
@@ -793,6 +793,7 @@
       if (partes[0].c && niveles[1].d < Infinity) niveles.push({ d: arbol ? 105 : Infinity, im: malla(function (pt) { return pt.c; }, cupo) });
       if (arbol) niveles.push({ d: Infinity, im: malla(function (pt) { return pt.d; }, cupo) });
       niveles[niveles.length - 1].d = Infinity;
+      if (arbol || roca || /^arbusto/.test(k)) agua.userData.ocultar.push.apply(agua.userData.ocultar, niveles[niveles.length - 1].im); // en el reflejo no se distingue lo lejano
       if (menuda) niveles.forEach(function (nv) { agua.userData.ocultar.push.apply(agua.userData.ocultar, nv.im); });
       var lote = { tipo: k, cupo: cupo, casillas: encasillar(l, 24), vivas: [], niveles: niveles, roca: roca, menuda: menuda, guarda: arbol ? 25 : menuda ? 7 : 14,
         alcance: /^cesped/.test(k) ? 48 : /^(helecho|anturio)/.test(k) ? 38 : /^(trebol|flor)/.test(k) ? 26 : menuda ? 34 : /^(mata|cortina|hiedra|arbusto)/.test(k) ? 200 : Infinity };
@@ -957,6 +958,8 @@
       if (c.vigente()) c.scene.environment = rt.texture; pm.dispose(); esfera.geometry.dispose(); return true;
     };
     suavizar(estado);
+    // universo.js activa las sombras en todo lo que encuentra: ni el suelo las da ni el agua las recibe
+    estado.suelo.children.forEach(function (o) { o.castShadow = false; }); estado.agua.children.forEach(function (o) { o.castShadow = o.receiveShadow = false; });
     c.surfMesh.visible = false; // el suelo nuevo cubre todo el planeta
     c.worldRoot.children.forEach(function (o) { // sierra del horizonte: mismo musgo que el suelo
       if (o.isLine) o.material.visible = false; else if (o.isPointLight && o.color.getHex() === 0x818cf8) o.visible = false; // sin relámpagos en un cielo despejado
@@ -1032,7 +1035,7 @@
     crear: function (THREE, grupo, alturaPlaneta) {
       var altura = crearAltura(alturaPlaneta), estado = { n: 0, nivel: 0, cuadros: 0, ms: 0, cadaSombra: 3, alcance: 1, edificios: [], brotes: 0 }, g = new THREE.Group();
       g.name = "Gliese_trozo_prueba"; grupo.add(g);
-      var suelo = crearSuelo(THREE, altura); estado.agua = crearAgua(THREE, altura);
+      var suelo = crearSuelo(THREE, altura); estado.suelo = suelo.grupo; estado.agua = crearAgua(THREE, altura);
       estado.agua.userData.ocultar.push(suelo.grupo);
       g.add(suelo.grupo, estado.agua);
       function losetas() { // cede el hilo entre loseta y loseta
