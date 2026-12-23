@@ -1,11 +1,11 @@
 """Habitantes y vehiculos de Gliese 163 d (mundo frio).
 
-Ejecutar: <blender python> blender_scripts/gliese_163d/22_habitantes.py
+Ejecutar: <blender python> blender_scripts/gliese_163d/22_habitantes.py [-- <carpeta>]
 Medidas en metros, glTF (x derecha, y arriba, z hacia el frente). Blender se mapea (x, y, z) -> (x, -z, y).
 
 Genera:
   habitante_{paseante,tecnico,investigador}.glb       LOD0 con esqueleto y clips Walk e Idle (<= 3500 tris)
-  habitante_{...}_lod1.glb                             LOD1 estatico (~300 tris), para la vista lejana
+  habitante_{...}_lod1.glb                             LOD1 estatico (~450 tris), para la vista lejana
   barco.glb                                            barco pequeno, un material (COLOR_0)
   oruga_ligera.glb, nave_ligera.glb                    versiones de un material de oruga.glb y nave_polar.glb
   buey_lanudo_lod1.glb, zorro_artico_lod1.glb, ave_polar_lod1.glb   LOD1 estaticos de la fauna (~450 tris)
@@ -18,11 +18,17 @@ COLOR_0 = color de la parte (sin textura) multiplicado por oclusion ambiental ho
 import math
 import os
 
+import sys
+
 import bpy
 import bmesh
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+
+# el modulo openvdb viaja dentro de bpy, fuera de sys.path
+sys.path.append(os.path.join(bpy.utils.resource_path("LOCAL"), "python", "lib", "python3.11", "site-packages"))
+import openvdb  # noqa: E402
 
 DIR_SALIDA = "/home/user/civilizaciones-antiguas-game/assets/blender/gliese_163d"
 FPS = 24
@@ -33,6 +39,7 @@ FRAC_APOYO = 0.6           # fraccion del ciclo con el pie en el suelo
 ALTURA_PIE = 0.08          # tobillo sobre la suela
 CADERA = 0.92              # altura de la articulacion de cadera en reposo
 L1, L2 = 0.44, 0.40        # muslo (cadera-rodilla) y espinilla (rodilla-tobillo)
+VEL_HUMANO = ZANCADA / (FRAC_APOYO * N_WALK / FPS)  # m/s: velocidad de avance del ciclo Walk
 ALZADA = 0.05              # elevacion maxima del pie en el balanceo
 D0 = L1 + L2 - 0.0001
 
@@ -107,7 +114,7 @@ class Malla:
     """Acumula piezas con un color (RGB) por vertice."""
 
     def __init__(self):
-        self.v, self.f, self.c = [], [], []
+        self.v, self.f, self.c, self.n = [], [], [], []
 
     def add(self, pieza, color):
         verts, faces = pieza
@@ -118,141 +125,190 @@ class Malla:
         return self
 
 
-def interp_radio(perfil, y):
-    """Radios (ra, rb) del perfil de torso/brazo en la altura y (perfil: lista de (y, ra, rb))."""
-    ys = [p[0] for p in perfil]
-    ra = float(np.interp(y, ys, [p[1] for p in perfil]))
-    rb = float(np.interp(y, ys, [p[2] for p in perfil]))
-    return ra, rb
-
-
-TORSO = [(0.80, .150, .095), (0.88, .168, .108), (0.96, .172, .112), (1.04, .158, .102),
-         (1.12, .150, .098), (1.22, .166, .110), (1.31, .178, .118), (1.39, .196, .118),
-         (1.45, .198, .108), (1.49, .120, .095), (1.52, .070, .068)]
-BRAZO_SUP = [(1.42, .064, .064), (1.32, .058, .058), (1.22, .050, .050), (1.16, .046, .046)]
-BRAZO_INF = [(1.14, .045, .045), (1.06, .040, .040), (0.98, .036, .036), (0.92, .030, .030)]
-PIERNA_SUP = [(0.93, .092, .100), (0.84, .088, .096), (0.74, .080, .090), (0.64, .072, .082),
-              (0.56, .066, .072), (0.48, .062, .066)]
-PIERNA_INF = [(0.46, .064, .072), (0.36, .074, .080), (0.27, .060, .066), (0.18, .050, .056),
-              (0.12, .046, .050)]
-BOTA = [(0.10, .046, .055), (0.07, .050, .074), (0.035, .050, .098), (0.012, .046, .108),
-        (0.004, .036, .100)]
-
 PALETAS = {
-    "paseante": dict(traje=(0.93, 0.94, 0.95), detalle=(0.09, 0.70, 0.76),
-                     mochila=(0.30, 0.33, 0.38), botas=(0.07, 0.13, 0.24), guantes=(0.22, 0.24, 0.28),
-                     piel=(0.82, 0.63, 0.52), pelo=(0.16, 0.09, 0.05), capucha=(0.93, 0.94, 0.95),
-                     acento=(0.09, 0.70, 0.76), visor=(0.03, 0.07, 0.10), casco=(0.95, 0.42, 0.10),
-                     bufanda=(0.95, 0.42, 0.10)),
-    "tecnico": dict(traje=(0.80, 0.82, 0.85), detalle=(0.09, 0.70, 0.76), casco=(0.95, 0.42, 0.10),
-                    visor=(0.03, 0.07, 0.10), mochila=(0.10, 0.16, 0.30), botas=(0.16, 0.17, 0.19),
-                    guantes=(0.12, 0.12, 0.13), piel=(0.82, 0.63, 0.52), acento=(0.95, 0.42, 0.10),
-                    pelo=(0.16, 0.09, 0.05), capucha=(0.80, 0.82, 0.85), bufanda=(0.95, 0.42, 0.10)),
-    "investigador": dict(traje=(0.62, 0.68, 0.74), detalle=(0.09, 0.70, 0.76), capucha=(0.62, 0.68, 0.74),
-                         mochila=(0.90, 0.91, 0.93), botas=(0.07, 0.13, 0.24), guantes=(0.20, 0.22, 0.25),
-                         piel=(0.82, 0.63, 0.52), pelo=(0.16, 0.09, 0.05), bufanda=(0.95, 0.42, 0.10),
-                         acento=(0.95, 0.42, 0.10), visor=(0.03, 0.07, 0.10), casco=(0.95, 0.42, 0.10)),
+    "paseante": dict(traje=(0.80, 0.84, 0.88), canesu=(0.035, 0.10, 0.23), detalle=(0.05, 0.50, 0.62), acento=(0.86, 0.25, 0.04),
+                     mochila=(0.07, 0.10, 0.15), botas=(0.035, 0.045, 0.06), guantes=(0.05, 0.06, 0.08),
+                     piel=(0.60, 0.36, 0.25), pelo=(0.05, 0.03, 0.02), borde=(0.55, 0.47, 0.38)),
+    "tecnico": dict(traje=(0.84, 0.30, 0.05), canesu=(0.06, 0.08, 0.11), detalle=(0.80, 0.82, 0.84), acento=(0.80, 0.82, 0.84),
+                    mochila=(0.10, 0.12, 0.15), botas=(0.03, 0.035, 0.04), guantes=(0.04, 0.045, 0.05),
+                    casco=(0.82, 0.85, 0.88), visor=(0.015, 0.05, 0.09)),
+    "investigador": dict(traje=(0.05, 0.17, 0.30), canesu=(0.76, 0.80, 0.84), detalle=(0.76, 0.80, 0.84), acento=(0.05, 0.50, 0.62),
+                         mochila=(0.55, 0.58, 0.62), botas=(0.05, 0.04, 0.035), guantes=(0.06, 0.05, 0.045),
+                         piel=(0.32, 0.17, 0.10), pelo=(0.02, 0.015, 0.012), borde=(0.72, 0.68, 0.60)),
 }
 
 
+# ---------- cuerpo: campo de distancia -> OpenVDB -> malla continua ----------
+
+def _seg(P, a, b, ra, rb):
+    """Capsula de radio variable (ra en a, rb en b)."""
+    a, b = np.array(a, float), np.array(b, float)
+    ab = b - a
+    t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)
+    return np.linalg.norm(P - a - t[..., None] * ab, axis=-1) - (ra + (rb - ra) * t)
+
+
+def _eli(P, c, r):
+    c, r = np.array(c, float), np.array(r, float)
+    k0 = np.linalg.norm((P - c) / r, axis=-1)
+    k1 = np.linalg.norm((P - c) / (r * r), axis=-1)
+    return k0 * (k0 - 1) / np.maximum(k1, 1e-6)
+
+
+def _caja(P, c, m, r):
+    q = np.abs(P - np.array(c, float)) - (np.array(m, float) - r)
+    return np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(axis=-1), 0) - r
+
+
+def _une(k, *ds):
+    out = ds[0]
+    for d in ds[1:]:
+        h = np.maximum(k - np.abs(out - d), 0) / k
+        out = np.minimum(out, d) - h * h * k / 4
+    return out
+
+
+def _quita(k, a, b):
+    return -_une(k, -a, b)
+
+
+def d_traje(P, variante):
+    torso = _une(.10, _eli(P, (0, .94, -.005), (.158, .13, .122)), _eli(P, (0, 1.12, 0), (.140, .19, .108)),
+                 _eli(P, (0, 1.31, .004), (.172, .17, .126)))
+    torso = _une(.07, torso, _seg(P, (-.150, 1.415, -.008), (.150, 1.415, -.008), .066, .066),
+                 _seg(P, (0, 1.43, -.006), (0, 1.56, .004), .108, .084))
+    piernas = []
+    for s in (1, -1):
+        x = s * .095
+        torso = _une(.045, torso, _une(.02, _seg(P, (s * .182, 1.405, -.004), (s * .247, 1.15, -.012), .066, .053),
+                                       _seg(P, (s * .247, 1.15, -.012), (s * .272, .93, .012), .053, .041)))
+        piernas.append(_une(.03, _seg(P, (x, .90, 0), (x, .49, .006), .094, .064),
+                            _seg(P, (x, .49, .006), (x, .15, -.004), .062, .055),
+                            _eli(P, (x, .36, -.018), (.058, .12, .060))))
+    d = _une(.035, torso, np.minimum(*piernas))
+    if variante == "investigador":  # abrigo: falda hasta medio muslo
+        t = np.clip((1.02 - P[..., 1]) / .46, 0, 1)
+        falda = np.hypot(P[..., 0] / (.150 + .055 * t), P[..., 2] / (.118 + .045 * t)) - 1
+        falda = np.maximum(falda * .13, np.abs(P[..., 1] - .79) - .23)
+        d = _une(.05, d, falda)
+    if variante != "tecnico":  # capucha con la cara abierta
+        cap = _eli(P, (0, 1.695, -.018), (.108, .128, .122))
+        d = _une(.05, d, _quita(.015, cap, _eli(P, (0, 1.685, .125), (.070, .092, .135))))
+    return d
+
+
+def d_bota(P, s):
+    x = s * .095
+    d = _une(.05, _seg(P, (x, .20, -.004), (x, .08, -.004), .064, .056),
+             _eli(P, (x + s * .004, .045, .055), (.054, .052, .112)), _eli(P, (x, .04, -.035), (.048, .048, .050)))
+    return np.maximum(d, .004 - P[..., 1])
+
+
+def d_guante(P, s):
+    return _une(.018, _seg(P, (s * .270, .955, .010), (s * .275, .905, .012), .055, .040),
+                _eli(P, (s * .279, .865, .014), (.027, .052, .042)),
+                _seg(P, (s * .281, .835, .016), (s * .272, .775, .034), .026, .017),
+                _seg(P, (s * .272, .880, .042), (s * .262, .828, .068), .017, .013))
+
+
+def d_cara(P):
+    d = _une(.04, _eli(P, (0, 1.700, 0), (.072, .095, .088)), _eli(P, (0, 1.640, .026), (.050, .050, .058)))
+    d = _une(.012, d, _seg(P, (0, 1.692, .088), (0, 1.668, .102), .007, .012))
+    for s in (1, -1):
+        d = _quita(.02, d, _eli(P, (s * .029, 1.700, .096), (.016, .010, .016)))
+    return _une(.012, d, _seg(P, (-.018, 1.634, .082), (.018, 1.634, .082), .007, .007))
+
+
+def d_borde(P):
+    """Ribete de piel alrededor de la abertura de la capucha."""
+    e = np.hypot(P[..., 0] / .070, (P[..., 1] - 1.690) / .096)
+    plano = P[..., 2] - (.076 - .35 * np.abs(P[..., 0]))
+    return np.hypot((e - 1) * .078, plano) - .021
+
+
+def pieza_sdf(f, lo, hi, tris, paso=.007):
+    """Malla de triangulos (glTF) de la superficie f=0 dentro de la caja, reducida a `tris`."""
+    lo, hi = np.array(lo, float) - .03, np.array(hi, float) + .03
+    n = np.ceil((hi - lo) / paso).astype(int)
+    P = np.stack(np.meshgrid(*[lo[i] + paso * np.arange(n[i]) for i in range(3)], indexing="ij"), -1)
+    g = openvdb.FloatGrid(1.0)
+    g.copyFromArray(f(P).astype(np.float32))
+    v, t, q = g.convertToPolygons(isovalue=0.0, adaptivity=0.0)
+    me = bpy.data.meshes.new("sdf")
+    me.from_pydata([tuple(ptg(lo + paso * p)) for p in v], [], [tuple(x) for x in t] + [tuple(x) for x in q])
+    ob = bpy.data.objects.new("sdf", me)
+    bpy.context.scene.collection.objects.link(ob)
+    m = ob.modifiers.new("reduce", "DECIMATE")
+    m.ratio = tris / sum(len(p.vertices) - 2 for p in me.polygons)
+    m.use_symmetry = False
+    bm = bmesh.new()
+    bm.from_object(ob, bpy.context.evaluated_depsgraph_get())
+    bpy.data.objects.remove(ob)
+    return bm
+
+
+def anadir(M, bm, color, cortes=(), pinta=None):
+    """Vuelca el bmesh en M. cortes: alturas donde se parte la malla para que las franjas salgan rectas."""
+    for y in cortes:
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, y), plane_no=(0, 0, 1), dist=1e-4)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    idx = {}
+    for f in bm.faces:
+        c = pinta(gltf_de(f.calc_center_median())) if pinta else None
+        c = c or color
+        cara = []
+        for v in f.verts:
+            k = (v.index, c)
+            if k not in idx:
+                idx[k] = len(M.v)
+                M.v.append(tuple(gltf_de(v.co)))
+                M.c.append(c)
+                M.n.append(tuple(v.normal))
+            cara.append(idx[k])
+        M.f.append(tuple(cara))
+    bm.free()
+
+
 def humano(variante, baja=False):
-    """Malla de un habitante (en reposo). baja=True: LOD1 con menos anillos y segmentos."""
+    """Malla de un habitante en reposo: ropa, botas, guantes y cara como superficies continuas."""
     P = PALETAS[variante]
-    seg = 5 if baja else 12
-    seg_cabeza = 5 if baja else 14
-
-    def sub(perfil):  # en LOD1 se usa uno de cada dos anillos
-        if not baja:
-            return perfil
-        out = perfil[::2]
-        if out[-1] != perfil[-1]:
-            out = out + [perfil[-1]]
-        return out
-
+    k = .17 if baja else 1.0
     M = Malla()
-    # torso y cuello
-    M.add(tubo([(0, y, 0, ra, rb) for y, ra, rb in sub(TORSO)], seg=seg), P["traje"])
-    M.add(tubo([(0, 1.47, 0, .085, .080), (0, 1.52, 0, .062, .062), (0, 1.60, 0, .058, .060)],
-               seg=seg), P["piel"])
-    # cabeza
-    cab = (0, 1.68, 0.004)
-    M.add(elipsoide(cab, .075, .080, .090, nlat=4 if baja else 5, seg=seg_cabeza), P["piel"])
 
-    def radios_cabeza(y):  # radio de la cabeza a la altura y
-        t = (y - cab[1]) / .080
-        f = math.sqrt(max(0.0, 1 - t * t))
-        return .075 * f, .090 * f
+    def franjas(c):
+        x, y = abs(c.x), c.y
+        brazo = x > .20 and y < 1.36
+        if 1.375 < y < 1.60:
+            return P["canesu"]
+        if not brazo and 1.335 < y < 1.36:
+            return P["acento"]
+        if not brazo and .985 < y < 1.02:
+            return P["canesu"]
+        if brazo and 1.20 < y < 1.235:
+            return P["detalle"]
+        if .47 < y < .60 and c.z > .02 and variante != "investigador":
+            return P["canesu"]  # rodilleras
+        return None
 
+    cortes = () if baja else (.47, .60, .985, 1.02, 1.20, 1.235, 1.335, 1.36, 1.375, 1.60)
+    anadir(M, pieza_sdf(lambda p: d_traje(p, variante), (-.34, .14, -.16), (.34, 1.84, .19), int(1200 * k)), P["traje"], cortes, franjas)
+    for s in (1, -1):
+        x0, x1 = sorted((s * .02, s * .17))
+        anadir(M, pieza_sdf(lambda p: d_bota(p, s), (x0, 0, -.10), (x1, .27, .18), int(170 * k)), P["botas"])
+        x0, x1 = sorted((s * .21, s * .33))
+        anadir(M, pieza_sdf(lambda p: d_guante(p, s), (x0, .74, -.05), (x1, 1.01, .10), int(180 * k), .005), P["guantes"])
     if variante == "tecnico":
-        # casco que cubre la cabeza y visor frontal oscuro
-        M.add(elipsoide((0, 1.685, 0.0), .088, .092, .103, nlat=4 if baja else 5, seg=seg_cabeza), P["casco"])
-        if not baja:
-            visor = []
-            for y in (1.645, 1.670, 1.695, 1.715):
-                ra, rb = radios_cabeza(y)
-                visor.append((0, y, 0.0, (ra + .002) * 1.12 + .004, (rb + .002) * 1.12 + .006))
-            M.add(tubo(visor, seg=8, a0=math.pi / 2 - 0.8, a1=math.pi / 2 + 0.8), P["visor"])
+        casco = lambda p: _une(.03, _eli(p, (0, 1.705, 0), (.112, .124, .128)), _seg(p, (0, 1.58, 0), (0, 1.62, 0), .088, .092))
+        anadir(M, pieza_sdf(casco, (-.13, 1.48, -.14), (.13, 1.85, .14), int(420 * k)), P["casco"], () if baja else (1.645, 1.765),
+               lambda c: P["visor"] if 1.645 < c.y < 1.765 and c.z > .045 else None)
     else:
-        # capucha con la cara abierta por delante; el pelo va bajo la capucha
-        cap = []
-        for y in (1.60, 1.64, 1.68, 1.72, 1.745):
-            ra, rb = radios_cabeza(y)
-            cap.append((0, y, -0.004, ra * 1.13 + .006, rb * 1.13 + .008))
-        M.add(tubo(cap, seg=seg, a0=math.pi / 2 + 0.75, a1=math.pi / 2 - 0.75 + 2 * math.pi),
-              P["capucha"])
-        if not baja:
-            pelo = []
-            for y in (1.64, 1.68, 1.72, 1.74):
-                ra, rb = radios_cabeza(y)
-                pelo.append((0, y, 0.0, ra * 1.03 + .002, rb * 1.03 + .002))
-            M.add(tubo(pelo, seg=12, a0=math.pi / 2 + 1.25, a1=math.pi / 2 - 1.25 + 2 * math.pi),
-                  P["pelo"])
-
-    if variante == "investigador":
-        M.add(tubo([(0, 1.47, 0, .094, .091), (0, 1.53, 0, .090, .087)], seg=seg, tapa=False),
-              P["bufanda"])
-        # abrigo largo, hasta la mitad del muslo
-        abrigo = [(0, .50, 0, .205, .170), (0, .62, 0, .198, .152), (0, .74, 0, .188, .134),
-                  (0, .86, 0, .186, .124), (0, .98, 0, .178, .118), (0, 1.10, 0, .176, .114),
-                  (0, 1.22, 0, .178, .116), (0, 1.32, 0, .184, .124)]
-        if baja:
-            abrigo = abrigo[::2]
-        M.add(tubo(abrigo, seg=seg), P["traje"])
-
-    if not baja:
-        # cinturon turquesa (paseante, tecnico) y franja frontal naranja en el pecho
-        if variante in ("paseante", "tecnico"):
-            cinto = []
-            for y in (0.985, 1.025):
-                ra, rb = interp_radio(TORSO, y)
-                cinto.append((0, y, 0, ra * 1.035 + .002, rb * 1.035 + .002))
-            M.add(tubo(cinto, seg=seg), P["detalle"])
-        ra, rb = interp_radio(TORSO, 1.25)
-        M.add(tubo([(0, 1.237, 0, ra * 1.035, rb * 1.035), (0, 1.263, 0, ra * 1.035, rb * 1.035)],
-                   seg=seg, a0=math.pi / 2 - 0.95, a1=math.pi / 2 + 0.95), P["acento"])
-
-    # mochila
-    M.add(elipsoide((0, 1.27, -0.14), .150, .190, .075, nlat=3 if baja else 4, seg=seg), P["mochila"])
-
-    # piernas y botas
-    for sx in (1, -1):
-        M.add(tubo([(sx * .095, y, 0, ra, rb) for y, ra, rb in sub(PIERNA_SUP)], seg=seg), P["traje"])
-        M.add(tubo([(sx * .095, y, 0, ra, rb) for y, ra, rb in sub(PIERNA_INF)], seg=seg), P["traje"])
-        M.add(tubo([(sx * .095, y, z, ra, rb) for (y, ra, rb), z in
-                    zip(BOTA, (0.0, 0.02, 0.05, 0.07, 0.075))], seg=seg), P["botas"])
-
-    # brazos, bandas y guantes
-    for sx in (1, -1):
-        xs = (.205, .210, .214, .215, .216, .220, .224, .226)
-        brazo = [(sx * x, y, 0, ra, rb) for (y, ra, rb), x in zip(BRAZO_SUP + BRAZO_INF, xs)]
-        M.add(tubo(brazo if not baja else brazo[::2] + [brazo[-1]], seg=seg), P["traje"])
-        if not baja:
-            ra, rb = interp_radio(BRAZO_SUP, 1.19)
-            M.add(tubo([(sx * .214, 1.19, 0, ra * 1.06, rb * 1.06), (sx * .214, 1.23, 0, ra * 1.06, rb * 1.06)],
-                       seg=seg), P["detalle"])
-            M.add(tubo([(sx * .226, 0.93, 0, .033, .033), (sx * .226, 0.955, 0, .034, .034)],
-                       seg=seg), P["detalle"])
-            M.add(elipsoide((sx * .226, 0.865, .004), .030, .050, .034, nlat=3, seg=seg), P["guantes"])
+        anadir(M, pieza_sdf(d_cara, (-.09, 1.56, -.10), (.09, 1.81, .13), int(420 * k), .004), P["piel"], (),
+               lambda c: P["pelo"] if c.y > 1.752 or c.z < .02 else None)
+        anadir(M, pieza_sdf(d_borde, (-.11, 1.56, -.0), (.11, 1.82, .12), int(260 * k), .005), P["borde"])
+    mochila = lambda p: _une(.02, _caja(p, (0, 1.24, -.165), (.120, .175, .062), .035), _caja(p, (0, 1.16, -.225), (.085, .075, .035), .025),
+                             _seg(p, (-.10, 1.445, -.16), (.10, 1.445, -.16), .035, .035))
+    anadir(M, pieza_sdf(mochila, (-.16, 1.03, -.28), (.16, 1.50, -.08), int(230 * k)), P["mochila"], () if baja else (1.405,),
+           lambda c: P["acento"] if c.y > 1.405 else None)
     return M
 
 
@@ -264,30 +320,30 @@ ESQUELETO = [  # nombre, cabeza, cola, padre (glTF)
 ]
 for _s, _nombre in ((1, "I"), (-1, "D")):
     ESQUELETO += [
-        ("brazo_" + _nombre, (_s * .205, 1.42, 0), (_s * .215, 1.14, 0), "columna"),
-        ("antebrazo_" + _nombre, (_s * .215, 1.14, 0), (_s * .226, 0.92, 0), "brazo_" + _nombre),
+        ("brazo_" + _nombre, (_s * .182, 1.41, 0), (_s * .247, 1.15, -.012), "columna"),
+        ("antebrazo_" + _nombre, (_s * .247, 1.15, -.012), (_s * .272, 0.93, .012), "brazo_" + _nombre),
         ("muslo_" + _nombre, (_s * .095, CADERA, 0), (_s * .095, 0.48, 0), "raiz"),
         ("espinilla_" + _nombre, (_s * .095, 0.48, 0), (_s * .095, ALTURA_PIE, 0), "muslo_" + _nombre),
         ("pie_" + _nombre, (_s * .095, ALTURA_PIE, 0), (_s * .095, 0.02, 0.14), "espinilla_" + _nombre),
     ]
 
 
-def pesos_hueso(p, sigma=0.045, maximo=3):
-    """Pesos por distancia a los segmentos de hueso (en reposo), normalizados y limitados a `maximo`."""
+GROSOR = {"raiz": .13, "columna": .13, "cuello": .07, "cabeza": .10, "brazo": .06, "antebrazo": .047, "muslo": .08, "espinilla": .06, "pie": .05}
+
+
+def pesos_hueso(p, sigma=0.028, maximo=3):
+    """Pesos por distancia a la superficie de cada hueso (en reposo), relativa al mas cercano."""
     cand = []
     pv = Vector(p)
     for nombre, a, b, _ in ESQUELETO:
         a, b = Vector(a), Vector(b)
         ab = b - a
         t = cl((pv - a).dot(ab) / max(ab.length_squared, 1e-9), 0.0, 1.0)
-        d = (a + ab * t - pv).length
-        w = math.exp(-(d / sigma) ** 2)
-        if w > 1e-4:
-            cand.append((w, nombre))
-    cand.sort(reverse=True)
-    cand = cand[:maximo]
-    tot = sum(w for w, _ in cand) or 1.0
-    return [(n, w / tot) for w, n in cand]
+        cand.append(((a + ab * t - pv).length - GROSOR[nombre.split("_")[0]], nombre))
+    dmin = min(cand)[0]
+    pes = sorted(((math.exp(-((d - dmin) / sigma) ** 2), n) for d, n in cand), reverse=True)[:maximo]
+    tot = sum(w for w, _ in pes)
+    return [(n, w / tot) for w, n in pes if w / tot > .01]
 
 
 # ---------- Blender: mallas, colores y oclusion ----------
@@ -333,13 +389,16 @@ def mallar(nombre, malla, rug=0.55, con_ao=True):
     me = bpy.data.meshes.new(nombre)
     me.from_pydata([tuple(ptg(v)) for v in malla.v], [], malla.f)
     me.update()
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    bm.to_mesh(me)
-    bm.free()
+    if not malla.n:  # las piezas de tubo no traen normales
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+        bm.to_mesh(me)
+        bm.free()
     for p in me.polygons:
         p.use_smooth = True
+    if malla.n:
+        me.normals_split_custom_set_from_vertices(malla.n)
     me.update()
     ob = bpy.data.objects.new(nombre, me)
     bpy.context.scene.collection.objects.link(ob)
@@ -441,7 +500,7 @@ def clip_walk(arm):
     for f in range(1, N_WALK + 2):
         u = ((f - 1) / N_WALK) % 1.0
         P = altura_cadera(u)
-        pose(arm, "raiz", f, loc=(0.0, 0.0, P - CADERA))
+        pose(arm, "raiz", f, loc=(0.0, P - CADERA, 0.0))
         pose(arm, "columna", f, rot=(0.012 * math.sin(4 * math.pi * u), 0.0, 0.02 * math.sin(2 * math.pi * u)))
         pose(arm, "cabeza", f, rot=(0.0, 0.0, -0.02 * math.sin(2 * math.pi * u)))
         for lado, fase in (("I", 0.0), ("D", 0.5)):
@@ -473,21 +532,22 @@ def clip_idle(arm):
 
 
 def comprobar_pies(arm):
-    """Error de altura del tobillo de apoyo y avance del pie frente a la zancada (deben ser ~0)."""
-    err_h = 0.0
+    """Error de altura del tobillo de apoyo (debe ser 0) y de velocidad frente a VEL_HUMANO (debe ser 0)."""
+    err_h, z_prev, f_prev = 0.0, None, None
     err_v = 0.0
-    previo = None
     for f in range(1, N_WALK + 1):
         bpy.context.scene.frame_set(f)
         u = (f - 1) / N_WALK
-        ancla = arm.pose.bones["espinilla_I"]
-        if u < FRAC_APOYO:
-            err_h = max(err_h, abs(ancla.tail.z - ALTURA_PIE))   # Blender Z = glTF Y
-            x = arm.pose.bones["espinilla_I"].tail.y
-            if previo is not None:
-                err_v = max(err_v, 0.0)
-            previo = x
-    return err_h
+        if u >= FRAC_APOYO:
+            continue
+        tob = arm.pose.bones["espinilla_I"].tail
+        err_h = max(err_h, abs(tob.z - ALTURA_PIE))          # Blender Z = glTF Y
+        z = -tob.y                                           # glTF Z (frente)
+        if z_prev is not None:
+            v = (z_prev - z) * FPS / 1.0
+            err_v = max(err_v, abs(v - VEL_HUMANO))
+        z_prev = z
+    return err_h, err_v
 
 
 def exportar(ruta, objetos, anim=False):
@@ -517,8 +577,8 @@ def humano_lod0(variante):
     clip_walk(arm)
     clip_idle(arm)
     arm.animation_data.action = bpy.data.actions["Walk"]
-    error = comprobar_pies(arm)
-    print("[%s] error de altura del tobillo de apoyo (m): %.4f" % (variante, error))
+    err_h, err_v = comprobar_pies(arm)
+    print("[%s] error altura tobillo apoyo (m): %.4f, error velocidad (m/s): %.4f" % (variante, err_h, err_v))
     print("[%s] LOD0 triangulos: %d" % (variante, tris_de([ob])))
     exportar(os.path.join(DIR_SALIDA, "habitante_%s.glb" % variante), [arm, ob], anim=True)
 
@@ -558,7 +618,8 @@ def importar(nombre):
 
 def fusionar_monocolor(nombre, objetos, objetivo, ruta):
     """Une mallas, lleva el color de cada material a COLOR_0 (CORNER) y reduce a `objetivo` triangulos."""
-    mallas = [o for o in objetos if o.type == "MESH"]
+    # sin material = objeto ajeno a la importacion (p. ej. una icosfera por defecto): fuera
+    mallas = [o for o in objetos if o.type == "MESH" and len(o.data.materials) > 0]
     for o in mallas:
         bpy.ops.object.select_all(action="DESELECT")
         o.select_set(True)
@@ -589,10 +650,11 @@ def fusionar_monocolor(nombre, objetos, objetivo, ruta):
     for o in mallas:
         o.select_set(True)
     bpy.context.view_layer.objects.active = mallas[0]
+    t = tris_de(mallas)
     if len(mallas) > 1:
         bpy.ops.object.join()
     ob = bpy.context.object
-    t = tris_de([ob])
+    print(nombre, "antes de reducir:", t)
     if t > objetivo:
         bpy.ops.object.select_all(action="DESELECT")
         ob.select_set(True)
@@ -611,16 +673,22 @@ def ligeros_desde_glb():
     fusionar_monocolor("oruga_ligera", importar("oruga.glb"), 900, os.path.join(DIR_SALIDA, "oruga_ligera.glb"))
     limpiar()
     fusionar_monocolor("nave_ligera", importar("nave_polar.glb"), 1300, os.path.join(DIR_SALIDA, "nave_ligera.glb"))
-    for especie, objetivo in (("buey_lanudo", 450), ("zorro_artico", 400), ("ave_polar", 450)):
+    for especie, objetivo in (("buey_lanudo", 450), ("zorro_artico", 900), ("ave_polar", 450)):
         limpiar()
         fusionar_monocolor(especie + "_lod1", importar(especie + ".glb"), objetivo,
                            os.path.join(DIR_SALIDA, especie + "_lod1.glb"))
 
 
 def principal():
+    global DIR_SALIDA
+    solo = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if solo:  # -- <carpeta>: solo personas, a esa carpeta
+        DIR_SALIDA = solo[0]
     for v in ("paseante", "tecnico", "investigador"):
         humano_lod0(v)
         humano_lod1(v)
+    if solo:
+        return
     barco()
     ligeros_desde_glb()
     print("OK habitantes ->", DIR_SALIDA)

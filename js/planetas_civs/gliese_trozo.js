@@ -207,7 +207,7 @@
     uT: { value: 0 }, uAlto: { value: 700 }, uNie: { value: 0.0034 }, uNubes: { value: 1 }, uPen: { value: 1 }, uSolDir: { value: null }, uSolCol: { value: null }, uAgua: { value: AGUA }
   };
   // lo que asoma sobre el horizonte se funde con el azul del cielo que tiene detrás, no con la bruma clara del suelo
-  var NIEBLA = "#ifdef USE_FOG\n { float nf=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth); vec3 dv=normalize(vMundo-cameraPosition); float so=max(dot(dv,uSolDir),0.); gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,mix(vec3(.16,.33,.45),fogColor,so*so),smoothstep(-.03,.16,dv.y)),nf); }\n#endif";
+  var NIEBLA = "#ifdef USE_FOG\n { float nf=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth); vec3 dv=normalize(vMundo-cameraPosition); float so=max(dot(dv,uSolDir),0.); gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,mix(vec3(.16,.33,.45),fogColor,max(so*so,max(smoothstep(.0042,.0075,fogDensity),1.-smoothstep(.03,.12,fogColor.b)))),smoothstep(-.03,.16,dv.y)),nf); }\n#endif";
   var RUIDO_GLSL = [
     "float hh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }",
     "float rr(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y); }"

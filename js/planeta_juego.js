@@ -409,6 +409,8 @@
 
     var enTrozo = p.id === "gliese-667-c-c" && window.GlieseTrozo;
     if (enTrozo) mat = window.GlieseTrozo.cristal(THREE);
+    var enHielo = p.id === "gliese-163-d"; // mundo helado: prismas de hielo azul en lugar del naranja de las estrellas M
+    if (enHielo) { col = 0x8fdcff; mat = new THREE.MeshStandardMaterial({ color: 0x6fc4e8, emissive: 0x1f7fb0, emissiveIntensity: 0.35, roughness: 0.12, metalness: 0, flatShading: true, transparent: true, opacity: 0.9 }); }
 
     if (p.gasGiant) {
       // Cápsula colectora flotante en nubes de gigante gaseoso
@@ -420,7 +422,7 @@
     } else {
       for (var k = 0; k < 5; k++) {
         var h = 1.6 + (k % 3) * 0.85;
-        var sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.42 + (k % 2) * 0.18, 0), mat);
+        var sp = new THREE.Mesh(enHielo ? new THREE.CylinderGeometry(0.08, 0.34 + (k % 2) * 0.14, 1.6, 6) : new THREE.OctahedronGeometry(0.42 + (k % 2) * 0.18, 0), mat);
         sp.scale.set(0.75, h, 0.75);
         var ang = (k / 5) * Math.PI * 2;
         sp.position.set(Math.cos(ang) * 0.55, h * 0.45, Math.sin(ang) * 0.55);
@@ -1049,7 +1051,7 @@
     }
 
     // 2 vetas / bolsas de gas + 1 sonda + 1 Monolito del Horizonte
-    var fijo = ctx.libre && window.GlieseTrozo ? window.GlieseTrozo.CRISTAL : null;
+    var fijo = ctx.planet.id === "gliese-667-c-c" && ctx.libre && window.GlieseTrozo ? window.GlieseTrozo.CRISTAL : null;
     session.nodes.push(createCrystalNode(ctx.planet, fijo ? groundPos(ctx.terrainY, ctx.planet, fijo.x, fijo.z, 0) : pickSpot(28, 58), 0, ctx.addTag));
     session.nodes.push(createCrystalNode(ctx.planet, pickSpot(48, 86), 1, ctx.addTag));
     session.nodes.push(createProbeNode(ctx.planet, pickSpot(34, 68), ctx.addTag));

@@ -1,72 +1,80 @@
-"""Textura del gigante gaseoso de Gliese 163 d (cielo): bandas finas crema, gris y ocre claro, turbulencia entre bandas
-y una mancha ovalada. Equirectangular 1024x512, eje polar en +Y de la textura; el shader la proyecta sobre el disco.
-Uso: python 12_gigante.py [salida.webp]   (por defecto assets/blender/gliese_163d/gigante.webp)
-Solo numpy y Pillow: no hace falta Blender."""
-import os, sys
+"""gigante.webp: atmósfera del gigante gaseoso del cielo de Gliese 163 d (equirectangular, 2048x1024).
+
+Bandas de color arrastradas por un fluido: chorros este-oeste alternos, remolinos de ruido rotacional y una
+gran mancha ovalada. Solo numpy y Pillow. Ejecutar: python 12_gigante.py [salida.webp]
+"""
+import os
+import sys
+
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SALIDA = sys.argv[1] if len(sys.argv) > 1 else os.path.join(RAIZ, 'assets', 'blender', 'gliese_163d', 'gigante.webp')
-W, H = 1024, 512
+W, H = 2048, 1024
+rng = np.random.default_rng(163)
 
-def ruido(fx, fy, semilla):
-    """Ruido de valor bilineal con suavizado; periódico en X (longitud) para que no haya costura."""
-    g = np.random.default_rng(semilla).random((fy, fx))
-    y = np.linspace(0, fy, H, endpoint=False); x = np.linspace(0, fx, W, endpoint=False)
-    y0 = np.floor(y).astype(int); x0 = np.floor(x).astype(int); ty = y - y0; tx = x - x0
-    sy = ty * ty * (3 - 2 * ty); sx = tx * tx * (3 - 2 * tx)
-    y1 = (y0 + 1) % fy; x1 = (x0 + 1) % fx
-    top = g[y0][:, x0] * (1 - sx) + g[y0][:, x1] * sx
-    bot = g[y1][:, x0] * (1 - sx) + g[y1][:, x1] * sx
-    return top * (1 - sy)[:, None] + bot * sy[:, None]
 
-def fbm(fx, fy, semilla, n=3):
-    a, w, tot = 0.0, 0.5, 0.0
-    for i in range(n):
-        a = a + w * ruido(fx * 2 ** i, fy * 2 ** i, semilla + i)
-        tot += w; w *= 0.5
-    return a / tot
+def ruido(nx, ny):
+    """Ruido suave periódico en x con nx por ny celdas, -1..1."""
+    g = rng.uniform(-1, 1, (ny + 3, nx))
+    x = np.arange(W) / W * nx
+    y = np.arange(H) / H * ny
+    xi, yi = x.astype(int), y.astype(int)
+    fx, fy = x - xi, (y - yi)[:, None]
+    fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+    f = lambda j: g[np.ix_(yi + j, xi % nx)] * (1 - fx) + g[np.ix_(yi + j, (xi + 1) % nx)] * fx
+    return f(0) * (1 - fy) + f(1) * fy
 
-def main():
-    fila = (np.arange(H) + 0.5) / H
-    col = (np.arange(W) + 0.5) / W
-    lat = (0.5 - fila)[:, None] * np.pi               # -pi/2 (polo sur) .. pi/2 (polo norte)
-    lon = (col * 2 * np.pi)[None, :]
-    L = np.broadcast_to(lat / (np.pi / 2), (H, W))     # -1..1 a lo largo de la latitud
 
-    # turbulencia: desplaza la latitud de cada banda con ruido de baja y media frecuencia
-    alabeo = (fbm(6, 18, 11) - 0.5) * 0.10 + (fbm(14, 60, 23) - 0.5) * 0.025
-    Lw = L + alabeo
+def muestra(a, x, y):
+    """Lectura bilineal, periódica en x."""
+    y = np.clip(y, 0, H - 1.001)
+    x = x % W
+    xi, yi = x.astype(int), y.astype(int)
+    fx, fy = (x - xi)[..., None], (y - yi)[..., None]
+    x1 = (xi + 1) % W
+    return (a[yi, xi % W] * (1 - fx) + a[yi, x1] * fx) * (1 - fy) + (a[yi + 1, xi % W] * (1 - fx) + a[yi + 1, x1] * fx) * fy
 
-    # bandas: mezcla de senos con frecuencias distintas y bandas finas moduladas por ruido
-    base = 0.50 * np.sin(Lw * 9.0 + 0.3) + 0.30 * np.sin(Lw * 23.0 + 1.1) + 0.18 * np.sin(Lw * 47.0 + 2.0)
-    fina = np.sin(Lw * 118.0 + 4.0 * fbm(10, 40, 37)) * 0.5 + 0.5
-    banda = np.clip(0.5 + 0.5 * base, 0, 1) * 0.7 + fina * 0.3
 
-    # paleta: crema, gris y ocre claro; contraste bajo
-    crema = np.array([0.90, 0.85, 0.74]); ocre = np.array([0.78, 0.67, 0.50]); gris = np.array([0.66, 0.64, 0.60])
-    t1 = np.clip((banda - 0.35) / 0.4, 0, 1)[..., None]
-    t2 = np.clip(0.5 + 0.5 * np.sin(Lw * 31.0 + 2.2) * (fbm(8, 30, 51)), 0, 1)[..., None]
-    img = crema * (1 - t1) + ocre * t1
-    img = img * (1 - 0.35 * t2) + gris * 0.35 * t2
+Y, X = np.mgrid[:H, :W].astype(float)
+v = Y / H
+# paradas de color por latitud (sRGB): crema, ocre, óxido y gris azulado
+P = [(0, 128, 134, 142), (.10, 158, 156, 152), (.17, 205, 194, 176), (.23, 172, 140, 108), (.27, 216, 203, 182), (.33, 232, 222, 204),
+     (.375, 176, 122, 80), (.405, 205, 160, 116), (.44, 158, 104, 68), (.47, 226, 212, 190), (.53, 240, 232, 216), (.575, 214, 190, 158),
+     (.61, 164, 112, 76), (.65, 200, 164, 128), (.69, 178, 146, 118), (.73, 222, 208, 188), (.79, 184, 164, 144), (.85, 200, 192, 180), (.92, 150, 150, 152), (1, 120, 128, 138)]
+P = np.array(P, float)
+vb = v + .006 * ruido(9, 14) + .003 * ruido(26, 40)
+img = np.stack([np.interp(vb, P[:, 0], P[:, k]) for k in (1, 2, 3)], -1)
+img *= (1 + .10 * ruido(5, 90) + .07 * ruido(8, 220))[..., None]  # vetas finas
 
-    # remolinos entre bandas: textura de lavado a lo largo de la longitud
-    remolino = fbm(40, 60, 71) - 0.5
-    img = img * (1 + 0.10 * remolino[..., None])
+# mancha: óvalo cálido con anillos, en la parte visible (longitud 0,25..0,75)
+cx, cy, rx, ry = .565 * W, .665 * H, 105., 50.
+e = np.hypot((X - cx) / rx, (Y - cy) / ry)
+m = np.clip(1.25 - e, 0, 1)[..., None] ** .6
+img = img * (1 - m) + (np.array([190, 128, 92.]) * (1 + .12 * np.cos(e * 15)[..., None])) * m
+borde = np.exp(-((e - 1.22) / .12) ** 2)[..., None] * .7
+img = img * (1 - borde) + np.array([238, 226, 206.]) * borde
 
-    # mancha ovalada, hacia el hemisferio sur, con anillos concéntricos suaves
-    lon0, lat0 = 2 * np.pi * 0.18, -0.30
-    dl = np.angle(np.exp(1j * (lon - lon0)))
-    r = np.sqrt((dl * np.cos(lat) / 0.42) ** 2 + ((lat - lat0 * np.pi / 2) / 0.17) ** 2)
-    m = np.clip(1 - (r - 0.75) / 0.35, 0, 1)
-    anillos = 0.5 + 0.5 * np.sin(r * 16.0)
-    marron = np.array([0.66, 0.46, 0.32]) * (0.9 + 0.1 * anillos[..., None])
-    img = img * (1 - 0.8 * m[..., None]) + marron * 0.8 * m[..., None]
+# velocidad: rotacional de una función de corriente (sin divergencia) y giro de la mancha
+psi = np.zeros((H, W))
+for nx, ny, a in ((12, 20, 30.), (26, 38, 17.), (56, 74, 8.), (120, 140, 3.2)):
+    psi += a * ruido(nx, ny)
+borde_banda = np.abs(np.gradient(np.interp(v[:, 0], P[:, 0], P[:, 1])))
+borde_banda = np.convolve(borde_banda, np.ones(31) / 31, "same")
+psi *= (.35 + 1.1 * borde_banda / borde_banda.max())[:, None]  # la turbulencia vive en el borde de las bandas
+psi *= np.clip((e - 1.05) / .8, 0, 1)
+vy, vx = np.gradient(psi)
+U, V = vy, -vx
+chorro = 1.1 * np.sin(v * np.pi * 15) * np.clip((e - 1.2) / 1.2, 0, 1)  # rodea la mancha sin rasgarla
+giro = .03 * np.clip(1.9 - e, 0, 1)  # radianes por paso, a lo largo de la elipse
+U = U + chorro - giro * (Y - cy) * rx / ry
+V = V + giro * (X - cx) * ry / rx
 
-    img = np.clip(img, 0, 1)
-    Image.fromarray((img * 255 + 0.5).astype(np.uint8), 'RGB').save(SALIDA, 'WEBP', quality=86, method=6)
-    print('escrito', SALIDA, os.path.getsize(SALIDA), 'bytes')
+for paso in range(70):  # advección semilagrangiana
+    img = muestra(img, X - U * 1.0, Y - V * 1.0)
+    if paso % 10 == 9:  # color fresco para que las bandas no se laven
+        img *= (1 + .035 * ruido(40, 260))[..., None]
 
-if __name__ == '__main__':
-    main()
+out = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)).filter(ImageFilter.UnsharpMask(3, 90, 0))
+ruta = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "blender", "gliese_163d", "gigante.webp")
+out.save(ruta, quality=86)
+print("OK", ruta, os.path.getsize(ruta) // 1024, "KB")

@@ -15,7 +15,8 @@
     },
     "gliese-163-d": { // llegada alta hacia el sur-sureste: ciudad y mar, glaciar a la izquierda
       llegada: { x: 200, y: 128, z: 260, yaw: 0.31, pitch: -0.19 },
-      limite: 1050, techo: 540, pisable: 300, copas: 0,
+      limite: 6000, techo: 540, pisable: 6000, copas: 0, llano: true, // sin límite de 1050 m: el terreno lejano llega a 5 km
+
       tierra: [[0.22, 0.25, 0.30], [0.12, 0.15, 0.20]], mar: [0.03, 0.10, 0.16], aire: [0.18, 0.45, 1.0], nube: [0.97, 0.92, 0.90],
       // ciudad vista desde el espacio: a (centro de la ciudad, unitario), n0/nf (ángulo de la nadir hacia atrás/llegada), escala = radio en unidades de escena
       // tilt: la cámara cabecea con la altura para que el horizonte quede en el tercio alto (inc = ángulo del horizonte + tilt)
@@ -384,6 +385,7 @@
     function volando(si) { document.documentElement.classList.toggle("uni-volando", si); } // oculta los paneles de ir a pie
     volando(true);
     function suelo(x, z) { return Math.max(W.altura(x, z), W.agua); }
+    function planoBajo(x, z) { return Math.abs(W.altura(x + 4, z) - W.altura(x - 4, z)) + Math.abs(W.altura(x, z + 4) - W.altura(x, z - 4)) < 1.2; }
     function tecla() { var k = c.teclas(); return function () { for (var i = 0; i < arguments.length; i++) if (k[arguments[i]]) return 1; return 0; }; }
     function ponerNave() {
       nave.position.copy(pos); nave.rotation.copy(eu);
@@ -431,7 +433,7 @@
         var g = suelo(pos.x, pos.z), h = pos.y - ROCE - g, mojado = W.hondo(pos.x, pos.z) > 0, fuera = Math.max(Math.abs(pos.x), Math.abs(pos.z)) > P.pisable, vh = Math.hypot(vel.x, vel.z);
         if (h <= 0) {
           if (vel.y < -MAX_V || vh > MAX_H) { pos.y = g + 1; estrellar(NOMBRE[mojado ? "agua" : "suelo"]); return; }
-          pos.y = g + ROCE; if (mojado || fuera) { guino = Math.max(guino, 1); v *= 0.9; if (mojado && sube < 0 && vh < 6) { aterrizar(true); return; } } else { aterrizar(false); return; }
+          pos.y = g + ROCE; if (mojado || fuera || (P.llano && !planoBajo(pos.x, pos.z))) { guino = Math.max(guino, 1); v *= 0.9; if (mojado && sube < 0 && vh < 6) { aterrizar(true); return; } } else { aterrizar(false); return; }
         } else if (fuera && !mojado && h < P.copas) { // bosque cerrado: no hay claro donde posarse
           if (vel.y < -MAX_V || vh > MAX_H) { estrellar(NOMBRE.arbol); return; }
           pos.y = g + ROCE + P.copas; guino = Math.max(guino, 0); if (t - avisado > 6) { avisado = t; c.aviso("Bosque demasiado cerrado", "Busca un claro cerca de la ciudad para aterrizar"); }
