@@ -23,7 +23,7 @@ from mathutils.bvhtree import BVHTree
 DIR_SALIDA = "/home/user/civilizaciones-antiguas-game/assets/blender/gliese_163d"
 SALIDA = os.path.join(DIR_SALIDA, "nave_polar.glb")
 
-ENVERGADURA_MAX = 17.0     # m: la lamina pide 22 m; con el radio de plataforma manda RADIO_MAX
+ENVERGADURA_MAX = 15.3     # m: envergadura de la version anterior (15.3 m); la lamina pide 22 m
 RADIO_MAX = 9.0            # m: radio horizontal maximo para que la nave quepa en la plataforma (r 9)
 NT, NB = 3.4, 4.0          # superelipse: lomo algo angular, vientre mas plano
 INSET = 0.012              # profundidad de las juntas de paneles (1.2 cm)
@@ -35,12 +35,13 @@ RES_TEX = 1024             # textura del panel: 1024 px cubren 5 m
 # Claves del casco: (z, semiancho, y_techo, y_panza). Cola en z=-8.0, morro en z=9.9 (18 m de largo).
 CLAVES = [(-8.0, 1.00, 2.70, 0.95), (-6.6, 1.60, 2.95, 0.88), (-4.5, 2.30, 3.10, 0.80),
           (-2.0, 2.90, 3.20, 0.75), (0.0, 3.00, 3.25, 0.75), (2.2, 2.95, 3.30, 0.78),
-          (4.0, 2.55, 3.30, 0.85), (5.6, 1.75, 2.95, 0.95), (7.2, 1.00, 2.45, 1.00),
-          (8.4, 0.50, 2.00, 1.06), (9.3, 0.26, 1.75, 1.10), (9.9, 0.08, 1.60, 1.14)]
-Z_BASE = list(np.linspace(-8.0, 9.9, 52))
+          (4.0, 2.55, 3.30, 0.85), (5.6, 2.05, 2.95, 0.95), (7.4, 1.25, 2.45, 1.00),
+          (8.7, 0.60, 1.95, 1.07), (9.6, 0.22, 1.75, 1.12), (9.9, 0.06, 1.65, 1.14)]
+# Morro en cuna: el perfil se cierra antes de z 9.9 (cuña de 4 caras, no una bala redonda)
+Z_BASE = list(np.linspace(-8.0, 9.9, 40))
 Z_SEAM = [-3.0, 2.2, 5.0]
 T_SEAM = [1.2, math.pi - 1.2, -math.pi / 2]
-TH_BASE = [2 * math.pi * (k + 0.5) / 72 for k in range(72)]
+TH_BASE = [2 * math.pi * (k + 0.5) / 40 for k in range(40)]   # 40 caras: facetado visible sin pasar de 9000 tris
 KEEL_H = 0.035
 
 # Cabina: ventana sobre el casco; |cos t|^(2/n) <= 0.55 deja el cristal en el lomo, z 2.3..6.4
@@ -60,7 +61,7 @@ MATERIALES = {  # nombre: (color base, rugosidad, metal, emision color, fuerza e
     "metal_osc": ((0.09, 0.14, 0.22), 0.35, 0.6, None, 0.0),
     "vidrio": ((0.03, 0.08, 0.18), 0.06, 0.3, None, 0.0),       # cristal azul oscuro
     "luz": ((1.0, 0.85, 0.6), 0.3, 0.0, (1.0, 0.85, 0.6), 10.0),
-    "luz_azul": ((0.78, 0.91, 0.96), 0.3, 0.0, (0.78, 0.91, 0.96), 14.0),  # brillo de motor #C7E8F5
+    "luz_azul": ((0.78, 0.91, 0.96), 0.3, 0.0, (0.78, 0.91, 0.96), 2.0),  # brillo de motor #C7E8F5; con 14 el bloom lo vuelve blanco
     "luz_roja": ((1.0, 0.1, 0.08), 0.3, 0.0, (1.0, 0.1, 0.08), 10.0),
     "luz_verde": ((0.2, 1.0, 0.3), 0.3, 0.0, (0.2, 1.0, 0.3), 10.0),
 }
@@ -286,7 +287,8 @@ def ala(sg):
     for f in F_ALA:
         x = sg * (2.0 + 9.0 * f)                             # raiz dentro del casco, envergadura 11 m por lado
         y = 1.55 - 0.6 * f                                   # cae ligeramente hacia la punta
-        LE, TE = (x, y, 2.6 - 5.8 * f), (x, y, -6.4 + 0.2 * f)
+        # ala corta: cuerda de 6 m en la raiz y 1.6 m en la punta (antes delta de 9 m)
+        LE, TE = (x, y, 1.8 - 4.0 * f), (x, y, -4.2 + 0.4 * f)
         ch = math.dist(LE, TE)
         est.append((LE, TE, raiz(f) * (0.13 - 0.06 * f) * ch, (0, 1, 0), f))
     loft(est, mat_ala)
@@ -325,15 +327,40 @@ def motor(sg):
     cara("luz_azul", aro(MOTOR_Z1, 0.66), (0, 0, -1))                          # brillo de tobera
 
 
+# ---------- gondolas bajo el ala: carenado gris, banda azul de toma y tobera azul ----------
+def gondola(sg):
+    cx, cy = sg * 5.0, 0.80
+    phis = [2 * math.pi * k / 8 + math.pi / 8 for k in range(8)]
+
+    def aro(z, r):
+        return [(cx + r * math.cos(p), cy + r * math.sin(p), z) for p in phis]
+
+    def tira(zs, r, mat):
+        rs = [aro(z, r(z)) for z in zs]
+        for i in range(len(rs) - 1):
+            A, Bq = rs[i], rs[i + 1]
+            for k in range(len(phis)):
+                j = (k + 1) % len(phis)
+                q = [A[k], A[j], Bq[j], Bq[k]]
+                cen = centro(q)
+                cara(mat, q, (cen[0] - cx, cen[1] - cy, 0.0))
+
+    tira(np.linspace(3.0, -5.2, 14), lambda z: 0.50 + 0.04 * math.sin(math.pi * (3.0 - z) / 8.2), "gris")
+    tira(np.array([3.0, 2.2]), lambda z: 0.52, "azul")                          # banda azul de la toma
+    cara("metal_osc", aro(3.0, 0.46), (0, 0, 1))                                # boca oscura
+    tira(np.array([-5.2, -5.6]), lambda z: 0.36, "metal_osc")                   # collar de tobera
+    cara("luz_azul", aro(-5.6, 0.30), (0, 0, -1))                              # tobera azul
+
+
 # ---------- tren: 3 patas con patines, desplegado ----------
 def tren():
-    for gx, gz, ancho, largo in ((0.0, 4.9, 0.42, 1.0), (-1.9, -2.2, 0.5, 1.1), (1.9, -2.2, 0.5, 1.1)):
+    for gx, gz, ancho, largo in ((0.0, 4.9, 0.52, 1.2), (-1.9, -2.2, 0.6, 1.3), (1.9, -2.2, 0.6, 1.3)):
         top = perfil_z(gz)[2] - 0.05                         # tope de la pata: panza del casco
         caja("metal", (gx, 0.05, gz), (ancho, 0.10, largo))  # patin en y = 0
-        cilindro("metal", (gx, top, gz), (gx, 0.10, gz), 0.05)
-        cilindro("metal_osc", (gx, top - 0.15, gz), (gx, 0.55, gz), 0.10)
+        cilindro("metal", (gx, top, gz), (gx, 0.10, gz), 0.08)
+        cilindro("metal_osc", (gx, top - 0.15, gz), (gx, 0.55, gz), 0.13)
         sg = 1 if gx >= 0 else -1
-        cilindro("metal", (gx, 0.55, gz), (gx + sg * 0.5, top - 0.1, gz + 0.4), 0.025)
+        cilindro("metal", (gx, 0.55, gz), (gx + sg * 0.5, top - 0.1, gz + 0.4), 0.05)
 
 
 # ---------- detalles: escotilla, sensores, RCS y luces ----------
@@ -369,6 +396,8 @@ def construir():
     quilla()
     motor(1)
     motor(-1)
+    gondola(1)
+    gondola(-1)
     tren()
     detalles()
 

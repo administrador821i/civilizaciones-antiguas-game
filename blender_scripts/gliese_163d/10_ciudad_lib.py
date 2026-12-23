@@ -16,7 +16,8 @@ from mathutils.bvhtree import BVHTree
 
 MATS = ['nieve', 'roca', 'hielo', 'panel', 'metal', 'metal_osc', 'hormigon', 'vidrio',
         'ventana', 'luz', 'luz_azul', 'jardin', 'conifera', 'corteza', 'escarcha', 'fachada']
-UVM = {'fachada': 1 / 14.4, 'nieve': .25, 'roca': .12, 'hielo': .10, 'panel': .20, 'metal': .5, 'metal_osc': .5,
+# 1 repetición de fachada = 6 m (torres, bloques y barrio)
+UVM = {'fachada': 1 / 6, 'nieve': .25, 'roca': .12, 'hielo': .10, 'panel': .20, 'metal': .5, 'metal_osc': .5,
        'hormigon': .25, 'jardin': .3, 'conifera': .3, 'corteza': .5, 'escarcha': .3}
 VEG = ('jardin', 'conifera', 'escarcha')
 TAU = math.tau

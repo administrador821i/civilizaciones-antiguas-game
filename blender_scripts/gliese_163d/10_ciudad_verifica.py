@@ -6,12 +6,12 @@ DIR = sys.argv[sys.argv.index('--') + 1]
 # nombre: (triángulos máximos, altura esperada en m o None)
 PRESUPUESTO = {
     'cupula_grande': (22000, None), 'cupula': (22000, None),
-    'torre_a': (22000, 96), 'torre_b': (22000, 74), 'torre_c': (22000, 58),
-    'bloque_a': (10000, 24), 'bloque_b': (10000, 16),
+    'torre_a': (9000, 96), 'torre_b': (6000, 74), 'torre_c': (4000, 58),
+    'bloque_a': (2000, 24), 'bloque_b': (2000, 16),
     'ascensor': (18000, 700), 'torre_control': (8000, 42),
     'modulo_a': (8000, None), 'modulo_b': (8000, None), 'pasarela': (2500, None),
     'trinchera': (14000, None), 'torre_ventilacion': (8000, 60), 'estacion_orugas': (14000, None),
-    'puente': (8000, None), 'plataforma': (4000, 0.6), 'barrio': (12000, None),
+    'puente': (8000, None), 'plataforma': (4000, 0.6), 'barrio': (6000, None),
     # mundo frío: componentes de 11_ciudad_frio.py (alturas de la lámina; límite de tamaño 350 KB)
     'faro': (9000, 18.0), 'puente_arco': (9000, None), 'bloque_habitacional': (8000, 12.0),
     'cupula_refugio': (9000, 8.5), 'farola_hielo': (1500, 2.5), 'oruga': (4000, None)}
@@ -37,6 +37,7 @@ for nombre, (maxtri, alto) in PRESUPUESTO.items():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=ruta)
     tri = 0; zmin = 1e9; zmax = -1e9; mats = set(); ok_uv = True; ok_col = True
+    area = {}; aristas = {}
     for o in bpy.context.scene.objects:
         if o.type != 'MESH': continue
         me = o.data
@@ -47,6 +48,15 @@ for nombre, (maxtri, alto) in PRESUPUESTO.items():
         for sl in o.material_slots:
             if sl.material: mats.add(sl.material.name.split('.')[0])
         if not me.uv_layers: ok_uv = False
+        mn = o.material_slots[0].material.name.split('.')[0] if o.material_slots and o.material_slots[0].material else '?'
+        area[mn] = area.get(mn, 0.0) + sum(p.area for p in me.polygons)
+        # aristas por posición (las costuras de UV y normales duplican vértices en el GLB y no cuentan como huecos)
+        for p in me.polygons:
+            ks = [tuple(round(c, 3) for c in (o.matrix_world @ me.vertices[v].co)) for v in p.vertices]
+            for i in range(len(ks)):
+                if ks[i] != ks[(i + 1) % len(ks)]:
+                    e = tuple(sorted((ks[i], ks[(i + 1) % len(ks)])))
+                    aristas[(mn, e)] = aristas.get((mn, e), 0) + 1
         if not me.color_attributes: ok_col = False
     alto_real = zmax                                  # altura sobre el suelo (y=0); las bases bajan a -1.5
     total += os.path.getsize(ruta)
@@ -56,6 +66,14 @@ for nombre, (maxtri, alto) in PRESUPUESTO.items():
     if alto is not None and abs(alto_real - alto) > max(1.0, .03 * alto):
         fallos.append(f'{nombre}: altura {alto_real:.1f} m, SPEC {alto} m')
     if raros: fallos.append(f'{nombre}: materiales fuera del contrato {sorted(raros)}')
+    if nombre in ('torre_a', 'torre_b', 'torre_c'):
+        # al menos 65 % de la superficie en panel (la franja de cristal se cuenta entera, así que es un mínimo)
+        pan = area.get('panel', 0.0); vid = pan + area.get('fachada', 0.0)
+        frac = pan / vid if vid else 0.0
+        print(f'   panel {frac*100:.0f} % de la superficie (panel+fachada)')
+        if frac < .65: fallos.append(f'{nombre}: panel {frac*100:.0f} % < 65 %')
+    abiertas = sum(1 for (mn, e), n in aristas.items() if n == 1)
+    print(f'   aristas de borde (abiertas): {abiertas}')
     if not ok_uv or not ok_col: fallos.append(f'{nombre}: falta UV o COLOR_0')
     # sin imágenes ni Draco en el GLB (cabecera JSON)
     import json, struct

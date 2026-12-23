@@ -1,6 +1,6 @@
-"""Textura de fachada de cristal para torres y bloques de Gliese 163 d (mosaico 1024, 14.4 m x 14.4 m).
-4 plantas x 12 vanos: cristal azul acero con degradado leve por vano, parteluces blancos finos, antepecho
-blanco entre plantas y ~30 % de vanos encendidos en cálido (solo en el mapa de emisión).
+"""Textura de fachada de cristal para torres y bloques de Gliese 163 d (mosaico 1024, 1 repetición = 6 m).
+Rejilla fina: 6 columnas x 8 hiladas de paños de cristal azul verdoso claro y desaturado, montantes blancos finos
+y una variación leve de color por paño. Solo ~5 % de los paños van encendidos, en ámbar suave (es de día).
 Salidas en assets/blender/gliese_163d/: fachada.webp (color; alfa = altura), fachada_n.webp (normal OpenGL en RGB,
 rugosidad en B), fachada_e.webp (emisión).
 Uso: python3 10_ciudad_fachada.py [carpeta_salida]   (requiere numpy y PIL del sistema)"""
@@ -9,36 +9,37 @@ import numpy as np
 from PIL import Image
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'blender', 'gliese_163d')
-N = 1024; PLANTAS = 4; VANOS = 12
+N = 1024; COLUMNAS = 6; HILADAS = 8; ENCENDIDOS = .05
 rng = np.random.default_rng(7)
 
-col = np.zeros((N, N, 3), np.float32); alt = np.full((N, N), .3, np.float32)
-rough = np.full((N, N), .15, np.float32); emi = np.zeros((N, N, 3), np.float32)
-xs = np.linspace(0, N, VANOS + 1).astype(int); ys = np.linspace(0, N, PLANTAS + 1).astype(int)
-for p in range(PLANTAS):
-    y0, y1 = ys[p], ys[p + 1]
-    for v in range(VANOS):
-        x0, x1 = xs[v], xs[v + 1]
-        var = rng.uniform(-7, 7)
+col = np.zeros((N, N, 3), np.float32); alt = np.full((N, N), .2, np.float32)
+rough = np.full((N, N), .14, np.float32); emi = np.zeros((N, N, 3), np.float32)
+xs = np.linspace(0, N, COLUMNAS + 1).astype(int); ys = np.linspace(0, N, HILADAS + 1).astype(int)
+MONTANTE = 7; TRAVESANO = 6
+for h in range(HILADAS):
+    y0, y1 = ys[h], ys[h + 1]
+    for c in range(COLUMNAS):
+        x0, x1 = xs[c], xs[c + 1]
+        var = rng.uniform(-5, 5)                        # variación por panel
         g = np.linspace(0, 1, y1 - y0)[:, None]
-        top = np.array([38, 66, 92], np.float32) + var; bot = np.array([72, 102, 126], np.float32) + var
-        col[y0:y1, x0:x1] = (top * (1 - g) + bot * g)[:, None, :]
-        # reflejo diagonal leve por vano
-        dg = np.linspace(0, 1, x1 - x0)[None, :]
-        col[y0:y1, x0:x1] += (dg * 10)[..., None]
-        emi_on = rng.random() < .30
-        if emi_on:
-            calido = np.array([255, 178, 96], np.float32) * rng.uniform(.55, 1.0)
-            emi[y0 + 14:y1 - 16, x0 + 5:x1 - 5] = calido
-            col[y0 + 14:y1 - 16, x0 + 5:x1 - 5] *= .55
-    # antepecho blanco en la base de cada planta y parteluces verticales finos
-    col[y0:y0 + 14, :] = (235, 239, 243); alt[y0:y0 + 14, :] = .75; rough[y0:y0 + 14, :] = .6
-    for v in range(VANOS):
-        x = xs[v]
-        col[y0:y1, max(0, x - 2):x + 2] = (240, 244, 248); alt[y0:y1, max(0, x - 2):x + 2] = .95; rough[y0:y1, max(0, x - 2):x + 2] = .4
-    # línea de forjado (canto) arriba de cada planta
-    col[y0:y0 + 4, :] = (226, 232, 238); alt[y0:y0 + 4, :] = .9
-# el mosaico tiene que cerrar: las juntas de los bordes coinciden con la misma línea
+        # cristal azul verdoso claro y desaturado, algo más oscuro abajo (reflejo del cielo)
+        arriba = np.array([132, 172, 176], np.float32) + var; abajo = np.array([104, 146, 152], np.float32) + var
+        col[y0:y1, x0:x1] = (arriba * (1 - g) + abajo * g)[:, None, :]
+        rough[y0:y1, x0:x1] = .12
+        alt[y0:y1, x0:x1] = .2
+        if rng.random() < ENCENDIDOS:
+            emi[y0 + 8:y1 - 8, x0 + 8:x1 - 8] = np.array([255, 186, 118], np.float32) * .55
+# montantes verticales blancos (línea fina) y travesaños horizontales algo más claros
+for c in range(COLUMNAS + 1):
+    x = min(xs[c], N - 1)
+    col[:, max(0, x - MONTANTE // 2):x + MONTANTE // 2 + 1] = (238, 242, 246)
+    alt[:, max(0, x - MONTANTE // 2):x + MONTANTE // 2 + 1] = .95
+    rough[:, max(0, x - MONTANTE // 2):x + MONTANTE // 2 + 1] = .45
+for h in range(HILADAS + 1):
+    y = min(ys[h], N - 1)
+    col[max(0, y - TRAVESANO // 2):y + TRAVESANO // 2 + 1, :] = (226, 232, 238)
+    alt[max(0, y - TRAVESANO // 2):y + TRAVESANO // 2 + 1, :] = .9
+    rough[max(0, y - TRAVESANO // 2):y + TRAVESANO // 2 + 1, :] = .45
 emi = np.clip(emi, 0, 255)
 
 def guardar_rgba(arr, ruta, alfa=None):

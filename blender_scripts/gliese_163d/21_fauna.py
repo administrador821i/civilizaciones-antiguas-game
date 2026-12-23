@@ -870,12 +870,12 @@ CFG_ZORRO = dict(
 
 # ----- Ave polar: criatura voladora blanca-azulada (lamina definitiva): (z, y, semiancho, semialto) -----
 # Morro en +z. Longitud total 1.6 m (cola z = -0.72 .. pico z = 0.90); envergadura 2.8 m.
-AVE_CUERPO = [  # rapaz: pecho ancho, cabeza redonda, cuello corto
-    (-0.45, 1.00, .07, .07), (-0.30, 1.04, .12, .12), (-0.12, 1.09, .19, .18), (0.05, 1.12, .21, .20),
-    (0.20, 1.15, .19, .19), (0.32, 1.19, .16, .16), (0.42, 1.24, .15, .15), (0.52, 1.28, .15, .15),
-    (0.62, 1.30, .14, .14), (0.71, 1.29, .12, .12), (0.78, 1.25, .09, .09)]
-# pico ganchudo corto: de la base (z 0.72) a la punta, que se curva hacia abajo
-AVE_PICO = [(.72, 1.25, .06, .05), (.80, 1.22, .05, .045), (.86, 1.17, .03, .03), (.90, 1.11, .010, .010)]
+AVE_CUERPO = [  # criatura de la lamina: pecho ancho, cabeza grande y alta, cuello marcado, cola larga
+    (-0.62, 0.98, .05, .05), (-0.50, 1.00, .10, .09), (-0.30, 1.04, .17, .16), (-0.10, 1.09, .22, .20),
+    (0.08, 1.14, .23, .21), (0.24, 1.18, .20, .19), (0.36, 1.23, .17, .17), (0.46, 1.30, .17, .16),
+    (0.56, 1.36, .19, .18), (0.66, 1.40, .18, .17), (0.74, 1.38, .14, .13), (0.80, 1.33, .10, .10)]
+# pico de rapaz: corto y muy curvado hacia abajo (la lamina no tiene pico de paloma)
+AVE_PICO = [(.78, 1.34, .07, .06), (.86, 1.31, .06, .05), (.92, 1.25, .04, .035), (.96, 1.17, .014, .012)]
 AVE_RAIZ = 0.12   # raiz del ala: hundida dentro del costado (sin hueco)
 AVE_ENV = 1.40    # semienvergadura: envergadura 2.8 m
 AVE_NS, AVE_NC = 12, 5  # celdas del ala: 12 a lo largo, 5 en la cuerda
@@ -933,11 +933,35 @@ def textura_fleco(semilla):
     return img
 
 
+def cola_ave(mat):
+    """Abanico de cola: tarjeta plana de 6 x 6 celdas que se abre y cae hacia atras. Va rigida al torso."""
+    base = B(0, 1.05, -0.45)
+    NX, NZ = 6, 6
+    bm = bmesh.new()
+    V = {}
+    for j in range(NZ + 1):
+        t = j / NZ
+        hw = 0.05 + 0.26 * t ** 0.8              # semiancho: se abre hacia la punta
+        yy = 1.05 - 0.14 * t ** 1.5              # la punta cae
+        zz = -0.45 - 0.62 * t
+        for i in range(NX + 1):
+            x = -hw + 2 * hw * i / NX
+            V[(i, j)] = bm.verts.new(B(x, yy, zz) - base)
+    for j in range(NZ):
+        for i in range(NX):
+            bm.faces.new((V[(i, j)], V[(i + 1, j)], V[(i + 1, j + 1)], V[(i, j + 1)]))
+    me = bpy.data.meshes.new("ave_polar_cola")
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(mat)
+    return nuevo_objeto("ave_polar_cola", me)
+
+
 def ave_polar():
     limpiar_escena()
-    cuerpo_pts = catmull(AVE_CUERPO, 40)
+    cuerpo_pts = catmull(AVE_CUERPO, 26)
     anillos = [(B(0, p[1], p[0]), p[2], p[3]) for p in cuerpo_pts]
-    lofts = [lambda bm: loft(bm, anillos, 20)]
+    lofts = [lambda bm: loft(bm, anillos, 14)]
     for sg in (-1, 1):  # patas recogidas con garras de tres dedos
         pata = [(B(sg * .12, 1.00, 0.02), .035, .035), (B(sg * .12, .90, .03), .024, .024),
                 (B(sg * .12, .82, .05), .016, .016)]
@@ -945,12 +969,12 @@ def ave_polar():
         for dx in (-0.02, 0.0, 0.02):
             garra = [(B(sg * .12 + dx, .82, .05), .012, .012), (B(sg * .12 + dx * 1.5, .78, .10), .003, .003)]
             lofts.append(lambda bm, t=garra: loft(bm, t, 6))
-    cuerpo = fusionar("ave_polar_cuerpo", lofts, 0.012, 2400)
+    cuerpo = fusionar("ave_polar_cuerpo", lofts, 0.012, 1500)   # presupuesto de la fauna: ave < 3000 tris en total
     cuerpo.name = "ave_polar_cuerpo"
     # pico ganchudo: tramo de la cabeza suavizado con Catmull-Rom
-    pico_an = [(B(0, p[1], p[0]), p[2], p[3]) for p in catmull(AVE_PICO, 12)]
+    pico_an = [(B(0, p[1], p[0]), p[2], p[3]) for p in catmull(AVE_PICO, 6)]
     bm = bmesh.new()
-    loft(bm, pico_an, 12)
+    loft(bm, pico_an, 6)
     pico_me = bpy.data.meshes.new("ave_pico")
     bm.to_mesh(pico_me)
     bm.free()
@@ -1135,7 +1159,9 @@ def ave_polar():
     pico.data.materials.append(material_plano("pico_ganchudo", (0.40, 0.42, 0.46), 0.35))
     pegar_a_hueso(pico, arm, "cabeza", Vector((0, 0, 0)))
     mat_ojo = material_plano("ave_ojo", (0.85, 0.55, 0.12), 0.2)
-    objetos = [cuerpo, pico, alas, fleco, plumas, arm] + dedos
+    cola = cola_ave(cuerpo.data.materials[0])
+    pegar_a_hueso(cola, arm, "torso", B(0, 1.05, -0.45))
+    objetos = [cuerpo, pico, alas, fleco, plumas, cola, arm] + dedos
     for sx in (-1, 1):
         o = esfera(f"ave_ojo{sx}", (0, 0, 0), 0.02, mat_ojo)
         pegar_a_hueso(o, arm, "cabeza", B(sx * 0.11, 1.32, 0.66))
@@ -1153,6 +1179,10 @@ def ave_polar():
         pose(arm, "torso", f, loc=(0, 0, 0.02 * math.sin(4 * math.pi * u)))
     bpy.context.scene.frame_start = 1
     bpy.context.scene.frame_end = N + 1
+    # malla sobrante (Icosphere sin material) que no pertenece al ave: se descarta antes de exportar
+    for ob in list(bpy.data.objects):
+        if ob.type == 'MESH' and ob not in objetos:
+            bpy.data.objects.remove(ob, do_unlink=True)
     return objetos
 
 

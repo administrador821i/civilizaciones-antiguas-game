@@ -177,20 +177,31 @@ def bloque_habitacional():
                 P.monton_nieve((sx_ * (A + .3), yc + .62, sz_ * (A + .3)), 1.1, .9, .2, n=6)
     P.prisma('panel', rrect(A + .4, A + .4, .9), 9.0, 9.2)                         # alero de cubierta
     P.prisma('nieve', rrect(A + .45, A + .45, .9), 9.2, 9.5)
-    # ventanas cálidas grandes: una banda por planta en las cuatro fachadas
+    # paños de cristal azul oscuro reflectante (metal_osc) en tres plantas y cuatro fachadas; 1 de cada 6 encendido.
+    # Se dejan ~60 % de muro blanco entre paños: con bandas continuas el edificio se veía casi negro.
+    k_pano = 0
     for p in range(3):
         y0 = .2 + 3 * p + .55; y1 = y0 + 2.1
         for s in (-1, 1):
-            P.quad('ventana', (s * (A + .02), y0, -3.4), (s * (A + .02), y0, 3.4), (s * (A + .02), y1, 3.4), (s * (A + .02), y1, -3.4))
-            P.quad('ventana', (-3.4, y0, s * (A + .02)), (3.4, y0, s * (A + .02)), (3.4, y1, s * (A + .02)), (-3.4, y1, s * (A + .02)))
-            for xm in (-2.5, -.85, .85, 2.5):
-                P.caja('metal_osc', (xm, (y0 + y1) / 2, s * (A + .05)), (.12, y1 - y0, .14))      # parteluz en fachada z
-                P.caja('metal_osc', (s * (A + .05), (y0 + y1) / 2, xm), (.14, y1 - y0, .12))      # parteluz en fachada x
+            for eje in (0, 1):
+                for xm in (-3.0, 0.0, 3.0):
+                    k_pano += 1
+                    m = 'ventana' if k_pano % 6 == 0 else 'metal_osc'
+                    a0, a1 = xm - .6, xm + .6
+                    if eje == 0:
+                        pts = [(s * (A + .02), y0, a0), (s * (A + .02), y0, a1), (s * (A + .02), y1, a1), (s * (A + .02), y1, a0)]
+                    else:
+                        pts = [(a0, y0, s * (A + .02)), (a1, y0, s * (A + .02)), (a1, y1, s * (A + .02)), (a0, y1, s * (A + .02))]
+                    # orientación: normal hacia fuera del edificio
+                    u = [pts[1][i] - pts[0][i] for i in range(3)]; v = [pts[2][i] - pts[0][i] for i in range(3)]
+                    nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+                    if sum(nrm[i] * pts[0][i] for i in range(3)) < 0: pts = pts[::-1]
+                    P.quad(m, *pts)
     # entrada en +Z con marquesina y puerta
-    P.caja('metal_osc', (0, 1.1, A + .03), (1.5, 2.1, .1))
+    P.caja('metal', (0, 1.1, A + .03), (1.5, 2.1, .1))
     P.caja('metal', (0, 2.75, A + .9), (2.8, .18, 1.9))
     # cúpula pequeña sobre la cubierta
-    P.lathe('metal_osc', [(2.6, 9.45), (2.6, 9.62), (2.45, 9.62), (2.45, 9.45)], n=24)
+    P.lathe('metal', [(2.6, 9.45), (2.6, 9.62), (2.45, 9.62), (2.45, 9.45)], n=24)
     cupula_triangulada(P, 'vidrio', 'metal_osc', 2.5, 2.5, 9.62, radio_tubo=.05, sub=2)
     P.esfera('luz', (0, 10.0, 0), .55, sub=1)
     return P

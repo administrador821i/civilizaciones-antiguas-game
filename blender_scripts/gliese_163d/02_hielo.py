@@ -150,7 +150,31 @@ def bloque(nombre, seed):
     L.construir(nombre, [b], {'hielo': .10}, 2400, nieve=lambda p, n: L.suave(.5, .9, n.y), ao_kw=dict(radio=1.5, rayos=24))
     return L.verificar(nombre)
 
+def mitad(nombre, origen):
+    """Decima a la mitad un GLB ya existente (silueta y grietas por colapso de aristas de menor error).
+    origen: carpeta con la version previa (no reutilizar la salida: la decimacion se aplicaria dos veces).
+    Conserva COLOR_0, UV y nombres de material/nodo; las normales se recalculan suaves al exportar."""
+    ruta = f'{origen}/{nombre}.glb'
+    L.escena_nueva()
+    bpy.ops.import_scene.gltf(filepath=ruta)
+    o = [x for x in bpy.context.scene.objects if x.type == 'MESH'][0]
+    antes = L.tris_de(o)
+    bpy.context.view_layer.objects.active = o
+    m = o.modifiers.new('dc', 'DECIMATE'); m.decimate_type = 'COLLAPSE'; m.ratio = 0.5
+    bpy.ops.object.modifier_apply(modifier='dc')
+    # las normales custom del GLB original quedan desfasadas tras colapsar: se descartan y se recalculan
+    for at in ('custom_normal', 'sharp_edge'):
+        if at in o.data.attributes: o.data.attributes.remove(o.data.attributes[at])
+    for p in o.data.polygons: p.use_smooth = True
+    o.data.update()
+    print(f'MITAD {nombre}: {antes} -> {L.tris_de(o)} tris')
+    L.exportar(nombre, [o])
+    return L.verificar(nombre)
+
 if __name__ == '__main__':
+    if len(sys.argv) > 3 and sys.argv[1] == '--mitad':   # --mitad <carpeta_previa> <nombre> ...
+        for n in sys.argv[3:]: mitad(n, sys.argv[2])
+        sys.exit(0)
     orden = sys.argv[1:] or ['glaciar_a', 'glaciar_b', 'cascada_hielo', 'iceberg_a', 'iceberg_b', 'aguja_hielo', 'bloque_hielo']
     for n in orden:
         if n == 'glaciar_a': glaciar(n, 2)

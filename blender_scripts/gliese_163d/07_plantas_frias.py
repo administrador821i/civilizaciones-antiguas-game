@@ -37,6 +37,18 @@ def tarjeta(M, base, t, w, hgt, celda, vt, vb, nu=2, nv=3, curva=.12, caida=.2):
             M.celda(pts, celda, w0=i / nu, w1=(i + 1) / nu, v0=va, v1=vbb)
 
 
+def normales_follaje(o, mezcla=.5):
+    """Normales por vértice hacia fuera y arriba: las tarjetas de follaje reciben luz del cielo y no salen negras."""
+    me = o.data; ns = []
+    for v in me.vertices:
+        p = L.gltf_de(v.co); r = Vector((p.x, 0, p.z))
+        r = r.normalized() if r.length > 1e-6 else Vector((0, 0, 1))
+        n = (r * mezcla + Vector((0, 1, 0)) * (1 - mezcla)).normalized()
+        ns.append(tuple(L.ptg(*n)))
+    me.normals_split_custom_set_from_vertices(ns)
+    return o
+
+
 def tubo(M, pts, radios, n=5):
     """Tubo de n lados siguiendo una polilínea (ramas y tronco). UV de caja se asigna después."""
     anillos = []
@@ -73,11 +85,14 @@ def abeto(nombre, H, tiers, planos, Rmax, seed, lod=False, tris=1300):
             a = 2 * math.pi * p / planos + k * .45 + rg.uniform(-.2, .2)
             t = Vector((math.cos(a), 0, math.sin(a)))
             celda = int(rg.integers(0, 12))
-            tarjeta(cr, (0, yb, 0), t, R * rg.uniform(.85, 1.05), hgt * rg.uniform(.9, 1.1), celda, vt, vb, nu, nv)
+            # el sprite del atlas solo ocupa ~la mitad de la tarjeta: ancho 2,0-2,4 R para que la copa visible
+            # tenga ~30 % del alto de radio y no quede estrecha
+            tarjeta(cr, (0, yb, 0), t, R * rg.uniform(2.0, 2.4), hgt * rg.uniform(.9, 1.1), celda, vt, vb, nu, nv)
     cr_obj = cr.objeto('copa', 'conifera'); cr_obj.data.materials[0].use_backface_culling = False
+    normales_follaje(cr_obj, .55)
     return L.construir(nombre, [tr_obj, cr_obj], {'corteza': .5}, tris,
                        nieve=nieve_planta, flex=lambda p, n: min(1, max(0, (p.y - .1 * H) / (.9 * H))),
-                       ao_kw=dict(radio=4.0, rayos=24))
+                       ao_kw=dict(radio=4.0, rayos=24, fuerza=.45, suelo=.6))   # follaje: AO suave, la copa no se ennegrece
 
 
 # ---------------------------------------------------------------- árbol desnudo
@@ -98,6 +113,9 @@ def arbol_desnudo(nombre, seed, lod=False):
         medio = Vector(p) + Vector(d) * lng * .5 + Vector((rg.normal(0, .05), 0, rg.normal(0, .05)))
         ramas_pts = [tuple(p), tuple(medio), tuple(q)]
         if not lod or prof >= 1: tubo(tr, ramas_pts, [r, r * .8, r * .6], 5)
+        if not lod and prof >= 2:   # escarcha sobre las ramas gruesas: sin ella el árbol sale negro y pelado
+            a = rg.uniform(0, 2 * math.pi); t = Vector((math.cos(a), 0, math.sin(a)))
+            tarjeta(fr, tuple(medio), t, .3, .5, int(rg.integers(0, 8)), .05, .95, 2, 2)
         if prof <= 0 or (lod and prof <= 1):
             for _ in range(2 if not lod else 1):
                 a = rg.uniform(0, 2 * math.pi); t = Vector((math.cos(a), 0, math.sin(a)))
@@ -110,6 +128,9 @@ def arbol_desnudo(nombre, seed, lod=False):
         a = 2 * math.pi * k / 5 + rg.uniform(-.3, .3)
         d = Vector((math.cos(a) * .7, .75, math.sin(a) * .7)).normalized()
         rama((0, 3.2 + .3 * k, 0), d, 2.0, .2, 2 if lod else 3)
+    # altura exacta de 6,5 m con la base en y=0 (la geometría de ramas sale más alta que el plan)
+    ys = [p[1] for p in tr.v + fr.v]; k6 = 6.5 / (max(ys) - min(ys)); y0 = min(ys)
+    tr.v = [(x * k6, (y - y0) * k6, z * k6) for x, y, z in tr.v]; fr.v = [(x * k6, (y - y0) * k6, z * k6) for x, y, z in fr.v]
     tr_obj = tr.objeto('corteza', 'corteza')
     fr_obj = fr.objeto('escarcha', 'escarcha'); fr_obj.data.materials[0].use_backface_culling = False
     return L.construir(nombre, [tr_obj, fr_obj], {'corteza': .5}, 100 if lod else 2600,
@@ -128,16 +149,37 @@ def matorral(nombre, alto, n, seed, tris=700):
         t = Vector((-math.sin(a), 0, math.cos(a)))
         tarjeta(M, (r0 * math.cos(a), 0, r0 * math.sin(a)), t, alto * .42 * rg.uniform(.9, 1.1), hgt, int(rg.integers(8, 16)), .05, .95, 2, 2, curva=.05, caida=.25)
     o = M.objeto(nombre, 'escarcha'); o.data.materials[0].use_backface_culling = False
-    return L.construir(nombre, [o], {}, tris, ao_kw=dict(radio=1.0, rayos=16, suelo=.4))
+    normales_follaje(o, .7)
+    return L.construir(nombre, [o], {}, tris, ao_kw=dict(radio=1.0, rayos=16, fuerza=.5, suelo=.65))
+
+
+# ---------------------------------------------------------------- farola de hielo
+
+def farola_hielo(nombre='farola_hielo'):
+    """Farola delgada de 3,2 m: poste de metal gris, cabezal pequeño de luz cálida y algo de nieve.
+    Sustituye al obelisco azul de 11_ciudad_frio.py (que no se usa para este GLB)."""
+    L.escena_nueva(); P = V.Malla()
+    tubo(P, [(0, 0, 0), (0, .95, 0), (0, 3.0, 0)], [.085, .05, .034], 8)     # fuste cónico
+    poste = P.objeto('poste', 'metal')
+    base = V.Malla(); tubo(base, [(0, 0, 0), (0, .22, 0)], [.17, .15], 8)     # peana
+    peana = base.objeto('peana', 'metal')
+    # radios (semiejes) de las esferas: cabezal de luz cálida, casquete de nieve y montón de nieve en la peana
+    luz = L.primitiva('ico', 'luz', (0, 3.07, 0), size=(.11, .07, .11), sub=2)
+    nie = L.primitiva('ico', 'nieve', (.01, 3.15, 0), size=(.16, .035, .16), sub=2)
+    nie2 = L.primitiva('ico', 'nieve', (.03, .2, -.02), size=(.14, .05, .13), sub=2)
+    partes = [poste, peana, luz, nie, nie2]
+    return L.construir(nombre, partes, {'metal': .5, 'nieve': .25}, 300, ao_kw=dict(radio=1.5, rayos=16, fuerza=.5, suelo=.6),
+                       nieve=lambda p, n: .15 + .8 * L.suave(.5, .95, n.y))
 
 
 ORDEN = {
-    'abeto_a': lambda: abeto('abeto_a', 12.0, 12, 9, 3.3, 41, tris=1450),
-    'abeto_b': lambda: abeto('abeto_b', 10.0, 11, 8, 2.8, 42, tris=1250),
-    'abeto_c': lambda: abeto('abeto_c', 7.0, 9, 9, 2.0, 43, tris=1050),
-    'abeto_a_lod1': lambda: abeto('abeto_a_lod1', 12.0, 4, 3, 3.3, 41, lod=True, tris=100),
-    'abeto_b_lod1': lambda: abeto('abeto_b_lod1', 10.0, 4, 3, 2.8, 42, lod=True, tris=100),
-    'abeto_c_lod1': lambda: abeto('abeto_c_lod1', 7.0, 3, 3, 2.0, 43, lod=True, tris=100),
+    'farola_hielo': lambda: farola_hielo('farola_hielo'),
+    'abeto_a': lambda: abeto('abeto_a', 11.5, 12, 11, 3.2, 41, tris=2400),
+    'abeto_b': lambda: abeto('abeto_b', 9.5, 11, 11, 2.6, 42, tris=2400),
+    'abeto_c': lambda: abeto('abeto_c', 7.0, 9, 11, 1.9, 43, tris=2400),
+    'abeto_a_lod1': lambda: abeto('abeto_a_lod1', 11.5, 12, 11, 3.2, 41, lod=True, tris=340),
+    'abeto_b_lod1': lambda: abeto('abeto_b_lod1', 9.5, 11, 11, 2.6, 42, lod=True, tris=340),
+    'abeto_c_lod1': lambda: abeto('abeto_c_lod1', 7.0, 9, 11, 1.9, 43, lod=True, tris=340),
     'arbol_desnudo': lambda: arbol_desnudo('arbol_desnudo', 17),
     'arbol_desnudo_lod1': lambda: arbol_desnudo('arbol_desnudo_lod1', 17, lod=True),
     'matorral_a': lambda: matorral('matorral_a', 1.2, 14, 5),
@@ -176,13 +218,94 @@ def guardar_atlas(celdas, salida):
     print('ATLAS', salida, 'opacidad media', round(float(alfa.mean()), 3))
 
 
+def _dilatar_color(rgb, a, pasos=10):
+    """Extiende el color fuera del alfa para que el mip no oscurezca los bordes (sin halo negro)."""
+    rgb = rgb.copy(); conocido = (a > .5).astype(np.float32)
+    for _ in range(pasos):
+        num = np.zeros_like(rgb); den = np.zeros(a.shape, np.float32)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                s = np.roll(np.roll(rgb * conocido[..., None], dy, 0), dx, 1)
+                c = np.roll(np.roll(conocido, dy, 0), dx, 1)
+                num += s; den += c
+        falta = (conocido == 0) & (den > 0)
+        rgb[falta] = num[falta] / den[falta][:, None]
+        conocido = np.maximum(conocido, falta.astype(np.float32))
+    return rgb
+
+
+def rama_abeto(seed, W=512):
+    """Rama de abeto como tarjeta: eje central, ramas a ambos lados con agujas, nieve en el borde de arriba.
+    Base abajo de la celda, punta arriba (la v del atlas sube hacia la punta)."""
+    from PIL import ImageDraw
+    rg = np.random.default_rng(seed)
+    M = Image.new('L', (W, W), 0); C = Image.new('RGB', (W, W), (0, 0, 0))
+    dm, dc = ImageDraw.Draw(M), ImageDraw.Draw(C)
+    caps = []                                        # trazos de nieve: borde superior de cada rama y aguja
+    base = W * .985; tip = W * .02; cx = W / 2 + rg.uniform(-.03, .03) * W
+    dm.polygon([(cx - W * .012, base), (cx + W * .012, base), (cx + W * .002, tip), (cx - W * .002, tip)], fill=255)
+    dc.polygon([(cx - W * .012, base), (cx + W * .012, base), (cx + W * .002, tip), (cx - W * .002, tip)], fill=(44, 60, 56))
+    n = int(rg.integers(22, 27))
+    for k in range(n):
+        t = (k + rg.uniform(-.25, .25)) / n; t = min(.98, max(.05, t))
+        y = base + (tip - base) * t; x0 = cx + (rg.uniform(-.01, .01) * W)
+        L = W * (.47 * (1 - t) ** .85 + .06) * rg.uniform(.85, 1.1)
+        for lado in (-1, 1):
+            a = math.radians(rg.uniform(38, 58))
+            d = np.array([lado * math.sin(a), -math.cos(a)])
+            p1 = np.array([x0, y]); p2 = p1 + d * L
+            perp = np.array([-d[1], d[0]])
+            wb = W * .038 * (1 - .4 * t)
+            poly = [tuple(p1 + perp * wb), tuple(p2), tuple(p1 - perp * wb)]
+            verde = rg.uniform(0, 1)
+            # verde azulado oscuro: la nieve solo cubre una parte (si no, la copa sale blanca)
+            col = (int(26 + 10 * verde), int(50 + 10 * verde), int(48 + 10 * verde))
+            dm.polygon(poly, fill=255); dc.polygon(poly, fill=col)
+            up = perp if perp[1] < 0 else -perp
+            if rg.uniform(0, 1) < .9:                # nieve sobre el borde superior de cada rama
+                caps.append((tuple(p1 + up * wb * .7 + d * L * .04), tuple(p1 + up * wb * .7 + d * L * rg.uniform(.6, .92)), max(3, int(wb * 1.0))))
+            for s in range(12):                      # agujas laterales: dan volumen y silueta de abeto
+                f = rg.uniform(.2, .95); pb = p1 + d * L * f
+                dd = np.array([lado * math.sin(a + rg.uniform(.35, .7) * (1 if s % 2 else -1)), -math.cos(a + rg.uniform(.35, .7) * (1 if s % 2 else -1))])
+                ln = L * (.55 - .2 * f) * rg.uniform(.8, 1.1)
+                pe = pb + dd * ln; pw = W * .016 * (1 - f * .5)
+                pp = np.array([-dd[1], dd[0]])
+                pl = [tuple(pb + pp * pw), tuple(pe), tuple(pb - pp * pw)]
+                dm.polygon(pl, fill=255); dc.polygon(pl, fill=col)
+                upp = pp if pp[1] < 0 else -pp
+                if rg.uniform(0, 1) < .6:
+                    caps.append((tuple(pb + upp * pw * .6 + dd * ln * .08), tuple(pb + upp * pw * .6 + dd * ln * rg.uniform(.6, .85)), max(1, int(pw * .75))))
+    S = Image.new('L', (W, W), 0); ds = ImageDraw.Draw(S)
+    for a_, b_, w_ in caps: ds.line([a_, b_], fill=255, width=w_)
+    m = np.asarray(M).astype(np.float32) / 255.
+    c = np.asarray(C).astype(np.float32) / 255.
+    nieve = (m > .5) & (np.asarray(S) > 127)         # solo donde hay agujas: la nieve se pega a la rama
+    c[nieve] = np.array([.94, .96, .98])
+    return m, c
+
+
+def atlas_conifera(salida='conifera.webp'):
+    """Atlas 4x4 de 256 px con ramas de abeto nevadas (sRGB medio de la copa ~ 60,85,80 con nieve visible)."""
+    R = 256; out = np.zeros((4 * R, 4 * R, 4), np.float32)
+    for k in range(16):
+        m, c = rama_abeto(100 + k)
+        im_a = Image.fromarray((m * 255).astype(np.uint8)).resize((R, R), Image.LANCZOS)
+        im_c = Image.fromarray((c * 255).astype(np.uint8)).resize((R, R), Image.LANCZOS)
+        a = np.asarray(im_a).astype(np.float32) / 255.
+        rgb = np.asarray(im_c).astype(np.float32) / 255.
+        a = np.clip(a * 1.2, 0, 1)                   # la cobertura sube un poco para que el mip no se coma las agujas
+        rgb = _dilatar_color(rgb, a)
+        i, j = k % 4, k // 4
+        out[j * R:(j + 1) * R, i * R:(i + 1) * R, :3] = rgb
+        out[j * R:(j + 1) * R, i * R:(i + 1) * R, 3] = a
+    Image.fromarray((np.dstack([out[..., :3], out[..., 3]]) * 255 + .5).clip(0, 255).astype(np.uint8), 'RGBA').save(
+        f'{L.OUT}/{salida}', quality=82, method=6)
+    visible = out[..., 3] > .5
+    print('ATLAS', salida, 'rgb medio (copa)', (out[..., :3][visible].mean(0) * 255).round(0), 'cobertura', round(float(visible.mean()), 3))
+
+
 def regenerar_atlas():
-    """conifera.webp (abetos con nieve gruesa) y escarcha.webp (ramitas escarchadas y flores)."""
-    ang = lambda n, paso: [math.radians(k * paso + 30 * (n % 2)) for k in range(n)]
-    arb = A.sprites('fir_tree_01', [math.radians(k * 60) for k in range(6)], mat_pino_frio, 1.0)
-    arb += A.sprites('pine_tree_01', [math.radians(30 + k * 60) for k in range(6)], mat_pino_frio, 1.0)
-    arb += A.sprites('fir_sapling_medium', [math.radians(k * 90) for k in range(4)], mat_pino_frio, 1.0)
-    guardar_atlas(arb, 'conifera.webp')
+    """escarcha.webp (ramitas escarchadas y flores). El atlas conifera lo hace atlas_conifera()."""
     ram = A.sprites('dry_branches_medium_01', [math.radians(k * 45) for k in range(8)], A.mat_escarcha, 1.0)
     for c in ram: c[..., :3] = np.clip(c[..., :3] * .6 + .4, 0, 1)
     flores = [A.flor_algodon(k) for k in range(8)]
@@ -191,6 +314,8 @@ def regenerar_atlas():
 
 if __name__ == '__main__':
     args = sys.argv[1:]
+    if 'conifera' in args:
+        atlas_conifera(); args = [a for a in args if a != 'conifera']
     if 'atlas' in args:
         regenerar_atlas(); args = [a for a in args if a != 'atlas']
     for n in (args or list(ORDEN)):
