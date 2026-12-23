@@ -1513,7 +1513,7 @@
   };
 
   var renderer = null, camera = null, scene = null;
-  var composer = null, bloomPass = null, pmremGen = null, envTexSpace = null, envTexUtopia = null;
+  var composer = null, bloomPass = null, pmremGen = null, pmremCielo = null, envTexSpace = null, envTexUtopia = null;
   var worldRoot = null, spaceShip = null, shipDocked = null;
   var vuelo = null; // llegada pilotada (vuelo_planeta.js) en los planetas que la tienen
   var animData = {
@@ -2123,6 +2123,9 @@
 
     envTexSpace = buildProceduralSkyEnvMap(renderer, "space");
     envTexUtopia = buildProceduralSkyEnvMap(renderer, "utopia");
+    try { // la gráfica prepara aquí el desenfoque de los reflejos a 256 px; si no, se para un segundo a mitad de la bajada a Gliese 667 C c
+      pmremCielo = new THREE.PMREMGenerator(renderer); pmremCielo.fromScene(new THREE.Scene()).dispose();
+    } catch (e) { pmremCielo = null; }
     if (envTexSpace) scene.environment = envTexSpace;
 
     // Postprocesado con umbral alto (>1.35) y fuerza sutil para evitar destellos blancos
@@ -2235,7 +2238,8 @@
     });
     if (renderer) { // un planeta puede haber bajado la resolución para ganar fluidez
       var pr = Math.min(window.devicePixelRatio || 1, 1.5);
-      if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); if (composer) composer.setPixelRatio(pr); }
+      if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+      if (composer && composer._pixelRatio !== pr) composer.setPixelRatio(pr);
     }
     dom.canvas.style.filter = ""; // un planeta puede haber puesto el suyo (ajustarEscena)
     if (renderer) renderer.toneMappingExposure = 0.88;
@@ -3610,6 +3614,10 @@
         shipDocked.userData.anillo.visible = false;
         return { mundo: animData.mundo, nave: shipDocked, raiz: worldRoot };
       },
+      espacio: function () {
+        var m = state.scale === "system" && animData.planetMeshes[planet.id]; if (!m) return null;
+        return { pos: m.getWorldPosition(new THREE.Vector3()), radio: animData.planetEntries[planet.id].pr, nave: spaceShip };
+      },
       golpe: function () { playEntryAudio(false, false); },
       orbita: function () { startAtmosphericTakeoff(); }, pisar: function () { notifyState(); }
     });
@@ -4452,10 +4460,11 @@
       }
     }
 
-    if (vuelo && vuelo.cruzando()) vuelo.render(renderer);
-    else if (composer) composer.render();
-    else renderer.render(scene, camera);
+    if (vuelo && vuelo.cruzando()) vuelo.render(renderer, pintarEscena);
+    else pintarEscena();
   }
+
+  function pintarEscena() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
   /* ==================== API PÚBLICA window.GameUniverse ==================== */
   function notifyState() {

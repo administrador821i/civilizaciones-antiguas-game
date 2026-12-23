@@ -318,7 +318,7 @@
       (function sigue() {
         if (!vivo()) return; // el jugador ya se fue: no hace falta terminar
         // con fotogramas lentos, tramos más largos
-        try { var t0 = performance.now(), tramo = Math.min(250, Math.max(7, t0 - fin)), q; do q = gen.next(); while (!q.done && performance.now() - t0 < tramo); fin = performance.now(); } catch (e) { no(e); return; }
+        try { var t0 = performance.now(), tramo = Math.min(t0 - fin > 120 ? 120 : 16, Math.max(7, t0 - fin)), q; do q = gen.next(); while (!q.done && performance.now() - t0 < tramo); fin = performance.now(); } catch (e) { no(e); return; }
         if (q.done) si(q.value); else setTimeout(sigue, 0);
       })();
     });
@@ -1074,23 +1074,30 @@
   }
 
   /** retrata los tres árboles, a contraluz y con el sol detrás, para poblar la lejanía con tarjetas */
-  function retratarArboles(THREE, estado) {
+  async function retratarArboles(THREE, estado, espera) {
     var R = estado.renderer, E = estado.escena, L = 512, rt = new THREE.WebGLRenderTarget(L * 3, L * 2, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
-    var antes = { rt: R.getRenderTarget(), c: R.getClearColor(new THREE.Color()), a: R.getClearAlpha(), fondo: E.background, nie: E.fog.density, au: R.shadowMap.autoUpdate }, luces = [];
-    E.traverse(function (o) { if (o.isLight) { luces.push(o); o.layers.enable(5); } });
-    var vacia = new THREE.OrthographicCamera(); vacia.layers.set(5); R.setRenderTarget(rt); R.render(E, vacia); estado.sombra.needsUpdate = true; // crea el mapa de sombras: sin él los materiales no pueden dibujarse
-    R.setClearColor(0x0b1606, 0); E.background = null; E.fog.density = U.uNie.value = 0; U.uNubes.value = 0; R.shadowMap.autoUpdate = false; rt.scissorTest = true;
-    var az = Math.atan2(U.uSolDir.value.x, U.uSolDir.value.z), medidas = estado.arboles.map(function (partes, i) {
+    // el juego sigue dibujando entre árbol y árbol: cada toma pone su luz y su aire y los devuelve
+    function toma(fn) {
+      var antes = { rt: R.getRenderTarget(), c: R.getClearColor(new THREE.Color()), a: R.getClearAlpha(), fondo: E.background, nie: E.fog.density, au: R.shadowMap.autoUpdate }, luces = [], q;
+      E.traverse(function (o) { if (o.isLight) { luces.push(o); o.layers.enable(5); } });
+      R.setClearColor(0x0b1606, 0); E.background = null; E.fog.density = U.uNie.value = 0; U.uNubes.value = 0; R.setRenderTarget(rt); q = fn();
+      luces.forEach(function (o) { o.layers.disable(5); }); R.setRenderTarget(antes.rt); R.setClearColor(antes.c, antes.a); E.background = antes.fondo; E.fog.density = U.uNie.value = antes.nie; U.uNubes.value = 1; R.shadowMap.autoUpdate = antes.au; return q;
+    }
+    var vacia = new THREE.OrthographicCamera(), medidas = [], az = Math.atan2(U.uSolDir.value.x, U.uSolDir.value.z); vacia.layers.set(5);
+    toma(function () { R.render(E, vacia); estado.sombra.needsUpdate = true; }); rt.scissorTest = true; // crea el mapa de sombras: sin él los materiales no pueden dibujarse
+    for (var i = 0; i < estado.arboles.length; i++) {
       var g = new THREE.Group(), caja = new THREE.Box3(); g.position.y = 1;
-      partes.forEach(function (p) { var m = new THREE.Mesh(p.geo, estado.M[p.mat]); m.layers.set(5); g.add(m); p.geo.computeBoundingBox(); caja.union(p.geo.boundingBox); }); E.add(g);
+      estado.arboles[i].forEach(function (p) { var m = new THREE.Mesh(p.geo, estado.M[p.mat]); m.layers.set(5); g.add(m); p.geo.computeBoundingBox(); caja.union(p.geo.boundingBox); }); g.updateMatrixWorld(true);
       var lado = Math.max(caja.max.x - caja.min.x, caja.max.z - caja.min.z, caja.max.y) * 1.08, cy = caja.max.y / 2, cam = new THREE.OrthographicCamera(-lado / 2, lado / 2, lado / 2, -lado / 2, 1, 200); cam.layers.set(5);
+      await toma(function () { return R.compileAsync(g, cam, E); }); await espera();
       for (var f = 0; f < 2; f++) {
-        var a = az + (f ? 0 : Math.PI); cam.position.set(Math.sin(a) * 60, cy + 21, Math.cos(a) * 60); cam.lookAt(0, cy + 1, 0); cam.updateMatrixWorld();
-        rt.viewport.set(i * L, f * L, L, L); rt.scissor.copy(rt.viewport); R.setRenderTarget(rt); R.clear(); R.render(E, cam);
+        toma(function () {
+          var a = az + (f ? 0 : Math.PI); cam.position.set(Math.sin(a) * 60, cy + 21, Math.cos(a) * 60); cam.lookAt(0, cy + 1, 0); cam.updateMatrixWorld(); R.shadowMap.autoUpdate = false; E.add(g);
+          rt.viewport.set(i * L, f * L, L, L); rt.scissor.copy(rt.viewport); R.setRenderTarget(rt); R.clear(); R.render(E, cam); E.remove(g);
+        }); await espera();
       }
-      E.remove(g); return [lado, cy];
-    });
-    luces.forEach(function (o) { o.layers.disable(5); }); R.setRenderTarget(antes.rt); R.setClearColor(antes.c, antes.a); E.background = antes.fondo; E.fog.density = U.uNie.value = antes.nie; U.uNubes.value = 1; R.shadowMap.autoUpdate = antes.au;
+      medidas.push([lado, cy]);
+    }
     return { tex: rt.texture, medidas: medidas };
   }
 
@@ -1189,14 +1196,29 @@
     if (c.bloomPass) { c.bloomPass.strength = 0.09; c.bloomPass.radius = 0.45; c.bloomPass.threshold = 1.3; }
     if (c.composer) [c.composer.renderTarget1, c.composer.renderTarget2].forEach(function (r) { if (r && r.samples !== 4) { r.samples = 4; r.dispose(); } });
     // reflejos del entorno a partir de este mismo cielo, cuando la textura de nubes esté lista
-    estado.entorno = function () {
+    estado.entorno = async function (espera) {
       var img = cielo.uniforms.tN.value.image; if (!img || !img.width) return false;
       var es = new THREE.Scene(), pm = new THREE.PMREMGenerator(c.renderer), esfera = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), cielo);
-      es.add(esfera); cielo.uniforms.uEnv.value = 1; var rt = pm.fromScene(es, 0, 0.1, 1200); cielo.uniforms.uEnv.value = 0;
+      es.add(esfera); esfera.updateMatrixWorld();
+      if (pm._allocateTargets) { // sus programas, compilados aparte para no parar la imagen
+        pm._setSize(256); var tmp = pm._allocateTargets(), es2 = new THREE.Scene(); if (pm._ggxMaterial) es2.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pm._ggxMaterial));
+        for (var x of [es, es2]) { var pr = c.renderer.getRenderTarget(); c.renderer.setRenderTarget(tmp); var hecho = c.renderer.compileAsync(x, c.camera); c.renderer.setRenderTarget(pr); await hecho; await espera(); } tmp.dispose();
+      }
+      var rt, R = c.renderer, porPasos = pm._applyGGXFilter && pm._applyPMREM && pm._lodMeshes; if (porPasos) pm._applyPMREM = function () {};
+      function pinta(fn) { var ant = R.getRenderTarget(), lim = R.autoClear; R.autoClear = false; cielo.uniforms.uEnv.value = 1; fn(); cielo.uniforms.uEnv.value = 0; R.autoClear = lim; R.setRenderTarget(ant); }
+      if (!porPasos) pinta(function () { rt = pm.fromScene(es, 0, 0.1, 1200); });
+      else { // cada cara del cielo y cada nivel de desenfoque en su fotograma: todo junto paraba la imagen un segundo
+        rt = pm.fromScene(new THREE.Scene(), 0, 0.1, 1200);
+        var ojo = new THREE.PerspectiveCamera(90, 1, 0.1, 1200), caras = [[1, 0, 1, 0, 0], [0, -1, 0, 1, 0], [1, 0, 0, 0, 1], [1, 0, -1, 0, 0], [0, 1, 0, -1, 0], [1, 0, 0, 0, -1]], lado = pm._cubeSize;
+        for (var k = 0; k < 6; k++) { await espera(); var q = caras[k]; // [up y, up z, mirada]
+           ojo.up.set(0, q[0], q[1]); ojo.lookAt(q[2], q[3], q[4]); rt.viewport.set(k % 3 * lado, k > 2 ? lado : 0, lado, lado); pinta(function () { R.setRenderTarget(rt); R.render(es, ojo); }); }
+        for (var n = 1; n < pm._lodMeshes.length; n++) { await espera(); pinta(function () { pm._applyGGXFilter(rt, n - 1, n); }); }
+        rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
+      }
       if (c.vigente()) c.scene.environment = rt.texture; pm.dispose(); esfera.geometry.dispose(); return true;
     };
     if (c.composer) crearAmbiente(THREE, estado);
-    suavizar(estado);
+    suavizar(estado); U.uPen.value = 1; for (var ni = nivelInicial(c.renderer); ni > 0; ni--) bajarNivel(estado);
     c.surfMesh.visible = false; // el suelo nuevo cubre todo el planeta
     c.worldRoot.children.forEach(function (o) { // sin relámpagos en un cielo despejado; la sierra antigua la sustituye crearLejania
       if (o.isLine) o.material.visible = false; else if (o.isPointLight && o.color.getHex() === 0x818cf8) o.visible = false;
@@ -1212,6 +1234,11 @@
   async function montar(THREE, estado) {
     var R = estado.renderer, G = estado.grupo, vivo = estado.vigente, RT = estado.composer ? estado.composer.renderTarget1 : null;
     function pausa() { return new Promise(function (si) { setTimeout(si, 0); }); }
+    async function espera() { // deja que la gráfica termine lo pedido y se vea un fotograma; sin esto el trabajo se le acumula y para la imagen
+      for (var gl = R.getContext(), va = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), z = 0; z < 240; z++) { gl.flush(); await new Promise(function (si) { requestAnimationFrame(si); }); if (gl.getSyncParameter(va, gl.SYNC_STATUS) === gl.SIGNALED) break; }
+      gl.deleteSync(va);
+    }
+    function paso() { estado.avance += 0.002; return espera(); }
     try {
       var modelos = cargarModelos(THREE); modelos.catch(function () {});
       var M = estado.M = materiales(THREE), nubes = estado.nubes = crearNubes(THREE);
@@ -1225,29 +1252,40 @@
         var t = texturas[nt[i]]; for (var k = 0; k < 200 && !(t.image && t.image.width); k++) await new Promise(function (si) { setTimeout(si, 50); });
         if (!vivo()) return; if (!t.image || !t.image.width) continue; // la que falte se verá sin textura, pero el planeta abre
         if (t.image.decode) await t.image.decode().catch(function () {});
-        R.initTexture(t); await pausa(); estado.avance = 0.7 + 0.1 * i / nt.length;
+        R.initTexture(t); await espera(); estado.avance = 0.7 + 0.05 * i / nt.length;
       }
-      if (estado.entorno && estado.entorno()) estado.entorno = null; await pausa();
-      var bosque = await porTramos(crearBosque(THREE, estado.altura, retratarArboles(THREE, estado), lotes), vivo); G.add(bosque); estado.agua.userData.ocultar.push(bosque, nubes);
-      var piezas = []; G.traverse(function (o) { if (o.isMesh) piezas.push(o); });
+      if (estado.entorno && await estado.entorno(paso)) estado.entorno = null; await espera(); if (!vivo()) return;
+      var bosque = await porTramos(crearBosque(THREE, estado.altura, await retratarArboles(THREE, estado, paso), lotes), vivo); G.add(bosque); estado.agua.userData.ocultar.push(bosque, nubes);
+      var piezas = []; estado.escena.traverseVisible(function (o) { if ((o.isMesh || o.isPoints) && o.layers.mask === 1) piezas.push(o); }); // también la nave, la fauna y el cielo
       var vistos = {}, unas = piezas.filter(function (o) { var q = o.material.uuid + !!o.isInstancedMesh + !!o.instanceColor + o.receiveShadow; return vistos[q] ? false : (vistos[q] = true); });
-      for (i = 0; i < unas.length; i++) { // compilación en paralelo donde el navegador la ofrece
-        if (!vivo()) return; var previo = R.getRenderTarget(); R.setRenderTarget(RT); unas[i].userData.espera = R.compileAsync(unas[i], estado.camara, estado.escena); R.setRenderTarget(previo); await pausa(); }
-      for (i = 0; i < unas.length; i++) { await unas[i].userData.espera; delete unas[i].userData.espera; estado.avance = 0.8 + 0.1 * i / unas.length; }
+      for (i = 0; i < unas.length; i++) { // de uno en uno: todos a la vez llenan el procesador y la imagen va a tirones
+        if (!vivo()) return; var previo = R.getRenderTarget(); R.setRenderTarget(RT); var hecho = R.compileAsync(unas[i], estado.camara, estado.escena); R.setRenderTarget(previo); await hecho; await espera(); estado.avance = 0.8 + 0.1 * i / unas.length; }
+      if (estado.ambiente) await estado.ambiente.compilar(R); var salida = estado.composer && estado.composer.passes.filter(function (q) { return q.isOutputPass; })[0];
+      if (salida) { var es2 = new THREE.Scene(); es2.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), salida.material)); await R.compileAsync(es2, estado.camara); }
       if (!vivo()) return;
-      var cam = estado.camara.clone(), mini = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType }), luces = []; cam.layers.set(5);
+      var mini = RT || new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType }), luces = []; // en el lienzo definitivo, para que la gráfica prepare justo lo que usará
       estado.escena.traverse(function (o) { if (o.isLight) { luces.push(o); o.layers.enable(5); } });
       piezas = piezas.filter(function (o) { return !estado.agua.children.includes(o); });
-      await porTramos((function* () { // un dibujo diminuto de cada pieza sube su malla y sus texturas
-        for (var i = 0; i < piezas.length; i += 4) {
-          var tanda = piezas.slice(i, i + 4), au = R.shadowMap.autoUpdate, pr = R.getRenderTarget();
-          tanda.forEach(function (o) { o.userData.rec = o.frustumCulled; o.frustumCulled = false; o.layers.set(5); });
-          R.shadowMap.autoUpdate = false; R.setRenderTarget(mini); R.render(estado.escena, cam); R.setRenderTarget(pr); R.shadowMap.autoUpdate = au;
-          tanda.forEach(function (o) { o.frustumCulled = o.userData.rec; o.layers.set(0); }); estado.avance = 0.9 + 0.1 * i / piezas.length; yield;
-        }
-      })(), vivo);
-      luces.forEach(function (o) { o.layers.disable(5); }); mini.dispose(); if (!vivo()) return;
-      estado.lotes = lotes; estado.avance = 1; estado.listo = true;
+      // ensayo de lo que solo ocurre al enseñar el planeta (mallas, sombras y efectos de imagen), un paso por fotograma, para que su primera imagen no se atasque
+      var pasos = [], sc = estado.sombra, C = estado.composer, cada = estado.agua.userData.cada; estado.lotes = lotes; estado.agua.userData.cada = 1; // ya con las piezas repartidas para la cámara de la llegada
+      if (C) C.passes.forEach(function (_, i) {
+        pasos.push(function () { // con la escena vacía y sin tocar la pantalla
+          var activos = C.passes.map(function (q) { return q.enabled; }), capas = estado.camara.layers.mask, aPantalla = C.renderToScreen, pr = R.getRenderTarget();
+          C.passes.forEach(function (q, j) { q.enabled = activos[j] && j <= i; }); C.renderToScreen = false; estado.camara.layers.set(5); R.shadowMap.autoUpdate = false; C.render(0);
+          C.passes.forEach(function (q, j) { q.enabled = activos[j]; }); C.renderToScreen = aPantalla; estado.camara.layers.mask = capas; R.shadowMap.autoUpdate = true; R.setRenderTarget(pr);
+        });
+      });
+      function deVerdad(tanda) { return function () { // el planeta tal como se verá, sombras y reflejo incluidos, pero solo con unas pocas piezas nuevas cada vez
+        var pr = R.getRenderTarget(), q = C ? C.renderToScreen : 0, rec = tanda.map(function (o) { var w = o.frustumCulled; o.frustumCulled = false; return w; });
+        if (tanda.length) piezas.forEach(function (o) { o.layers.set(7); }); tanda.forEach(function (o) { o.layers.set(0); }); if (sc) sc.needsUpdate = true; estado.agua.userData.cuadro++;
+        if (C) { C.renderToScreen = false; C.render(0); C.renderToScreen = q; } else { R.setRenderTarget(mini); R.render(estado.escena, estado.camara); }
+        R.setRenderTarget(pr); piezas.forEach(function (o) { o.layers.set(0); }); tanda.forEach(function (o, i) { o.frustumCulled = rec[i]; });
+      }; }
+      for (i = 0; i < piezas.length; i += 4) pasos.push(deVerdad(piezas.slice(i, i + 4))); pasos.push(deVerdad([]));
+      for (i = 0; i < pasos.length; i++) { estado.avance = 0.9 + 0.1 * i / pasos.length; await espera(); if (!vivo()) return; pasos[i](); }
+      if (sc) sc.needsUpdate = true;
+      luces.forEach(function (o) { o.layers.disable(5); }); if (!RT) mini.dispose(); if (!vivo()) return; estado.visto = 0;
+      estado.agua.userData.cada = cada; estado.avance = 1; estado.listo = true;
     } catch (e) { estado.fallo = true; console.warn("[gliese_trozo] no se pudo montar el planeta", e); }
   }
 
@@ -1269,10 +1307,12 @@
         "  gl_FragColor=vec4(1.-clamp(ao,0.,.85),clamp(luz,0.,1.),0.,1.); }"
       ].join("\n") }));
     var esc = new THREE.Scene(), ojo = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; esc.add(quad);
-    var pase = { enabled: true, needsSwap: false, clear: false, renderToScreen: false, esAmbiente: true,
+    var pase = { enabled: true, needsSwap: false, clear: false, renderToScreen: false, esAmbiente: true, compilar: function (R) { return R.compileAsync(esc, ojo); },
       setSize: function (w, h) { rt.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); u.uPx.value.set(2 / w, 2 / h); }, dispose: function () { rt.dispose(); },
       render: function (R, w, leido) {
-        u.tP.value = leido.depthTexture; if (!leido.depthTexture) return; if (pase.apagar) { u.uAO.value = 0; pase.enabled = false; } // último pase: deja la textura neutra u.iP.value.copy(cam.projectionMatrixInverse); u.uAsp.value = cam.aspect; u.uK.value = cam.projectionMatrix.elements[5] * 0.5;
+        estado.visto = performance.now();
+        u.tP.value = leido.depthTexture; if (!leido.depthTexture) return; if (pase.apagar) { u.uAO.value = 0; pase.enabled = false; } // último pase: deja la textura neutra
+        u.iP.value.copy(cam.projectionMatrixInverse); u.uAsp.value = cam.aspect; u.uK.value = cam.projectionMatrix.elements[5] * 0.5;
         sol.copy(U.uSolDir.value).multiplyScalar(1000).add(cam.position).project(cam); cam.getWorldDirection(v3); u.uSol.value.set(sol.x * 0.5 + 0.5, sol.y * 0.5 + 0.5, pase.apagar ? 0 : suave(0.25, 0.75, v3.dot(U.uSolDir.value)));
         R.setRenderTarget(rt); R.render(esc, ojo);
       } }, v3 = new THREE.Vector3();
@@ -1304,28 +1344,36 @@
       ].join("\n")).replace(lee, "gl_FragColor = suave();");
       m.needsUpdate = true;
     }
-    if (m.uniforms.uPx) m.uniforms.uPx.value = [1 / cv.width, 1 / cv.height];
+    if (m.uniforms.uPx) m.uniforms.uPx.value = [1 / estado.composer.renderTarget1.width, 1 / estado.composer.renderTarget1.height];
   }
 
   /** baja el coste por pasos si el equipo no llega a 28 fps; de más caro y menos visible a menos caro */
   function aligerar(estado) {
     var a = performance.now(), d = a - (estado.previo || a); estado.previo = a;
     if (!estado.listo || estado.entorno || estado.nivel >= 3) return;
-    if (d > 3000) { estado.cuadros = estado.ms = 0; return; } // pestaña oculta o carga
+    if (a - (estado.visto || 0) > 500 || d > 3000) { estado.cuadros = estado.ms = 0; return; } // pestaña oculta o carga
     estado.cuadros++; estado.ms += d;
     if (estado.ms < 2000 || estado.cuadros < 5) return;
     var fps = estado.cuadros * 1000 / estado.ms; estado.cuadros = estado.ms = 0;
     if (!estado.asentado) { estado.asentado = true; return; } // la primera ventana incluye compilar sombreadores
     if (fps >= 28) return;
-    estado.nivel++; estado.asentado = false;
+    estado.asentado = false; bajarNivel(estado); try { localStorage.setItem("gliese_nivel", estado.nivel); } catch (_) {} // la próxima visita empieza ya en este nivel
+  }
+  function bajarNivel(estado) {
+    estado.nivel++;
     if (estado.nivel === 1) {
       if (estado.composer) [estado.composer.renderTarget1, estado.composer.renderTarget2].forEach(function (r) { r.samples = 0; r.dispose(); });
       estado.cadaSombra = 600; // casi todo es fijo: basta con refrescarla de vez en cuando
-      estado.agua.userData.cada = 2;
+      estado.agua.userData.cada = 2; suavizar(estado, true);
     } else if (estado.nivel === 2) { U.uPen.value = 0; if (estado.ambienteU) estado.ambienteU.uAO.value = 0; estado.agua.userData.cada = 3; estado.agua.userData.rt.setSize(640, 360); estado.alcance = 0.7; }
-    else { if (estado.ambiente) estado.ambiente.apagar = true; var pr = estado.renderer.getPixelRatio() * 0.75; estado.renderer.setPixelRatio(pr); if (estado.composer) estado.composer.setPixelRatio(pr);
-      if (estado.bloom) estado.bloom.setSize(estado.renderer.domElement.width / 2, estado.renderer.domElement.height / 2); }
-    suavizar(estado, true);
+    else { if (estado.ambiente) estado.ambiente.apagar = true; if (estado.composer) estado.composer.setPixelRatio(estado.renderer.getPixelRatio() * 0.75); // el lienzo no cambia de tamaño: rehacerlo congela la imagen
+      if (estado.bloom) estado.bloom.setSize(estado.renderer.domElement.width * 0.375, estado.renderer.domElement.height * 0.375); suavizar(estado, true); }
+  }
+  /** calidad con la que se empieza: cambiarla en pleno vuelo congela la imagen, porque la gráfica rehace sus programas */
+  function nivelInicial(R) {
+    var n = 0; try { n = +localStorage.getItem("gliese_nivel") || 0; } catch (_) {}
+    var gl = R.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"), g = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : "";
+    return Math.min(3, Math.max(n, /Intel(?!.*Arc)|UHD|Iris|Radeon\(TM\) Graphics|Mali|Adreno|PowerVR/i.test(g) ? 2 : 0)); // gráficas integradas
   }
 
   /** ámbar translúcido con vetas para el cristal del primer plano */
