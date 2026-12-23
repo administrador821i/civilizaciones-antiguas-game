@@ -79,7 +79,7 @@
     }));
     escena.add(onda);
     // la toma se dibuja en un lienzo aparte y se funde con lo que haya debajo: el sistema solar al salir, el mundo real al llegar
-    var lienzo = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }), tam = new THREE.Vector2(), capa = new THREE.Scene(), ojo = new THREE.Camera();
+    var lienzo = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 2 }), tam = new THREE.Vector2(), capa = new THREE.Scene(), ojo = new THREE.Camera();
     var hoja = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { tA: { value: lienzo.texture }, a: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false,
       vertexShader: "varying vec2 q; void main(){ q=uv; gl_Position=vec4(position.xy,0.,1.); }", fragmentShader: "uniform sampler2D tA; uniform float a; varying vec2 q; void main(){ gl_FragColor=vec4(texture2D(tA,q).rgb,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
     hoja.frustumCulled = false; capa.add(hoja);

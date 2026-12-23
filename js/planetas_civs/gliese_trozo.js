@@ -318,7 +318,7 @@
       (function sigue() {
         if (!vivo()) return; // el jugador ya se fue: no hace falta terminar
         // con fotogramas lentos, tramos más largos
-        try { var t0 = performance.now(), tramo = Math.min(250, Math.max(7, t0 - fin)), q; do q = gen.next(); while (!q.done && performance.now() - t0 < tramo); fin = performance.now(); } catch (e) { no(e); return; }
+        try { var t0 = performance.now(), tramo = Math.min(t0 - fin > 120 ? 120 : 16, Math.max(7, t0 - fin)), q; do q = gen.next(); while (!q.done && performance.now() - t0 < tramo); fin = performance.now(); } catch (e) { no(e); return; }
         if (q.done) si(q.value); else setTimeout(sigue, 0);
       })();
     });
@@ -1196,7 +1196,7 @@
       if (c.vigente()) c.scene.environment = rt.texture; pm.dispose(); esfera.geometry.dispose(); return true;
     };
     if (c.composer) crearAmbiente(THREE, estado);
-    suavizar(estado);
+    suavizar(estado); U.uPen.value = 1; for (var ni = nivelInicial(c.renderer); ni > 0; ni--) bajarNivel(estado);
     c.surfMesh.visible = false; // el suelo nuevo cubre todo el planeta
     c.worldRoot.children.forEach(function (o) { // sin relámpagos en un cielo despejado; la sierra antigua la sustituye crearLejania
       if (o.isLine) o.material.visible = false; else if (o.isPointLight && o.color.getHex() === 0x818cf8) o.visible = false;
@@ -1235,30 +1235,28 @@
         if (!vivo()) return; var previo = R.getRenderTarget(); R.setRenderTarget(RT); unas[i].userData.espera = R.compileAsync(unas[i], estado.camara, estado.escena); R.setRenderTarget(previo); await pausa(); }
       for (i = 0; i < unas.length; i++) { await unas[i].userData.espera; delete unas[i].userData.espera; estado.avance = 0.8 + 0.1 * i / unas.length; }
       if (!vivo()) return;
-      var cam = estado.camara.clone(), mini = RT || new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType }), luces = []; cam.layers.set(5); mini.viewport.set(0, 0, 16, 16); // en el lienzo definitivo, para que la gráfica prepare justo lo que usará
+      var cam = estado.camara.clone(), mini = RT || new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType }), luces = []; cam.layers.set(5); // en el lienzo definitivo, para que la gráfica prepare justo lo que usará
       estado.escena.traverse(function (o) { if (o.isLight) { luces.push(o); o.layers.enable(5); } });
       piezas = piezas.filter(function (o) { return !estado.agua.children.includes(o); });
-      await porTramos((function* () { // un dibujo diminuto de cada pieza sube su malla y sus texturas
-        for (var i = 0; i < piezas.length; i += 4) {
-          var tanda = piezas.slice(i, i + 4), au = R.shadowMap.autoUpdate, pr = R.getRenderTarget();
-          tanda.forEach(function (o) { o.userData.rec = o.frustumCulled; o.frustumCulled = false; o.layers.set(5); });
-          R.shadowMap.autoUpdate = false; R.setRenderTarget(mini); R.render(estado.escena, cam); R.setRenderTarget(pr); R.shadowMap.autoUpdate = au;
-          tanda.forEach(function (o) { o.frustumCulled = o.userData.rec; o.layers.set(0); }); estado.avance = 0.9 + 0.1 * i / piezas.length; yield;
-        }
-      })(), vivo);
-      // ensayo de lo que solo ocurre al enseñar el planeta (sombras y efectos de imagen), un paso por fotograma, para que su primera imagen no se atasque
+      // ensayo de lo que solo ocurre al enseñar el planeta (mallas, sombras y efectos de imagen), un paso por fotograma, para que su primera imagen no se atasque
       var pasos = [], hechas = {}, sc = estado.sombra, C = estado.composer;
-      function dibujar(tanda) { var pr = R.getRenderTarget(); tanda.forEach(function (o) { o.layers.set(5); }); if (sc) sc.needsUpdate = true; R.setRenderTarget(mini); R.render(estado.escena, cam); R.setRenderTarget(pr); tanda.forEach(function (o) { o.layers.set(0); }); }
-      piezas.forEach(function (o) { var q = o.material.uuid + !!o.isInstancedMesh; if (sc && o.castShadow && !hechas[q]) { hechas[q] = true; pasos.push(function () { dibujar([o]); }); } });
+      function dibujar(tanda, sombra) {
+        var pr = R.getRenderTarget(), au = R.shadowMap.autoUpdate, rec = tanda.map(function (o) { var w = o.frustumCulled; o.frustumCulled = false; o.layers.set(5); return w; }); R.shadowMap.autoUpdate = !!sombra; if (sc && sombra) sc.needsUpdate = true;
+        R.setRenderTarget(mini); R.render(estado.escena, cam); R.setRenderTarget(pr); R.shadowMap.autoUpdate = au; tanda.forEach(function (o, i) { o.frustumCulled = rec[i]; o.layers.set(0); });
+      }
+      function tandaDe(i) { return function () { dibujar(piezas.slice(i, i + 3)); }; }
+      for (i = 0; i < piezas.length; i += 3) pasos.push(tandaDe(i));
+      piezas.forEach(function (o) { var q = o.material.uuid + !!o.isInstancedMesh; if (sc && o.castShadow && !hechas[q]) { hechas[q] = true; pasos.push(function () { dibujar([o], true); }); } });
       if (C) C.passes.forEach(function (_, i) {
         pasos.push(function () { // con la escena vacía y sin tocar la pantalla
-          var activos = C.passes.map(function (q) { return q.enabled; }), capas = estado.camara.layers.mask, aPantalla = C.renderToScreen, pr = R.getRenderTarget(); mini.viewport.set(0, 0, mini.width, mini.height);
+          var activos = C.passes.map(function (q) { return q.enabled; }), capas = estado.camara.layers.mask, aPantalla = C.renderToScreen, pr = R.getRenderTarget();
           C.passes.forEach(function (q, j) { q.enabled = activos[j] && j <= i; }); C.renderToScreen = false; estado.camara.layers.set(5); R.shadowMap.autoUpdate = false; C.render(0);
           C.passes.forEach(function (q, j) { q.enabled = activos[j]; }); C.renderToScreen = aPantalla; estado.camara.layers.mask = capas; R.shadowMap.autoUpdate = true; R.setRenderTarget(pr);
         });
       });
-      for (i = 0; i < pasos.length; i++) { await new Promise(function (si) { requestAnimationFrame(si); }); if (!vivo()) return; pasos[i](); }
-      mini.viewport.set(0, 0, mini.width, mini.height); if (sc) sc.needsUpdate = true;
+      if (C) for (i = 0; i < 2; i++) pasos.push(function () { var q = C.renderToScreen, pr = R.getRenderTarget(); if (sc) sc.needsUpdate = true; C.renderToScreen = false; C.render(0); C.renderToScreen = q; R.setRenderTarget(pr); }); // y el planeta entero, reflejo incluido
+      for (i = 0; i < pasos.length; i++) { estado.avance = 0.9 + 0.1 * i / pasos.length; await new Promise(function (si) { requestAnimationFrame(si); }); if (!vivo()) return; pasos[i](); }
+      if (sc) sc.needsUpdate = true;
       luces.forEach(function (o) { o.layers.disable(5); }); if (!RT) mini.dispose(); if (!vivo()) return; estado.visto = 0;
       estado.lotes = lotes; estado.avance = 1; estado.listo = true;
     } catch (e) { estado.fallo = true; console.warn("[gliese_trozo] no se pudo montar el planeta", e); }
@@ -1331,15 +1329,23 @@
     var fps = estado.cuadros * 1000 / estado.ms; estado.cuadros = estado.ms = 0;
     if (!estado.asentado) { estado.asentado = true; return; } // la primera ventana incluye compilar sombreadores
     if (fps >= 28) return;
-    estado.nivel++; estado.asentado = false;
+    estado.asentado = false; bajarNivel(estado); try { localStorage.setItem("gliese_nivel", estado.nivel); } catch (_) {} // la próxima visita empieza ya en este nivel
+  }
+  function bajarNivel(estado) {
+    estado.nivel++;
     if (estado.nivel === 1) {
       if (estado.composer) [estado.composer.renderTarget1, estado.composer.renderTarget2].forEach(function (r) { r.samples = 0; r.dispose(); });
       estado.cadaSombra = 600; // casi todo es fijo: basta con refrescarla de vez en cuando
-      estado.agua.userData.cada = 2;
+      estado.agua.userData.cada = 2; suavizar(estado, true);
     } else if (estado.nivel === 2) { U.uPen.value = 0; if (estado.ambienteU) estado.ambienteU.uAO.value = 0; estado.agua.userData.cada = 3; estado.agua.userData.rt.setSize(640, 360); estado.alcance = 0.7; }
     else { if (estado.ambiente) estado.ambiente.apagar = true; var pr = estado.renderer.getPixelRatio() * 0.75; estado.renderer.setPixelRatio(pr); if (estado.composer) estado.composer.setPixelRatio(pr);
       if (estado.bloom) estado.bloom.setSize(estado.renderer.domElement.width / 2, estado.renderer.domElement.height / 2); }
-    suavizar(estado, true);
+  }
+  /** calidad con la que se empieza: cambiarla en pleno vuelo congela la imagen, porque la gráfica rehace sus programas */
+  function nivelInicial(R) {
+    var n = 0; try { n = +localStorage.getItem("gliese_nivel") || 0; } catch (_) {}
+    var gl = R.getContext(), x = gl.getExtension("WEBGL_debug_renderer_info"), g = x ? String(gl.getParameter(x.UNMASKED_RENDERER_WEBGL)) : "";
+    return Math.min(3, Math.max(n, /Intel(?!.*Arc)|UHD|Iris|Radeon\(TM\) Graphics|Mali|Adreno|PowerVR/i.test(g) ? 2 : 0)); // gráficas integradas
   }
 
   /** ámbar translúcido con vetas para el cristal del primer plano */
