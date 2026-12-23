@@ -1234,19 +1234,14 @@
       for (i = 0; i < unas.length; i++) { // compilación en paralelo donde el navegador la ofrece
         if (!vivo()) return; var previo = R.getRenderTarget(); R.setRenderTarget(RT); unas[i].userData.espera = R.compileAsync(unas[i], estado.camara, estado.escena); R.setRenderTarget(previo); await pausa(); }
       for (i = 0; i < unas.length; i++) { await unas[i].userData.espera; delete unas[i].userData.espera; estado.avance = 0.8 + 0.1 * i / unas.length; }
+      if (estado.ambiente) await estado.ambiente.compilar(R); var salida = estado.composer && estado.composer.passes.filter(function (q) { return q.isOutputPass; })[0];
+      if (salida) { var es2 = new THREE.Scene(); es2.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), salida.material)); await R.compileAsync(es2, estado.camara); }
       if (!vivo()) return;
-      var cam = estado.camara.clone(), mini = RT || new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType }), luces = []; cam.layers.set(5); // en el lienzo definitivo, para que la gráfica prepare justo lo que usará
+      var mini = RT || new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType }), luces = []; // en el lienzo definitivo, para que la gráfica prepare justo lo que usará
       estado.escena.traverse(function (o) { if (o.isLight) { luces.push(o); o.layers.enable(5); } });
       piezas = piezas.filter(function (o) { return !estado.agua.children.includes(o); });
       // ensayo de lo que solo ocurre al enseñar el planeta (mallas, sombras y efectos de imagen), un paso por fotograma, para que su primera imagen no se atasque
-      var pasos = [], hechas = {}, sc = estado.sombra, C = estado.composer;
-      function dibujar(tanda, sombra) {
-        var pr = R.getRenderTarget(), au = R.shadowMap.autoUpdate, rec = tanda.map(function (o) { var w = o.frustumCulled; o.frustumCulled = false; o.layers.set(5); return w; }); R.shadowMap.autoUpdate = !!sombra; if (sc && sombra) sc.needsUpdate = true;
-        R.setRenderTarget(mini); R.render(estado.escena, cam); R.setRenderTarget(pr); R.shadowMap.autoUpdate = au; tanda.forEach(function (o, i) { o.frustumCulled = rec[i]; o.layers.set(0); });
-      }
-      function tandaDe(i) { return function () { dibujar(piezas.slice(i, i + 3)); }; }
-      for (i = 0; i < piezas.length; i += 3) pasos.push(tandaDe(i));
-      piezas.forEach(function (o) { var q = o.material.uuid + !!o.isInstancedMesh; if (sc && o.castShadow && !hechas[q]) { hechas[q] = true; pasos.push(function () { dibujar([o], true); }); } });
+      var pasos = [], sc = estado.sombra, C = estado.composer, cada = estado.agua.userData.cada; estado.lotes = lotes; estado.agua.userData.cada = 1; // ya con las piezas repartidas para la cámara de la llegada
       if (C) C.passes.forEach(function (_, i) {
         pasos.push(function () { // con la escena vacía y sin tocar la pantalla
           var activos = C.passes.map(function (q) { return q.enabled; }), capas = estado.camara.layers.mask, aPantalla = C.renderToScreen, pr = R.getRenderTarget();
@@ -1254,11 +1249,17 @@
           C.passes.forEach(function (q, j) { q.enabled = activos[j]; }); C.renderToScreen = aPantalla; estado.camara.layers.mask = capas; R.shadowMap.autoUpdate = true; R.setRenderTarget(pr);
         });
       });
-      if (C) for (i = 0; i < 2; i++) pasos.push(function () { var q = C.renderToScreen, pr = R.getRenderTarget(); if (sc) sc.needsUpdate = true; C.renderToScreen = false; C.render(0); C.renderToScreen = q; R.setRenderTarget(pr); }); // y el planeta entero, reflejo incluido
+      function deVerdad(tanda) { return function () { // el planeta tal como se verá, sombras y reflejo incluidos, pero solo con unas pocas piezas nuevas cada vez
+        var pr = R.getRenderTarget(), q = C ? C.renderToScreen : 0, rec = tanda.map(function (o) { var w = o.frustumCulled; o.frustumCulled = false; return w; });
+        if (tanda.length) piezas.forEach(function (o) { o.layers.set(7); }); tanda.forEach(function (o) { o.layers.set(0); }); if (sc) sc.needsUpdate = true; estado.agua.userData.cuadro++;
+        if (C) { C.renderToScreen = false; C.render(0); C.renderToScreen = q; } else { R.setRenderTarget(mini); R.render(estado.escena, estado.camara); }
+        R.setRenderTarget(pr); piezas.forEach(function (o) { o.layers.set(0); }); tanda.forEach(function (o, i) { o.frustumCulled = rec[i]; });
+      }; }
+      for (i = 0; i < piezas.length; i += 4) pasos.push(deVerdad(piezas.slice(i, i + 4))); pasos.push(deVerdad([]));
       for (i = 0; i < pasos.length; i++) { estado.avance = 0.9 + 0.1 * i / pasos.length; await new Promise(function (si) { requestAnimationFrame(si); }); if (!vivo()) return; pasos[i](); }
       if (sc) sc.needsUpdate = true;
       luces.forEach(function (o) { o.layers.disable(5); }); if (!RT) mini.dispose(); if (!vivo()) return; estado.visto = 0;
-      estado.lotes = lotes; estado.avance = 1; estado.listo = true;
+      estado.agua.userData.cada = cada; estado.avance = 1; estado.listo = true;
     } catch (e) { estado.fallo = true; console.warn("[gliese_trozo] no se pudo montar el planeta", e); }
   }
 
@@ -1280,7 +1281,7 @@
         "  gl_FragColor=vec4(1.-clamp(ao,0.,.85),clamp(luz,0.,1.),0.,1.); }"
       ].join("\n") }));
     var esc = new THREE.Scene(), ojo = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; esc.add(quad);
-    var pase = { enabled: true, needsSwap: false, clear: false, renderToScreen: false, esAmbiente: true,
+    var pase = { enabled: true, needsSwap: false, clear: false, renderToScreen: false, esAmbiente: true, compilar: function (R) { return R.compileAsync(esc, ojo); },
       setSize: function (w, h) { rt.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); u.uPx.value.set(2 / w, 2 / h); }, dispose: function () { rt.dispose(); },
       render: function (R, w, leido) {
         estado.visto = performance.now();
