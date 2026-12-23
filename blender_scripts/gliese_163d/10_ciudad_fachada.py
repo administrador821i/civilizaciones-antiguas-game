@@ -1,6 +1,6 @@
 """Textura de fachada de cristal para torres y bloques de Gliese 163 d (mosaico 1024, 1 repetición = 6 m).
-Rejilla fina: 6 columnas x 8 hiladas de paños de cristal azul verdoso claro y desaturado, montantes blancos finos
-y una variación leve de color por paño. Solo ~5 % de los paños van encendidos, en ámbar suave (es de día).
+Rejilla fina: 6 columnas x 8 hiladas de paños de cristal azul grisáceo con reflejo, montantes blancos finos
+y una variación leve de color por paño. Solo ~5 % de los paños van encendidos, en luz cálida tenue (es de día).
 Salidas en assets/blender/gliese_163d/: fachada.webp (color; alfa = altura), fachada_n.webp (normal OpenGL en RGB,
 rugosidad en B), fachada_e.webp (emisión).
 Uso: python3 10_ciudad_fachada.py [carpeta_salida]   (requiere numpy y PIL del sistema)"""
@@ -22,13 +22,16 @@ for h in range(HILADAS):
         x0, x1 = xs[c], xs[c + 1]
         var = rng.uniform(-5, 5)                        # variación por panel
         g = np.linspace(0, 1, y1 - y0)[:, None]
-        # cristal azul verdoso claro y desaturado, algo más oscuro abajo (reflejo del cielo)
-        arriba = np.array([132, 172, 176], np.float32) + var; abajo = np.array([104, 146, 152], np.float32) + var
+        # cristal azul grisáceo: más claro arriba (reflejo del cielo) y más oscuro abajo; sin verde
+        arriba = np.array([146, 166, 184], np.float32) + var; abajo = np.array([98, 118, 138], np.float32) + var
         col[y0:y1, x0:x1] = (arriba * (1 - g) + abajo * g)[:, None, :]
+        # reflejo diagonal: banda más clara en el tercio izquierdo de cada paño
+        an = x1 - x0
+        col[y0:y1, x0 + an // 5:x0 + an // 3] += 14
         rough[y0:y1, x0:x1] = .12
         alt[y0:y1, x0:x1] = .2
         if rng.random() < ENCENDIDOS:
-            emi[y0 + 8:y1 - 8, x0 + 8:x1 - 8] = np.array([255, 186, 118], np.float32) * .55
+            emi[y0 + 8:y1 - 8, x0 + 8:x1 - 8] = np.array([255, 198, 134], np.float32) * .42    # luz cálida tenue, sin rosa
 # montantes verticales blancos (línea fina) y travesaños horizontales algo más claros
 for c in range(COLUMNAS + 1):
     x = min(xs[c], N - 1)

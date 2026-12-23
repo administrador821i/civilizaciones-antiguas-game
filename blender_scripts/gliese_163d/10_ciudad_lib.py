@@ -271,7 +271,9 @@ def exporta(pieza, out_dir, rayos=24, semilla=3):
             # UV según la normal media del vértice: las caras que lo comparten coinciden y el exportador no duplica vértices
             for poly in me.polygons:
                 for li, vi in zip(range(poly.loop_start, poly.loop_start + poly.loop_total), poly.vertices):
-                    uv.data[li].uv = _uv_constante(me.vertices[vi].co, N[vi], sc)
+                    # la fachada usa la normal de la cara: con la media del vértice la retícula se inclina en las esquinas
+                    nrm = poly.normal if mn == 'fachada' else N[vi]
+                    uv.data[li].uv = _uv_constante(me.vertices[vi].co, nrm, sc)
         colores = np.zeros((len(co), 4)); colores[:, 3] = 1
         for vi, (p, n) in enumerate(zip(co, N)):
             ao = 1.0; hit = 0.0

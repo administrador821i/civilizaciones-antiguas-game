@@ -425,8 +425,8 @@ def arbol_desnudo(nombre, seed, lod=False):
     for s in range(S + 1):
         y = 4.6 * s / S
         pts_t.append((.16 * math.sin(y * 1.1) + .06 * math.sin(y * 3.1), y, .12 * math.cos(y * .9)))
-        rad_t.append(.36 * (1 - .5 * y / 6.5) * (1 + .08 * math.sin(y * 4.0)) + .16 * math.exp(-y / .35))
-    tubo(tr, pts_t, rad_t, 6 if lod else 9)
+        rad_t.append(.27 * (1 - .5 * y / 6.5) * (1 + .08 * math.sin(y * 4.0)) + .12 * math.exp(-y / .35))
+    tubo(tr, pts_t, rad_t, 8 if lod else 14)      # más lados: el tronco de cerca no se ve facetado
     def rama(p, d, lng, r, prof):
         q = Vector(p) + Vector(d) * lng
         medio = Vector(p) + Vector(d) * lng * .5 + Vector((rg.normal(0, .05), 0, rg.normal(0, .05)))
@@ -507,15 +507,15 @@ def farola_hielo(nombre='farola_hielo'):
     Sustituye al obelisco azul de 11_ciudad_frio.py (que no se usa para este GLB)."""
     L.escena_nueva(); P = V.Malla()
     tubo(P, [(0, 0, 0), (0, .95, 0), (0, 3.0, 0)], [.085, .05, .034], 8)     # fuste cónico
-    poste = P.objeto('poste', 'metal')
+    poste = P.objeto('poste', 'panel')                                       # gris claro (la textura metal sale casi negra)
     base = V.Malla(); tubo(base, [(0, 0, 0), (0, .22, 0)], [.17, .15], 8)     # peana
-    peana = base.objeto('peana', 'metal')
+    peana = base.objeto('peana', 'panel')
     # radios (semiejes) de las esferas: cabezal de luz cálida, casquete de nieve y montón de nieve en la peana
     luz = L.primitiva('ico', 'luz', (0, 3.07, 0), size=(.11, .07, .11), sub=2)
     nie = L.primitiva('ico', 'nieve', (.01, 3.15, 0), size=(.16, .035, .16), sub=2)
     nie2 = L.primitiva('ico', 'nieve', (.03, .2, -.02), size=(.14, .05, .13), sub=2)
     partes = [poste, peana, luz, nie, nie2]
-    return L.construir(nombre, partes, {'metal': .5, 'nieve': .25}, 300, ao_kw=dict(radio=1.5, rayos=16, fuerza=.5, suelo=.6),
+    return L.construir(nombre, partes, {'panel': .2, 'nieve': .25}, 300, ao_kw=dict(radio=1.5, rayos=16, fuerza=.5, suelo=.6),
                        nieve=lambda p, n: .15 + .8 * L.suave(.5, .95, n.y))
 
 

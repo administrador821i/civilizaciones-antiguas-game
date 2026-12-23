@@ -167,17 +167,21 @@ def cupula(nombre, R, arboles, arbustos, seed):
         P.disco('corteza', (x, g + .03, z), rc * .9, n=10)   # tierra bajo la copa
         P.lathe('corteza', [(.22, g), (.14, g + h)], n=6, cx=x, cz=z)
         cy = g + h + rc * .35
-        for k in range(14):   # tarjetas verticales que forman el volumen de la copa
-            t = rnd.random() * TAU; rr = rc * rnd.uniform(.25, .9)
-            cx_, cz_ = x + math.cos(t) * rr, z + math.sin(t) * rr
-            cyy = cy + rnd.uniform(-.5, .9) * rc * .6
-            sw = rc * rnd.uniform(.7, 1.0); sh = rc * rnd.uniform(.7, .95)
+        # copa redondeada: tarjetas de hojas repartidas en un volumen esférico, de tamaños distintos y
+        # orientadas hacia fuera; el alfa del atlas recorta una silueta irregular, no bloques cuadrados
+        for k in range(14):
+            t = rnd.random() * TAU; el = rnd.uniform(-.25, .85)            # acimut y elevación de la tarjeta
+            dist = rc * rnd.uniform(.3, .8)
+            cx_ = x + math.cos(t) * math.cos(el) * dist; cz_ = z + math.sin(t) * math.cos(el) * dist
+            cyy = cy + math.sin(el) * dist * .9
+            sw = rc * rnd.uniform(.4, .8); sh = rc * rnd.uniform(.4, .7)
             ux, uz = -math.sin(t) * sw, math.cos(t) * sw
             P.quad('jardin', (cx_ - ux, cyy - sh, cz_ - uz), (cx_ + ux, cyy - sh, cz_ + uz), (cx_ + ux, cyy + sh, cz_ + uz), (cx_ - ux, cyy + sh, cz_ - uz))
-        for k in range(2):    # tarjetas horizontales para dar profundidad a la copa
-            t = rnd.random() * TAU; rr = rc * .8
-            P.quad('jardin', (x - math.cos(t) * rr, cy + .6, z - math.sin(t) * rr), (x + math.cos(t) * rr, cy + .6, z + math.sin(t) * rr),
-                   (x + math.cos(t) * rr, cy + .6, z + math.sin(t) * rr + .01), (x - math.cos(t) * rr, cy + .6, z - math.sin(t) * rr + .01))
+        for k in range(2):    # tarjetas horizontales en la cima para cerrar el volumen de la copa
+            t = rnd.random() * TAU; rr = rc * rnd.uniform(.35, .6)
+            yh = cy + rc * rnd.uniform(.7, .95)
+            P.quad('jardin', (x - math.cos(t) * rr, yh, z - math.sin(t) * rr), (x + math.cos(t) * rr, yh, z + math.sin(t) * rr),
+                   (x + math.cos(t) * rr, yh, z + math.sin(t) * rr + .01), (x - math.cos(t) * rr, yh, z - math.sin(t) * rr + .01))
     for _ in range(4):
         a = rnd.random() * TAU; q_ = rnd.uniform(.4, .8) * (R - 3.0)
         x, z = math.cos(a) * q_, math.sin(a) * q_

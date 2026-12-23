@@ -491,7 +491,14 @@ def pasarela():
             P.quad('ventana', (xc - .22, yc - .25, zf), (xc + .22, yc - .25, zf), (xc + .22, yc + .25, zf), (xc - .22, yc + .25, zf))
     for x in (-4.0, 0.0, 4.0):                                               # patas cortas con zapata
         P.lathe('hormigon', [(.5, 0.0), (.5, .2), (.3, .25), (0.0, .25)], n=10, cx=x, cz=0)
-        P.cilindro('metal', (x, .2, 0.0), .18, yc - r - .2 + .05, n=8, tapa=False)
+        P.cilindro('hormigon', (x, .2, 0.0), .18, yc - r - .2 + .05, n=8, tapa=False)
+    # barandilla gris claro sobre el lomo del tubo: pasamanos a ambos lados y postes cada 2.5 m
+    yb_ = yc + r + .5
+    for sz in (-1, 1):
+        zb = sz * .9
+        P.tubo('hormigon', [(-5.0, yb_, zb), (5.0, yb_, zb)], .045, n=6)
+        for x in (-5.0, -2.5, 0.0, 2.5, 5.0):
+            P.tubo('hormigon', [(x, yc + r * .6, zb), (x, yb_, zb)], .035, n=5)
     P.monton_nieve((-2.0, yc + r, 0), .7, .6, .2, n=8)
     return P
 
@@ -566,26 +573,26 @@ def torre_ventilacion():
     P = L.Pieza('torre_ventilacion', flexmax=60); n = 24; H = 60.0
     rad = lambda y: 5.0 - 1.4 * (y / H) ** .9 + .18 * math.exp(-((y - 22) / 3) ** 2)
     # base troncocónica r 9 con 6 contrafuertes
-    loft_perfiles(P, 'hormigon', [(-1.5, superelipse(9.0, 9.0, p=2, n=n)), (0.0, superelipse(9.0, 9.0, p=2, n=n)),
+    loft_perfiles(P, 'panel', [(-1.5, superelipse(9.0, 9.0, p=2, n=n)), (0.0, superelipse(9.0, 9.0, p=2, n=n)),
                                  (7.0, superelipse(4.8, 4.8, p=2, n=n))])
     for k in range(6):
         a = k / 6 * TAU; pts = []
         for i in range(17):
             u = i / 16; r = 4.8 + 4.2 * (1 - u) ** 2
             pts.append((math.cos(a) * r, 14.0 * u ** 1.1, math.sin(a) * r))
-        P.tubo('hormigon', pts, lambda t: .75 - .3 * t, n=5)
+        P.tubo('panel', pts, lambda t: .75 - .3 * t, n=5)
     # fuste de hormigón r 5 -> 3.6 con costillas verticales
     filas = []
     for i in range(45):
         y = 7.0 + (H - 7.0) * i / 44
         filas.append([(math.cos(j / n * TAU) * rad(y), y, math.sin(j / n * TAU) * rad(y)) for j in range(n + 1)])
-    P.grid('hormigon', filas)
+    P.grid('panel', filas)
     for k in range(10):
         a = k / 10 * TAU + .1; pts = []
         for i in range(16):
             y = 7.0 + (H - 7.0) * i / 15
             pts.append((math.cos(a) * (rad(y) + .12), y, math.sin(a) * (rad(y) + .12)))
-        P.tubo('hormigon', pts, .17, n=4)
+        P.tubo('panel', pts, .17, n=4)
     # cuatro anillos de panel
     for y in (16.0, 28.0, 40.0, 52.0):
         loft_perfiles(P, 'panel', [(y, superelipse(rad(y) + .55, rad(y) + .55, p=2, n=n)), (y + .9, superelipse(rad(y) + .55, rad(y) + .55, p=2, n=n))])
@@ -596,7 +603,7 @@ def torre_ventilacion():
         a = k * TAU / 3 + .5; rr = rad(20) + .45
         P.tubo('metal', [(math.cos(a) * rr, 9.0, math.sin(a) * rr), (math.cos(a) * rr, H - 2.0, math.sin(a) * rr)], .22, n=6)
         for y in range(12, int(H) - 4, 8):
-            P.caja('metal_osc', (math.cos(a) * rr, y, math.sin(a) * rr), (.5, .5, .5))
+            P.caja('metal', (math.cos(a) * rr, y, math.sin(a) * rr), (.5, .5, .5))
     # boca superior con labio y rejas
     loft_perfiles(P, 'metal_osc', [(H, superelipse(rad(H) + .25, rad(H) + .25, p=2, n=n)), (H + 1.2, superelipse(rad(H) + .25, rad(H) + .25, p=2, n=n))])
     P.disco('metal_osc', (0, H + 1.2, 0), rad(H) + .25, n=n, up=True)
