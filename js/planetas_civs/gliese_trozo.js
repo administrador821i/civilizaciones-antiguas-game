@@ -11,6 +11,7 @@
   var BASE = "assets/blender/gliese_667/trozo/";
   var X0 = -100, X1 = 100, Z0 = -110, Z1 = 90;
   var AGUA = -0.30;
+  var VDB = /[?&]vdb\b/.test(location.search); // prueba de efectos volumétricos: solo con ?vdb
 
   var LADO = 320, FX = [-LADO, -210, X0, X1, 210, LADO], FZ = [-LADO, -215, Z0, Z1, 205, LADO]; // losetas de suelo; la central es la capital
 
@@ -811,6 +812,7 @@
       }
     });
     grupo.add(crearSaltos(THREE), crearFaroles(THREE, altura, M), crearPista(THREE, altura, M));
+    if (VDB && window.EfectosVDB) { estado.bruma = crearBrumaVdb(THREE); estado.bruma.forEach(function (m) { grupo.add(m); agua.userData.ocultar.push(m); }); }
 
     // piezas de cada tipo de planta
     var P = {}, V = G.vegetacion.partes;
@@ -975,11 +977,20 @@
     return g;
   }
 
+  /** prueba (?vdb): bruma de atlas con siete carteles al pie de cada cascada */
+  function crearBrumaVdb(THREE) {
+    var R = azar(9);
+    return CASCADAS.map(function (c) {
+      var P = []; for (var i = 0; i < 7; i++) P.push([c[0] + (i / 6 - 0.5) * c[2] * 1.2, AGUA + 0.05, c[1] + (R() - 0.5) * c[2] * 0.3, 1]);
+      return window.EfectosVDB.crear(THREE, "bruma", { posiciones: P, tamaño: c[2] * 0.9, viento: [0.5, 0.2] });
+    });
+  }
+
   /** gotas y bruma al pie de las cascadas: todo el movimiento lo calcula la tarjeta gráfica */
   function crearSalpicaduras(THREE) {
     var R = azar(5), P = [], A = [];
     CASCADAS.forEach(function (c) {
-      for (var i = 0, n = c[2] > 8 ? 230 : 46; i < n; i++) { var gota = i % 3 === 0; P.push(c[0] + (R() - 0.5) * c[2] * 1.7, AGUA + 0.1, c[1] + (R() - 0.5) * c[2] * 0.4); A.push(R(), gota ? 1 : 0, c[2] / 5, R()); }
+      for (var i = 0, n = c[2] > 8 ? 230 : 46; i < n; i++) { var gota = i % 3 === 0; if (VDB && !gota) continue; P.push(c[0] + (R() - 0.5) * c[2] * 1.7, AGUA + 0.1, c[1] + (R() - 0.5) * c[2] * 0.4); A.push(R(), gota ? 1 : 0, c[2] / 5, R()); }
     });
     var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("aS", new THREE.Float32BufferAttribute(A, 4));
     var m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uT: U.uT, uNie: U.uNie, uAlto: U.uAlto }, transparent: true, depthWrite: false,
@@ -1376,6 +1387,7 @@
           if (camara) { // desde lo alto el aire es más limpio y se ve lejos
             var alto = suave(6, 140, camara.position.y); estado.escena.fog.density = U.uNie.value = mezcla(0.0028, 0.00042, alto); estado.escena.fog.color.setRGB(mezcla(0.456, 0.33, alto), mezcla(0.527, 0.45, alto), mezcla(0.456, 0.52, alto));
             if (estado.nubes) estado.nubes.userData.mover(dt || 0, camara);
+            if (estado.bruma) estado.bruma.forEach(function (m) { m.update(U.uT.value, camara, U.uSolDir.value, U.uSolCol.value, estado.escena && estado.escena.fog.color); });
           }
           if (camara && estado.lotes) { camara.updateMatrixWorld(); sembrarCerca(estado, camara); repartir(estado, camara); if (estado.sombra) moverSombra(estado, camara); }
         }
