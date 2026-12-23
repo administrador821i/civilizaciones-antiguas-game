@@ -1204,10 +1204,15 @@
         pm._setSize(256); var tmp = pm._allocateTargets(), es2 = new THREE.Scene(); if (pm._ggxMaterial) es2.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pm._ggxMaterial));
         for (var x of [es, es2]) { var pr = c.renderer.getRenderTarget(); c.renderer.setRenderTarget(tmp); var hecho = c.renderer.compileAsync(x, c.camera); c.renderer.setRenderTarget(pr); await hecho; await espera(); } tmp.dispose();
       }
-      cielo.uniforms.uEnv.value = 1; var rt, R = c.renderer, porPasos = pm._applyGGXFilter && pm._applyPMREM && pm._lodMeshes; if (porPasos) pm._applyPMREM = function () {};
-      rt = pm.fromScene(es, 0, 0.1, 1200); cielo.uniforms.uEnv.value = 0;
-      if (porPasos) { // cada nivel de desenfoque en su fotograma: los ocho juntos paraban la imagen un segundo
-        for (var n = 1; n < pm._lodMeshes.length; n++) { await espera(); var ant = R.getRenderTarget(), lim = R.autoClear; R.autoClear = false; pm._applyGGXFilter(rt, n - 1, n); R.autoClear = lim; R.setRenderTarget(ant); }
+      var rt, R = c.renderer, porPasos = pm._applyGGXFilter && pm._applyPMREM && pm._lodMeshes; if (porPasos) pm._applyPMREM = function () {};
+      function pinta(fn) { var ant = R.getRenderTarget(), lim = R.autoClear; R.autoClear = false; cielo.uniforms.uEnv.value = 1; fn(); cielo.uniforms.uEnv.value = 0; R.autoClear = lim; R.setRenderTarget(ant); }
+      if (!porPasos) pinta(function () { rt = pm.fromScene(es, 0, 0.1, 1200); });
+      else { // cada cara del cielo y cada nivel de desenfoque en su fotograma: todo junto paraba la imagen un segundo
+        rt = pm.fromScene(new THREE.Scene(), 0, 0.1, 1200);
+        var ojo = new THREE.PerspectiveCamera(90, 1, 0.1, 1200), caras = [[1, 0, 1, 0, 0], [0, -1, 0, 1, 0], [1, 0, 0, 0, 1], [1, 0, -1, 0, 0], [0, 1, 0, -1, 0], [1, 0, 0, 0, -1]], lado = pm._cubeSize;
+        for (var k = 0; k < 6; k++) { await espera(); var q = caras[k]; // [up y, up z, mirada]
+           ojo.up.set(0, q[0], q[1]); ojo.lookAt(q[2], q[3], q[4]); rt.viewport.set(k % 3 * lado, k > 2 ? lado : 0, lado, lado); pinta(function () { R.setRenderTarget(rt); R.render(es, ojo); }); }
+        for (var n = 1; n < pm._lodMeshes.length; n++) { await espera(); pinta(function () { pm._applyGGXFilter(rt, n - 1, n); }); }
         rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
       }
       if (c.vigente()) c.scene.environment = rt.texture; pm.dispose(); esfera.geometry.dispose(); return true;
