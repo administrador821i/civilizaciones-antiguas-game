@@ -14,6 +14,14 @@ Experiencia 3D unificada en el navegador (Three.js / WebGL + activos Blender 5.3
 
 ## Contenido unificado
 
+### Partida: Reloj Cósmico y Éxodo
+`Tierra-Civilizaciones-Antiguas-3D.html?partida` convierte el globo en una partida de estrategia. Fundas Babilonia, Guiza, Machu Picchu o Chichén Itzá, mandas expediciones que disuelven la niebla y descubren las otras siete ciudades, entras a pie en cualquiera de ellas, esperas las alineaciones de los astros para subir de era, superas crisis climáticas y lanzas un arca a Marte, Venus o la Luna. Las colonias aparecen también en `Mundos-Habitables.html`.
+
+- Necesita servidor local e internet.
+- Teclas en el globo: Espacio pausa el reloj, 1-9 vuela a cada ciudad, H oculta los paneles, S silencia.
+- La partida se guarda sola en el navegador; «Guardar JSON» y «Cargar JSON» la llevan a otro equipo.
+- Pruebas: `node --test pruebas/partida.test.mjs`. Reglas técnicas: `AGENTS.md`.
+
 ### 11 Civilizaciones Antiguas (Blender 5.3 GLB + LOD)
 Atlántida, Antiguo Egipto (Guiza completa: 3 pirámides, Esfinge pintada `esfinge_perfecta`, pilono, colosos, obeliscos, calzada y palmeras), Machu Picchu (Inca), Babilonia, Atenas, Roma, Tenochtitlán, Chichén Itzá, Angkor Wat, Chang'an y Petra.
 
