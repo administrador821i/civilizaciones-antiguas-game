@@ -251,7 +251,7 @@
   PISTA.y = altura(NAVE.x, NAVE.z) + 0.12;
 
   // ---------- carga (una sola vez por sesión) ----------
-  var NOMBRES = ["cupula", "cupula_grande", "torre_a", "torre_b", "torre_c", "bloque_a", "bloque_b", "ascensor", "torre_control", "modulo_a", "modulo_b", "pasarela", "barrio", "trinchera", "faro", "puente_arco", "bloque_habitacional", "cupula_refugio", "farola_hielo", "oruga", "roca_filo", "roca_cluster", "meseta_hielo", "arco_hielo", "cluster_hielo", "carambanos", "arbol_desnudo_lod1", "torre_ventilacion", "estacion_orugas", "puente", "plataforma", "glaciar_a", "glaciar_b", "cascada_hielo", "iceberg_a", "iceberg_b", "abeto_a", "abeto_b", "abeto_c", "arbol_desnudo", "matorral_a", "matorral_b", "flor_algodon", "roca_a", "roca_b", "roca_c", "roca_d", "aguja_hielo", "bloque_hielo", "acantilado_roca", "farola_hielo"];
+  var NOMBRES = ["cupula", "cupula_grande", "torre_a", "torre_b", "torre_c", "bloque_a", "bloque_b", "ascensor", "torre_control", "modulo_a", "modulo_b", "pasarela", "barrio", "trinchera", "farola_hielo", "oruga", "roca_filo", "roca_cluster", "arbol_desnudo_lod1", "torre_ventilacion", "estacion_orugas", "puente", "plataforma", "glaciar_a", "glaciar_b", "iceberg_a", "iceberg_b", "abeto_a", "abeto_b", "abeto_c", "arbol_desnudo", "matorral_a", "matorral_b", "flor_algodon", "roca_a", "roca_b", "roca_c", "roca_d", "aguja_hielo", "bloque_hielo"];
   var CON_LOD1 = ["abeto_a", "abeto_b", "abeto_c"];
   var texturas = {}, glbs = null;
   function textura(THREE, n, o) {
@@ -460,7 +460,7 @@
         // la casilla nueva aparece ya fundida con la bruma (vBanda: distancias de fundido de su nivel)
         antes: "{ float lf=smoothstep(240.,640.,length(vMundo-cameraPosition)); outgoingLight+=diffuseColor.rgb*vec3(.34,.37,.42)*lf*min(1.,fogColor.b*1.7); } { float fd=.9*smoothstep(vBanda.x,vBanda.y,length(vMundo-cameraPosition)); outgoingLight=mix(outgoingLight,fogColor,fd); }"
     });
-    estado.lejos = window.Gliese163DLejos.crear(THREE, estado, altura, tierraMat);
+    if (window.Gliese163DLejos) estado.lejos = window.Gliese163DLejos.crear(THREE, estado, altura, tierraMat);
     // el mar llega a 6,4 km: la cámara puede alejarse del centro sin ver el borde del disco
     var mar = new THREE.Mesh(yield* anillos(THREE, null, LADO - 4, 6400, 200, true), estado.matAgua); mar.renderOrder = 1; mar.onBeforeRender = estado.reflejar; mar.name = "frio_mar_lejos";
     estado.agua.add(mar);
@@ -1095,7 +1095,7 @@
     c.surfMesh.visible = false;
     // reflejos del entorno: el mismo cielo, una vez (se deja en scene.environment; universo.js lo restaura al salir)
     var es = new THREE.Scene(), pm = new THREE.PMREMGenerator(c.renderer), esfera = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), cielo);
-    es.add(esfera); var rt = pm.fromScene(es, 0, 0.1, 1200);
+    es.add(esfera); var rt = estado.rtCielo = pm.fromScene(es, 0, 0.1, 1200);
     if (c.vigente()) c.scene.environment = rt.texture; pm.dispose(); esfera.geometry.dispose();
     if (c.composer) GT.crearAmbiente(THREE, estado);
     GT.suavizar(estado);
@@ -1159,11 +1159,14 @@
     NAVE: NAVE, INICIO: INICIO, PISTA: PISTA, PUENTE: PUENTE, DISPOSICION: DISPOSICION, TRINCHERA: TRINCHERA, precargar: precargar, altura: altura, hondo: hondo,
     /** monta el planeta en grupo y devuelve los ganchos que usa el planeta (mismo contrato que gliese_trozo) */
     crear: function (THREE, grupo) {
+      ARBOLES = {};
       var estado = { n: 0, nivel: 0, cuadros: 0, ms: 0, cadaSombra: 3, alcance: 1, edificios: [], brotes: 0, avance: 0, previo: 0, matAgua: null, lotes: null };
       var rt = new THREE.WebGLRenderTarget(512, 288, { type: THREE.HalfFloatType, samples: 0 }), MR = new THREE.Matrix4();
       estado.agua = new THREE.Group(); estado.agua.name = "frio_agua";
       estado.agua.userData = { ocultar: [], cada: 2, rt: rt, cuadro: 0 };
       estado.matAgua = materialAgua(THREE, rt, MR);
+      // al salir, universo.js solo libera materiales y geometrías: los destinos de dibujo se sueltan con el agua
+      estado.matAgua.addEventListener("dispose", function () { rt.dispose(); if (estado.rtCielo) estado.rtCielo.dispose(); if (estado.mar.liberar) estado.mar.liberar(); });
       estado.mar = EA.crearMar(THREE, { nivel: AGUA, altura: altura, calma: calmaMar, hielo: hieloMar, rt: rt, MR: MR });
       estado.reflejar = crearReflejo(THREE, estado, rt, MR);
       estado.mar.malla.onBeforeRender = estado.reflejar; estado.mar.malla.renderOrder = 1;

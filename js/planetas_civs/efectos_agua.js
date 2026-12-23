@@ -273,18 +273,20 @@
       return true;
     };
 
+    M.liberar = function () { buf.forEach(function (b) { b.dispose(); }); mapaLejos.dispose(); };
+
     /** cada cuadro: centra la malla en la cámara (salto de 1 m) y reparte un trozo del mapa cercano nuevo */
     M.actualizar = function (camara) {
       if (!camara) return;
       var cx = snap(camara.position.x, 1), cz = snap(camara.position.z, 1);
       M.malla.position.set(cx, o.nivel, cz); U.uCentro.value.set(cx, cz);
       var og = U.uOrigenCerca.value;
-      if (!estado.construyendo && Math.max(Math.abs(cx - og.x), Math.abs(cz - og.y)) > 10) {
+      if (!estado.construyendo && Math.max(Math.abs(cx - og.x), Math.abs(cz - og.y)) > 24) {
         estado.construyendo = true; estado.fila = 0; estado.origen = [snap(cx, 40), snap(cz, 40)];
       }
       if (!estado.construyendo) return;
       var arr = datos[estado.atras];
-      for (var n = 0; n < 6 && estado.fila < S_CERCA; n++, estado.fila++) filaMapa(o, arr, S_CERCA, TAM_CERCA, estado.origen, estado.fila);
+      for (var n = 0; n < 3 && estado.fila < S_CERCA; n++, estado.fila++) filaMapa(o, arr, S_CERCA, TAM_CERCA, estado.origen, estado.fila);
       if (estado.fila >= S_CERCA) { // cambio de mapa: la malla sigue leyendo el anterior hasta que el nuevo está completo
         buf[estado.atras].needsUpdate = true;
         U.uMapaCerca.value = buf[estado.atras]; U.uOrigenCerca.value.set(estado.origen[0], estado.origen[1]);

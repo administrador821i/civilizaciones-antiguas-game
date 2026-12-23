@@ -14,7 +14,7 @@
       tierra: [[0.075, 0.12, 0.03], [0.20, 0.19, 0.10]], mar: [0.008, 0.055, 0.085], aire: [0.28, 0.55, 0.95], nube: [0.86, 0.90, 0.92]
     },
     "gliese-163-d": {
-      llegada: { x: -5, y: 112, z: 232, yaw: 0, pitch: -0.17 }, inicio: { x: -6, z: 78 }, // de frente a la bahía, como la lámina
+      llegada: { x: -5, y: 112, z: 232, yaw: 0, pitch: -0.17 }, inicio: { x: -6, z: 71 }, // de frente a la bahía, como la lámina
       limite: 6000, techo: 540, pisable: 6000, copas: 0, llano: true, // sin límite de 1050 m: el terreno lejano llega a 5 km
 
       tierra: [[0.22, 0.25, 0.30], [0.12, 0.15, 0.20]], mar: [0.03, 0.10, 0.16], aire: [0.18, 0.45, 1.0], nube: [0.97, 0.92, 0.90],
@@ -195,76 +195,36 @@
     var V = function (a) { return new THREE.Vector3(a[0], a[1], a[2]); }, escena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
     var C = P.ciudad, ciudad = C ? crearCiudad(THREE, C) : null;
     var u = { p: { value: 0 }, t: { value: 0 }, asp: { value: 1 }, giro: { value: 0 }, gu: { value: 0 }, ti1: { value: V(P.tierra[0]) }, ti2: { value: V(P.tierra[1]) }, mar: { value: V(P.mar) }, aire: { value: V(P.aire) }, nube: { value: V(P.nube) },
-      eu: { value: new THREE.Vector3(0, 1, 0) }, ef: { value: new THREE.Vector3(0, 0, 1) }, er: { value: new THREE.Vector3(1, 0, 0) }, uh: { value: 0 }, uinc: { value: 0 }, ca: { value: new THREE.Vector2() },
+      eu: { value: new THREE.Vector3(0, 1, 0) }, ef: { value: new THREE.Vector3(0, 0, 1) }, er: { value: new THREE.Vector3(1, 0, 0) }, uh: { value: 0 }, uinc: { value: 0 },
       uK: { value: C ? C.K : 1 }, cov: { value: 1 }, sol: ciudad ? ciudad.sol : { value: new THREE.Vector3(0, 1, 0) }, uB: { value: ciudad ? ciudad.B : new THREE.Vector3(1, 0, 0) }, uT: { value: ciudad ? ciudad.T : new THREE.Vector3(0, 0, 1) }, cb: { value: 0 }, rb: { value: 1.02 }, hu: { value: 1 },
       nub: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) } }; // hasta que llega el mar de nubes, la capa queda vacía
     if (C) precargarNubes(THREE).then(function (t) { if (t && sigue) u.nub.value = t; });
     var fondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: u, depthTest: false, depthWrite: false, vertexShader: "varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,1.,1.); }",
-      fragmentShader: C ? CIUDAD_FONDO_FS : "#ifdef CIUDAD\nuniform vec3 er,eu,ef; uniform float uh,uinc; uniform vec2 ca;\n#define CEN (R*eu)\n#else\n#define CEN vec3(0.,R,0.)\n#endif\n" +
-        "uniform float p,t,asp,giro,gu; uniform vec3 ti1,ti2,mar,aire,nube; varying vec2 v;\n" + RUIDO + [
+      fragmentShader: C ? CIUDAD_FONDO_FS : "uniform float p,t,asp,giro,gu; uniform vec3 ti1,ti2,mar,aire,nube; varying vec2 v;\n" + RUIDO + [
         "float zoom(vec2 q,float L){ float f=floor(L), k=L-f; return mix(fb(q*exp2(f)),fb(q*exp2(f+1.)),k); }", // el detalle crece al acercarse
         "void main(){",
         "  vec2 s=v*vec2(asp,1.)*.52; float cg=cos(giro), sg=sin(giro); s=mat2(cg,-sg,sg,cg)*s;",
-        "#ifdef CIUDAD",
-        "  float h=uh, inc=uinc; vec3 dl=normalize(vec3(s.x+gu,s.y,-1.)); vec3 d=dl.x*er+(dl.y*cos(inc)+dl.z*sin(inc))*eu+(dl.z*cos(inc)-dl.y*sin(inc))*ef;",
-        "#else",
         "  float h=mix(.42,.0012,pow(smoothstep(-.12,.80,p),.55)), inc=mix(.50,.16,smoothstep(0.,.75,p)); vec3 d=normalize(vec3(s.x+gu,s.y,-1.)); d=vec3(d.x,d.y*cos(inc)+d.z*sin(inc),d.z*cos(inc)-d.y*sin(inc));",
-        "#endif",
-        "#ifdef CIUDAD",
-        "  float R=1.+h, b=R*dot(d,eu), c=R*R-1., q=b*b-c; vec3 sol=normalize(-.85*er+.2*eu-.5*ef); float dens=exp(-h/.045), cs=max(dot(d,sol),0.);",
-        "#else",
         "  float R=1.+h, b=R*d.y, c=R*R-1., q=b*b-c; vec3 sol=normalize(vec3(.45,.42,-.8)); float dens=exp(-h/.045), cs=max(dot(d,sol),0.);",
-        "#endif",
         "  vec3 col=vec3(0.); vec2 e=floor(vec2(atan(d.x,-d.z),asin(d.y))*230.); float es=step(.9965,hh(e))*hh(e+3.); col+=vec3(.8,.9,1.)*es*(1.-smoothstep(.0,.5,dens));",
-        "  bool hit=q>0.&&b<0.; float ha=hit?0.:max(length(CEN+d*max(-b,0.))-1.,0.);",
+        "  bool hit=q>0.&&b<0.; float ha=hit?0.:max(length(vec3(0.,R,0.)+d*max(-b,0.))-1.,0.);",
         "  col+=aire*(exp(-ha/.010)*1.1+exp(-ha/.035)*.42)*(.55+.9*cs)*(hit?0.:1.); col=mix(col,mix(aire*1.25+.12,aire*.42,smoothstep(0.,.55,d.y)),dens*(hit?0.:1.));",
-        "#ifdef CIUDAD",
-        "  col+=vec3(.16,.52,1.)*exp(-ha/.007)*1.4*(hit?0.:1.);", // limbo azul, saturado y fino
-        "#endif",
         "  col+=vec3(1.5,1.1,.75)*(pow(cs,900.)*8.+pow(cs,40.)*.25)*(hit?0.:1.);",
-        "  if(hit){ float tt=-b-sqrt(q); vec3 n=CEN+d*tt;",
-        "#ifdef CIUDAD",
-        "    vec2 g=n.xz; float L=clamp(log2(1.6/h),1.,11.);", // ancla fija: la ciudad no resbala con t
-        "#else",
+        "  if(hit){ float tt=-b-sqrt(q); vec3 n=vec3(0.,R,0.)+d*tt;",
         "    vec2 g=vec2(n.x,n.z-t*.012*(h+.02)*6.); float L=clamp(log2(1.6/h),1.,11.);",
-        "#endif",
         "    float co=fb(g*2.6+4.), re=zoom(g,L), r2=zoom(g+3.,L+2.), ti=smoothstep(.47,.53,co+(re-.5)*.22);",
         "    vec3 k=mix(mar*(.8+r2*.5),mix(ti1,ti2,smoothstep(.42,.68,re))*(.55+r2*.9),ti); float nb=smoothstep(.50,.72,zoom(g*1.7+vec2(t*.003,9.),L-.6)*.62+co*.2+zoom(g*1.7+7.,L+1.5)*.22);",
         "    float lz=max(dot(n,sol),0.); k=k*(.25+1.5*lz); k+=vec3(1.,.8,.55)*pow(max(dot(reflect(d,n),sol),0.),60.)*(1.-ti)*(1.-nb)*.9;",
-        "#ifdef CIUDAD",
-        "    vec2 q2=g-ca; float rq=length(q2), aq=atan(q2.y,q2.x);",
-        "    float zona=1.-smoothstep(.030,.040,rq), av=(1.-smoothstep(0.,.0016,abs(fract(aq*2.5465+.5)-.5)*.3927*rq))*zona;", // 16 avenidas radiales
-        "    float an=0.; for(int i=1;i<=5;i++){ an=max(an,1.-smoothstep(0.,.0017,abs(rq-float(i)*.0065))); }", // 5 anillos concéntricos
-        "    float c1=hh(floor(q2*900.)), c2=hh(floor(q2*2400.)+5.);",
-        "    vec3 luz=mix(vec3(1.,.64,.34),vec3(.42,.95,1.),step(.5,c2))*step(.70,c1)*zona*smoothstep(1.4,3.2,L)*(1.-av*.6)*(.55+.45*c2)*1.6;", // manzanas iluminadas
-        "    k=mix(k,vec3(.20,.22,.26)*(.45+.7*lz),zona*.65);",
-        "    k+=vec3(.10,.22,.42)*(1.-lz)*.35;", // penumbra azul a la derecha
-        "    k+=vec3(1.,.55,.25)*max(dot(n,sol),0.)*.40*zona;", // amanecer rasante a la izquierda
-        "    k=mix(k,vec3(.7,.9,1.)*(.35+.9*lz),max(av,an)*.75*(1.-nb));",
-        "    k+=luz*(1.-nb);",
-        "    k=mix(k,mix(vec3(.26,.44,.50),vec3(1.,.74,.68),smoothstep(0.,.7,lz+.15))*(.55+.75*lz)*(.82+.3*r2),nb*.45);",
-        "#else",
         "    k=mix(k,nube*(.55+.75*lz)*(.82+.3*r2),nb*.94);",
-        "#endif",
         "    float ai=1.-exp(-tt*(.55+dens*2.2)); col=mix(k,aire*(.75+.3*cs)+.10*dens,clamp(ai+pow(1.-max(dot(-d,n),0.),5.)*.6,0.,1.)); }",
         // plasma que el aire arranca del morro
         "  float ca_=smoothstep(.10,.26,p)*(1.-smoothstep(.46,.62,p)); if(ca_>0.){ vec2 w=v*vec2(asp,1.)-vec2(0.,-.12); float r=length(w), lo=log(r+.02); vec2 di=w/(r+.001); float f=rr(di*7.+vec2(lo*1.3-t*4.,lo-t*3.))*.6+rr(di*23.+vec2(lo*2.-t*8.,-lo*1.5+t*7.))*.4;",
         "    col+=ca_*(vec3(2.6,.75,.16)*pow(f,3.)*smoothstep(.25,1.1,r)*.50+vec3(1.4,.36,.07)*exp(-r*2.4)*.16); }",
         // mar de nubes: se entra, se atraviesa y se queda ahí hasta que el planeta está montado
         "  float bl=smoothstep(.62,.80,p); if(bl>0.){ vec2 w=v*vec2(asp,1.)-vec2(0.,.05); float r=length(w)+.03, an=atan(w.y,w.x)*1.2732; float z=1.1/r+t*1.7; float f=fb(vec2(cos(an*.7854)*2.4+3.,z*.8))*.5+fb(vec2(sin(an*.7854)*2.4+9.,z*1.7+5.))*.5; f=mix(f,.62,smoothstep(2.,14.,1./r));",
-        "#ifdef CIUDAD",
-        "    vec3 nu=mix(vec3(.20,.40,.46),vec3(1.,.72,.64),smoothstep(.28,.72,f));",
-        "#else",
         "    vec3 nu=mix(nube*vec3(.50,.58,.66),nube*1.06,smoothstep(.28,.72,f));",
-        "#endif",
         "    nu+=vec3(.20,.13,.05)*pow(cs,6.); col=mix(col,nu,bl*mix(smoothstep(.36,.60,f+bl*.42),1.,smoothstep(.72,.84,p))); }",
-        "#ifdef CIUDAD",
-        // lunas: una creciente grande a la izquierda (iluminada por el amanecer) y otra pequeña
-        "  vec2 mv=v*vec2(asp,1.); float m1=length(mv-vec2(-.50,.40))-.16, m2=length(mv-vec2(-.40,.49))-.15;",
-        "  float lun=smoothstep(.004,-.004,m1)*(1.-smoothstep(-.006,.006,m2)), m3=smoothstep(.010,-.004,length(mv-vec2(.56,.62))-.028);",
-        "  col+=(vec3(.82,.86,.94)*lun+vec3(.58,.62,.74)*m3)*(hit?0.:1.);",
-        "#endif",
         "  gl_FragColor=vec4(col*smoothstep(0.,.05,p),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}"
       ].join("\n")
     }));

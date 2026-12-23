@@ -1322,7 +1322,7 @@
       if (estado.composer) [estado.composer.renderTarget1, estado.composer.renderTarget2].forEach(function (r) { r.samples = 0; r.dispose(); });
       estado.cadaSombra = 600; // casi todo es fijo: basta con refrescarla de vez en cuando
       estado.agua.userData.cada = 2;
-    } else if (estado.nivel === 2) { U.uPen.value = 0; if (estado.ambienteU) estado.ambienteU.uAO.value = 0; estado.agua.userData.cada = 3; estado.agua.userData.rt.setSize(640, 360); estado.alcance = 0.7; }
+    } else if (estado.nivel === 2) { U.uPen.value = 0; if (estado.ambienteU) estado.ambienteU.uAO.value = 0; estado.agua.userData.cada = 3; if (estado.agua.userData.rt.width > 640) estado.agua.userData.rt.setSize(640, 360); estado.alcance = 0.7; }
     else { if (estado.ambiente) estado.ambiente.apagar = true; var pr = estado.renderer.getPixelRatio() * 0.75; estado.renderer.setPixelRatio(pr); if (estado.composer) estado.composer.setPixelRatio(pr);
       if (estado.bloom) estado.bloom.setSize(estado.renderer.domElement.width / 2, estado.renderer.domElement.height / 2); }
     suavizar(estado, true);

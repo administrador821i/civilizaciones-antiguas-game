@@ -2960,7 +2960,7 @@
     var isSolarpunkUtopia = isGliese;
     var isBioWorld = isGliese || isKepler;
     var isCalidoArido = (p.id === "sgr-a-arenis");
-    var isFrio = (p.id === "gliese-163-d");
+    var isFrio = p.id === "gliese-163-d" && !!window.Gliese163D;
     var isFullPlanetKit = isBioWorld || isCalidoArido || isProxima || isFrio;
 
     var sky = isFrio ? { top: 0x0b1d3a, hor: 0xb9cfe0, sun: 0xffd2a8, fog: 0xc4d6e2, hemiSky: 0xdfeeff, hemiGnd: 0x9fb4c4 }

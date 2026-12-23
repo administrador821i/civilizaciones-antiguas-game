@@ -100,7 +100,7 @@
     E.base.sol = o.luz.clone();
     // nubes: las volumétricas de EfectosVDB si existen; si no, la versión de billboards de efectos_cielo.js
     var VDB = window.EfectosVDB;
-    if (!VDB && window.EfectosCielo) {
+    if (!(VDB && VDB.TIPOS.nubes) && window.EfectosCielo) {
       var tex = new THREE.TextureLoader().load("assets/blender/gliese_667/trozo/cumulos.webp");
       tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 2;
       E.nubes = window.EfectosCielo.nubes(THREE, { textura: tex, n: 26, radio: 1300, y0: 300, y1: 410, vel: reducido ? 0.4 : 1, sol: E.sol });
@@ -156,7 +156,6 @@
     var luzMar = window.EfectosAgua && window.EfectosAgua.U.uLuz.value;
     if (luzMar) luzMar.setRGB(1, 1, 1).lerp(new THREE.Color(0.10, 0.15, 0.26), noche).multiplyScalar(1 - 0.3 * Math.max(tor, 0.5 * cub));
     if (window.EfectosAgua && o.escena.fog) window.EfectosAgua.U.uNieC.value = o.escena.fog.color;
-    if (window.EfectosVDB) window.EfectosVDB.viento = tor;
     // niebla: el color de día se apaga de noche y se vuelve blanco con la tormenta
     if (o.escena.fog && b.fogC) {
       var k = clamp01(0.9 * tor + 0.25 * cub * (1 - tor)), fn = new THREE.Color(0.035, 0.06, 0.11), fs = new THREE.Color(0.58, 0.63, 0.68).multiplyScalar(0.45 + 0.55 * dia);
@@ -177,9 +176,9 @@
     var c = E.copos, cuantos = Math.round(COPOS * tor + (1 - tor) * 2600 * nie);
     if (c) {
       c.visible = cuantos > 0; c.geometry.setDrawRange(0, cuantos); c.position.copy(cam.position);
-      var u = c.material.uniforms, sinGustos = window.EfectosVDB ? 0 : 1;
+      var u = c.material.uniforms;
       u.uT.value = t; u.uAlto.value = o.renderer.domElement.height * cam.projectionMatrix.elements[5] * 0.5;
-      u.uTor.value = tor; u.uRaf.value = st.raf * sinGustos * (E.reducido ? 0 : 1); u.uViento.value = 0.8 + 6.5 * tor;
+      u.uTor.value = tor; u.uRaf.value = st.raf * (E.reducido ? 0 : 1); u.uViento.value = 0.8 + 6.5 * tor;
       u.uCol.value.setRGB(mezcla(0.96, 0.36, noche), mezcla(0.97, 0.42, noche), mezcla(1, 0.56, noche));
     }
     var viejas = o.viejas && o.viejas(); if (viejas) viejas.visible = false; // los 600 copos de siempre se callan aquí
