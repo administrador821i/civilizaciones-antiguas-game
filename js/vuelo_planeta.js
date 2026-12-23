@@ -19,7 +19,8 @@
       tierra: [[0.22, 0.25, 0.30], [0.12, 0.15, 0.20]], mar: [0.03, 0.10, 0.16], aire: [0.18, 0.45, 1.0], nube: [0.97, 0.92, 0.90],
       // ciudad vista desde el espacio: a (centro de la ciudad, unitario), n0/nf (ángulo de la nadir hacia atrás/llegada), escala = radio en unidades de escena
       // tilt: la cámara cabecea con la altura para que el horizonte quede en el tercio alto (inc = ángulo del horizonte + tilt)
-      ciudad: { a: [0.20, 0.96, -0.20], n0: 0.22, nf: 0.05, hf: 0.03, desp: 0.68, tilt: 0.17, escala: 9, duracion: 14, K: 0.03 }
+      // zoom: tamaño de la ciudad por tramos (p → factor). Se aplica sobre su centro; el sombreador de la placa y las nubes usan el mismo tamaño
+      ciudad: { a: [0.20, 0.96, -0.20], n0: 0.22, nf: 0.05, hf: 0.03, desp: 0.68, tilt: 0.17, escala: 9, duracion: 14, K: 0.03, zoom: [[0.05, 1.8], [0.2, 1.8], [0.35, 1.75], [0.5, 1.5], [0.65, 1.3], [0.72, 1.25], [0.95, 1.25]] }
     }
   };
   var CRUCERO = 38, TURBO = 85, ROCE = 1.95; // m/s, m/s y altura del tren bajo el centro de la nave
@@ -27,6 +28,14 @@
   var CRUCE_MIN = 11; // segundos
   function lim(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function suave(a, b, x) { var t = lim((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+  // la normal de la placa forma 67,5 grados con la dirección hacia la cámara: la placa se ve 22,5 grados sobre su plano
+  var INCL_CIUDAD = 67.5 * Math.PI / 180;
+  var NUBE_MEDIA = "#b4c0c4"; // color medio de la nube: funde el paso al mundo (0,8 s)
+  function envolver(x) { return x - 2 * Math.PI * Math.round(x / (2 * Math.PI)); }
+  function zoomCiudad(Z, p) { // tramos lineales de [p, factor]
+    for (var i = 1; i < Z.length; i++) if (p <= Z[i][0]) { var a = Z[i - 1], b = Z[i]; return a[1] + (b[1] - a[1]) * lim((p - a[0]) / (b[0] - a[0]), 0, 1); }
+    return Z[Z.length - 1][1];
+  }
 
   // ---------- cruce de la atmósfera: se dibuja en su propia escena, ligera, mientras el planeta se monta ----------
   var RUIDO = [
@@ -108,7 +117,7 @@
     "    float tie=rr(gl*4.+vec2(3.,8.)); float tierra=smoothstep(.46,.54,tie+(hh(floor(gl*240.))-.5)*.06);",
     "    vec3 k=mix(mar*(.7+.5*lz),mix(ti1,ti2,smoothstep(.42,.7,tie))*(.4+.9*lz),tierra);",
     "    vec2 g=vec2(dot(n,uB),dot(n,uT))/uK; float rq=length(g), aq=atan(g.y,g.x);",
-    "    float zona=1.-smoothstep(.93,1.02,rq);",
+    "    float zona=(1.-smoothstep(.93,1.02,rq))*(1.-smoothstep(.6,.7,p));", // el suelo bajo la placa se apaga al acercarse: la ciudad 3D lo sustituye y no deja franjas oscuras entre nubes
     "    float an=0.; for(int i=0;i<3;i++){ an=max(an,1.-smoothstep(0.,.008,abs(rq-(.30+float(i)*.27)))); }",
     "    float av=(1.-smoothstep(0.,.012,abs(fract(aq*2.5465+.5)-.5)*.3927*max(rq,.03)))*zona;",
     "    float man=step(.93,hh(floor(g*90.)+1.)), col2=step(.5,hh(floor(g*90.)+9.));",
@@ -143,14 +152,20 @@
     "  vec3 c=texture2D(nub,rot(2.06)*g*(3.9*Z)+vec2(.77,.35)).rgb;",
     "  return a*.56+b*.29+c*.15; }",
     // una capa a radio Rk: la cobertura cv sube o baja el umbral; R densidad, G luz con sombras, B oclusión
-    "vec4 capa(vec3 n, vec3 d, float Rk, float tt, float cv, float Z){",
-    "  vec3 m=mar(vec2(dot(n,uB),dot(n,uT)),Z); float th=.56-.34*cv, a=smoothstep(th,th+.22,m.r);",
-    // la placa de la ciudad se ve bajo las nubes: en su centro hay claro, y el borde sí queda tapado
-    "  a*=mix(1.,mix(.10,1.,smoothstep(.17,.25,length(vec2(dot(n,uB),dot(n,uT))))),hu);",
+    "vec4 capa(vec3 n, vec3 d, float Rk, float tt, float cv, float Z, float vel){",
+    // a la izquierda más muestras por radio: la nube sale nítida donde da el sol de amanecer
+    "  Z*=1.+1.2*smoothstep(0.,-.4,dot(d,er));",
+    "  vec2 g=vec2(dot(n,uB),dot(n,uT)); float rc=length(g)/uK;", // distancia al centro de la placa, en radios de placa
+    "  vec3 m=mar(g+vec2(t*vel,-t*vel*.6),Z); float th=.56-.34*cv, a=smoothstep(th,th+.22,m.r);",
+    // claro del tamaño de la placa: la nube la rodea y tapa su borde en jirones (el ruido de la nube rompe el borde)
+    "  a*=mix(1.,mix(.06,1.,smoothstep(.96,1.12,rc+(m.r-.5)*.5)),hu);",
     "  if(a<.002) return vec4(0.);",
-    // petróleo oscuro en la sombra, gris azulado y crema rosado en la luz; la izquierda más cálida, la derecha azul petróleo
-    "  vec3 dk=vec3(.05,.11,.15), md=vec3(.42,.50,.56), lt=vec3(1.,.86,.80);",
-    "  vec3 cl=mix(mix(dk,md,smoothstep(0.,.5,m.g)),lt,smoothstep(.5,1.,m.g))*(.55+.45*m.b);",
+    // amanecer crema y rosado en la luz de la izquierda; azul petróleo a la derecha; blanco al final
+    "  float iz=smoothstep(.15,-.15,dot(d,er));",
+    "  vec3 cI=mix(mix(vec3(.36,.26,.32),vec3(.86,.56,.56),smoothstep(0.,.55,m.g)),vec3(1.,.88,.76),smoothstep(.55,1.,m.g));",
+    "  vec3 cD=mix(mix(vec3(.08,.18,.23),vec3(.16,.37,.43),smoothstep(0.,.55,m.g)),vec3(.30,.52,.56),smoothstep(.55,1.,m.g));",
+    "  vec3 cl=mix(cD,cI,iz)*(.55+.45*m.b);",
+    "  cl=mix(cl,vec3(.93,.95,.97)*(.62+.38*m.g)*(.75+.25*m.b),smoothstep(.74,.88,p));",
     "  float cs=max(dot(d,sol),0.);",
     "  cl+=vec3(.30,.14,.06)*pow(cs,6.);",
     "  cl=mix(cl,aire*1.1,1.-exp(-tt*.2));",
@@ -159,15 +174,15 @@
     "void main(){",
     "  vec2 s=v*vec2(asp,1.)*.52; float cg=cos(giro), sg=sin(giro); s=mat2(cg,-sg,sg,cg)*s;",
     "  vec3 dl=normalize(vec3(s.x+gu,s.y,-1.)); vec3 d=dl.x*er+(dl.y*cos(uinc)+dl.z*sin(uinc))*eu+(dl.z*cos(uinc)-dl.y*sin(uinc))*ef;",
-    "  float R=1.+uh, Z=clamp(sqrt(.10/max(uh,.001)),1.,3.), b=R*dot(d,eu);",
+    "  float R=1.+uh, Z=mix(2.4,3.4,smoothstep(.30,.04,uh)), b=R*dot(d,eu);", // muestreo alto también lejos: la nube no se ve ampliada
     // capa baja (1.014): la niebla de nubes sobre el mar, siempre
     "  vec4 A=vec4(0.);",
     "  float qa=b*b-(R*R-1.014*1.014);",
-    "  if(qa>0.&&b<0.){ float tt=-b-sqrt(qa); vec3 n=normalize(R*eu+d*tt); A=capa(n,d,1.014,tt,cov,Z); }",
+    "  if(qa>0.&&b<0.){ float tt=-b-sqrt(qa); vec3 n=normalize(R*eu+d*tt); A=capa(n,d,1.014,tt,cov,Z,.006); }",
     // capa alta (rb): jirones que pasan junto a la cámara; solo mientras el planeta se acerca
     "  vec4 B=vec4(0.);",
     "  if(cb>0.){ float qb=b*b-(R*R-rb*rb); if(qb>0.&&b<0.){ float tb=-b-sqrt(qb); vec3 nb=normalize(R*eu+d*tb);",
-    "    B=capa(nb,d,rb,tb,cb,Z*.7); } }",
+    "    B=capa(nb,d,rb,tb,cb,Z*.7,.02); } }",
     // composición de atrás adelante: la capa alta va por delante
     "  float al=B.a+A.a*(1.-B.a); vec3 cc=al>0.?(B.rgb*B.a+A.rgb*A.a*(1.-B.a))/al:vec3(0.);",
     "  gl_FragColor=vec4(cc,al);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}"
@@ -274,7 +289,7 @@
       fragmentShader: "uniform float t,ca; varying vec2 q; varying vec3 n,w;\n" + RUIDO + "\nvoid main(){ float a=q.x*6.2831, k=q.y; vec2 c=vec2(cos(a),sin(a))*3.; float f=rr(vec2(c.x*2.+c.y,k*5.-t*11.))*.6+rr(vec2(c.y*4.-c.x,k*14.-t*23.))*.4, bo=pow(1.-abs(dot(n,w)),1.6); float I=ca*(1.-smoothstep(.15,1.,k))*(bo*.8+.12)*smoothstep(.25,.75,f); gl_FragColor=vec4(mix(vec3(1.5,.32,.05),vec3(2.2,1.5,.9),pow(1.-k,5.))*I*.45,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}"
     }));
     nav.add(onda);
-    var G = new THREE.Matrix4(), Tm = new THREE.Matrix4(), Fm = new THREE.Matrix4(), Rx = new THREE.Matrix4(), Rz = new THREE.Matrix4(), Sc = new THREE.Matrix4(), Sh = new THREE.Matrix4(), G2 = new THREE.Matrix4(), N = new THREE.Vector3(), EF = new THREE.Vector3(), ER = new THREE.Vector3();
+    var G = new THREE.Matrix4(), Ti = new THREE.Matrix4(), Tm = new THREE.Matrix4(), Fm = new THREE.Matrix4(), Rx = new THREE.Matrix4(), Rz = new THREE.Matrix4(), Sc = new THREE.Matrix4(), Sh = new THREE.Matrix4(), G2 = new THREE.Matrix4(), N = new THREE.Vector3(), EF = new THREE.Vector3(), ER = new THREE.Vector3();
     return {
       escena: escena, cam: cam,
       pintar: function (R) { // fondo y ciudad; luego la nave sobre una profundidad limpia
@@ -286,8 +301,9 @@
         // la ciudad empieza a la izquierda del centro y se acerca a él; la nave no la tapa al principio
         var gu = guino + (C ? C.desp * (1 - suave(-0.12, 0.8, p)) : 0); // nubes: entran hacia 6.9 km, tapan la ciudad de 1.6 a 0.3 km y se abren al final; los jirones altos se van al acercarse
         // cobertura alta de 103 a 18 km (0.78); se abre al final
-        u.hu.value = 1 - suave(0.4, 0.6, p); // claro sobre la placa solo mientras se ve desde arriba; de 1 km en adelante es niebla
-        u.cov.value = C ? 0.78 * (1 - suave(0.9, 0.99, p)) : 1; u.cb.value = C ? 0.45 * suave(0.45, 0.6, p) * (1 - suave(0.8, 0.9, p)) : 0; u.p.value = p; u.t.value = t; u.asp.value = asp; u.giro.value = -giro * 0.35; u.gu.value = gu; onda.material.uniforms.ca.value = ca * (C ? 0.35 : 1); brasa.intensity = ca * 90 * (0.8 + 0.2 * Math.sin(t * 31));
+        u.hu.value = 1 - suave(0.66, 0.74, p); // claro sobre la placa (del tamaño de la placa) hasta casi 4 km: la ciudad asoma sobre las nubes a 7 km
+        // jirones de 103 a 7 km; se cierran de 5 a 1,6 km y ya no se abren hasta el mundo
+        u.cov.value = C ? 0.78 + 0.5 * suave(0.6, 0.76, p) : 1; u.cb.value = C ? 0.45 * suave(0.45, 0.6, p) * (1 - suave(0.8, 0.9, p)) : 0; u.p.value = p; u.t.value = t; u.asp.value = asp; u.giro.value = -giro * 0.35; u.gu.value = gu; onda.material.uniforms.ca.value = ca * (C ? 0.35 : 1); brasa.intensity = ca * 90 * (0.8 + 0.2 * Math.sin(t * 31));
         nave.position.set(Math.sin(t * 0.7) * 0.25 - giro * 1.4 + Math.sin(t * 47) * tie, -1.5 + Math.sin(t * 0.9) * 0.18 + Math.cos(t * 53) * tie, -12.5); nave.rotation.set(0.10 + ca * 0.16 + Math.sin(t * 39) * tie * 0.12, -guino * 0.7, giro + Math.sin(t * 1.1) * 0.05, "YXZ");
         onda.position.copy(nave.position); onda.rotation.copy(nave.rotation);
         cam.position.set(Math.sin(t * 43) * tie * 0.6, Math.cos(t * 37) * tie * 0.6, 0); cam.aspect = asp; cam.updateProjectionMatrix();
@@ -305,10 +321,16 @@
           var ci = Math.cos(inc), si = Math.sin(inc);
           Rx.set(1, 0, 0, 0, 0, ci, -si, 0, 0, si, ci, 0, 0, 0, 0, 1);
           Rz.makeRotationZ(-u.giro.value); var esc = C.escala * (1 + 0.35 * suave(0.55, 0.7, p)); Sc.makeScale(esc, esc, esc); // la ciudad crece hasta ~60 % del ancho hacia 6.9 km
-          G.copy(Sc).multiply(Rz).multiply(Rx).multiply(Fm).multiply(Tm);
+          // zoom y vuelco alrededor del centro c0 de la placa (marco de cámara, antes de Rx): la normal queda a 67,5 grados del rayo, la torre se ve de perfil
+          var zm = zoomCiudad(C.zoom, p), c0y = A.dot(N) - R, c0z = A.dot(EF), dn = envolver(Math.atan2(-sn, cs) - Math.atan2(-c0z, -c0y));
+          var fi = envolver((dn < 0 ? -INCL_CIUDAD : INCL_CIUDAD) - dn), cf = Math.cos(fi), sf = Math.sin(fi);
+          Ti.set(zm, 0, 0, 0, 0, zm * cf, -zm * sf, c0y - zm * (cf * c0y - sf * c0z), 0, zm * sf, zm * cf, c0z - zm * (sf * c0y + cf * c0z), 0, 0, 0, 1);
+          u.uK.value = C.K * zm; // placa del sombreador y claro de las nubes: el mismo tamaño que la ciudad
+          G.copy(Sc).multiply(Rz).multiply(Rx).multiply(Ti).multiply(Fm).multiply(Tm);
           // desplazamiento del marco (igual que s.x+gu del sombreador) como cizalla de la ciudad: la nave sigue centrada
           Sh.set(1, 0, gu, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); G.premultiply(Sh);
           ciudad.g.matrix.copy(G); ciudad.g.matrixWorldNeedsUpdate = true;
+          ciudad.g.visible = p < 0.78; // cuando la nube la cubre del todo, la ciudad no vuelve a aparecer
           // la luz de la ciudad es el mismo sol que el sombreador del fondo, pasado a coordenadas de escena
           G2.copy(Rz).multiply(Rx).multiply(Fm); sunC.position.copy(ciudad.sol.value).applyMatrix4(G2).multiplyScalar(10);
         }
@@ -349,7 +371,7 @@
   function iniciar(c) {
     var THREE = c.THREE, P = PLANETAS[c.id], S = c.state, dom = c.dom, cam = c.camera, W = null, nave = null, raiz = null, humo = null;
     var fase = "cruce", t = 0, p = 0, cuadro = 0, v = 0, vel = new THREE.Vector3(), pos = new THREE.Vector3(P.llegada.x, P.llegada.y, P.llegada.z), giro = 0, yaw = P.llegada.yaw, inc = P.llegada.pitch, guino = 0;
-    var tf = 0, velo = 0, camP = new THREE.Vector3(), mira = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), eu = new THREE.Euler(0, 0, 0, "YXZ"), normal = new THREE.Vector3(0, 1, 0), rota = false, humea = 0, cartel = null, avisado = 0, mandos = 0, primera = true;
+    var tf = 0, velo = 0, fundido = 0, camP = new THREE.Vector3(), mira = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), eu = new THREE.Euler(0, 0, 0, "YXZ"), normal = new THREE.Vector3(0, 1, 0), rota = false, humea = 0, cartel = null, avisado = 0, mandos = 0, primera = true;
     var cruce = crearCruce(THREE, P, c.crearNave(1, false), c.entorno);
     cartel = document.createElement("div"); cartel.id = "uni-vuelo";
     cartel.style.cssText = "position:absolute;left:50%;bottom:46px;transform:translateX(-50%);z-index:18;pointer-events:none;display:none;padding:5px 14px;border-radius:12px;background:rgba(4,9,20,.62);border:1px solid rgba(94,234,212,.4);font:11.5px/1.45 ui-monospace,Consolas,monospace;color:#e0f2fe;text-align:center;width:max-content;max-width:min(860px,94vw);box-sizing:border-box";
@@ -367,6 +389,7 @@
       var e = fase === "vuelo" ? 0.35 + v / 45 : 0.12; nave.userData.thrusters.forEach(function (o, i) { o.visible = fase === "vuelo"; o.material.opacity = i % 2 ? 0.95 : 0.6; o.scale.set(0.9, e + Math.sin(t * 27 + i) * 0.08, 0.9); });
     }
     function entrar() { // el mundo está listo: aparece lejos y en alto
+      if (P.ciudad) { fundido = 0.8; velar(1, NUBE_MEDIA); } // la nube se abre sobre el mundo: sin salto, con un fundido del color medio de la nube
       fase = "vuelo"; tf = 0; velo = 1; v = CRUCERO; S.surfYaw = yaw; S.surfPitch = inc; S.surfScrollVel = 0; /* montar la superficie los cambia */ cruce.cerrar(); cruce = null; dom.vrHud.style.display = "none"; cam.near = 0.8; cam.fov = 58; cam.updateProjectionMatrix(); primera = true; cartel.style.display = ""; mandos = t;
       c.aviso("Estás pilotando la Horizonte-I", "Lleva la nave hasta la ciudad y aterriza donde quieras");
     }
@@ -460,6 +483,7 @@
           return;
         }
         if (velo > 0) { velo = Math.max(0, velo - dt / 2.2); if (!P.ciudad) velar(velo * velo); }
+        if (fundido > 0) { fundido = Math.max(0, fundido - dt); velar(fundido / 0.8); }
         if (fase === "vuelo") volar(dt);
         else if (fase === "posada") {
           a.set(-Math.sin(yaw), 0, -Math.cos(yaw)); var delante = -(a.x * normal.x + a.z * normal.z) / normal.y, de = (Math.cos(yaw) * normal.x - Math.sin(yaw) * normal.z) / normal.y, s = Math.min(1, dt * 5);

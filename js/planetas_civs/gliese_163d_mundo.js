@@ -45,6 +45,7 @@
     { m: "bloque_habitacional", x: 96, z: -14, r: 7, h: 13, rot: 0 }, { m: "bloque_habitacional", x: 120, z: -16, r: 7, h: 13, rot: 0 }, { m: "bloque_habitacional", x: 138, z: -14, r: 7, h: 13, rot: 0 },
     { m: "bloque_habitacional", x: 172, z: -62, r: 7, h: 13, rot: 0 }, { m: "bloque_habitacional", x: 172, z: -92, r: 7, h: 13, rot: 0 },
     { m: "ascensor", x: 106, z: -96, r: 26, h: 700, rot: 0 },
+    { m: "torre_c", x: 156.2, z: -140, r: 8.6, h: 36, rot: 3.14, esc: 0.62, f1: 1.12 },
     // ronda 3: densidad de la península. Huellas comprobadas con los GLB; r = radio que circunscribe la huella; f1 1,12 aplana solo la huella
     { m: "torre_b", x: 148.9, z: -46.2, r: 11.7, h: 60.7, rot: 0.22, esc: 0.82, f1: 1.12 }, { m: "torre_b", x: 152.5, z: -103.2, r: 7.9, h: 40.7, rot: 1.54, esc: 0.55, f1: 1.12 }, { m: "torre_b", x: 63, z: -108.7, r: 9.6, h: 49.6, rot: 4.98, esc: 0.67, f1: 1.12 },
     { m: "torre_b", x: 50.7, z: -13.9, r: 7.7, h: 40.0, rot: 3, esc: 0.54, f1: 1.12 }, { m: "torre_c", x: 85.3, z: -140.5, r: 11.4, h: 47.6, rot: 4.63, esc: 0.82, f1: 1.12 }, { m: "torre_c", x: 100.3, z: -22, r: 10.5, h: 43.5, rot: 3.17, esc: 0.75, f1: 1.12 },
@@ -305,7 +306,7 @@
       var x0 = FX[i], x1 = FX[i + 1], z0 = FZ[j], z1 = FZ[j + 1], fina = false, orilla = false;
       for (var x = x0; x <= x1; x += 8) for (var z = z0; z <= z1; z += 8) { if (Math.abs(costaD(x, z)) < 12) orilla = true; if (aObra(x, z) < 12 || aSenda(x, z) < 6) fina = true; }
       var monte = false; for (x = x0; x <= x1 && !monte; x += 16) for (z = z0; z <= z1 && !monte; z += 16) if (pesoMontana(x, z) > 0.02) monte = true;
-      var paso = orilla ? 2 : fina ? 3 : monte ? 6 : 9; // orilla 2 m, ciudad 3 m, monte 6 m, llano lejano 9 m (sin relieve fino)
+      var paso = orilla ? 2 : fina ? 4 : monte ? 6 : 9; // orilla 2 m, ciudad 4 m (con la ciudad densa, 3 m superaba el presupuesto de triángulos), monte 6 m, llano lejano 9 m
       geos.push(yield* losetaSuelo(THREE, tramo(x0, x1, paso), tramo(z0, z1, paso)));
     }
     return geos.length === 1 ? geos[0] : fundir(THREE, geos);
@@ -374,9 +375,10 @@
     var tierra = new THREE.Mesh(geo, GT.vestir(THREE, new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.5 }), {
       id: "c163lejos", vCab: "varying vec3 vNW;", vCue: "vNW=normalize(mat3(modelMatrix)*normal);", cab: "varying vec3 vNW;",
       // normal por píxel: relieve fino con gradiente de ruido, más marcado en laderas (la malla lejana tiene 3-4 m de paso)
-      normal: "{ vec2 q=vMundo.xz*.9; float e=.15; float h0=rr(q); vec2 gq=vec2(rr(q+vec2(e,0.))-h0,rr(q+vec2(0.,e))-h0)/e; float st=1.-smoothstep(.75,.95,normalize(vNW).y); vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz); nw=normalize(nw+vec3(gq.x,0.,gq.y)*(.03+.06*st)); normal=normalize((viewMatrix*vec4(nw,0.)).xyz); }",
+      normal: "{ vec2 q=vMundo.xz*.9; float e=.15; float h0=rr(q); vec2 gq=vec2(rr(q+vec2(e,0.))-h0,rr(q+vec2(0.,e))-h0)/e; float st=1.-smoothstep(.75,.95,normalize(vNW).y); vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz); nw=normalize(nw+vec3(gq.x,0.,gq.y)*(.012+.03*st)); normal=normalize((viewMatrix*vec4(nw,0.)).xyz); }",
       // misma regla que el suelo: nieve por pendiente y ruido a cualquier altura; roca oscura solo en caras empinadas
-      color: "float nv=normalize(vNW).y; float rn=rr(vMundo.xz*.03)*.5+rr(vMundo.xz*.2)*.5;" +
+      // ruido solo de baja frecuencia: el de 5 m dejaba rayas oscuras en las laderas lejanas
+      color: "float nv=normalize(vNW).y; float rn=rr(vMundo.xz*.03)*.7+rr(vMundo.xz*.08)*.3;" +
         // nieve en todo el monte (mismo albedo que el suelo cercano para que no haya corte); roca solo en aristas muy empinadas
         "float sn=smoothstep(.26,.46,nv+(rn-.5)*.35); vec3 roca=vec3(.17,.16,.16)*mix(.8,1.2,rn);" +
         "diffuseColor.rgb=mix(roca,vec3(.74,.77,.80)*mix(.95,1.02,rn),sn);",
@@ -617,9 +619,12 @@
       });
       var lote = { tipo: t, cupo: n, casillas: GT.encasillar({ m: mArr, c: cArr }, 24), vivas: [], roca: false, menuda: false, guarda: 60, alcance: 420 };
       lote.niveles = [{ d: Infinity, im: mallaCiudad(THREE, M, partes, n) }];
-      lote.niveles[0].im.forEach(function (im) { im.receiveShadow = true; g.add(im); });
+      // fuera del reflejo del agua: la ciudad ocupa casi todo el presupuesto de triángulos y el reflejo la dibujaba otra vez
+      lote.niveles[0].im.forEach(function (im) { im.receiveShadow = true; g.add(im); estado.agua.userData.ocultar.push(im); });
       // sombra: las mismas piezas; moverSombra() llena las casillas cercanas al sol y onBeforeShadow fija el número
-      lote.sombra = mallaCiudad(THREE, M, partes, n);
+      // la sombra no se ve de cerca: usa la malla agrupada (celdas de 60) para no pagar dos veces los triángulos
+      var partesSombra = partes.map(function (pt) { return { nombre: pt.nombre, mat: pt.mat, geo: pt.sombra || (pt.sombra = pt.geo.index ? GT.agrupar(THREE, pt.geo, 60) : pt.geo) }; });
+      lote.sombra = mallaCiudad(THREE, M, partesSombra, n);
       lote.sombra.forEach(function (im, j) {
         im.castShadow = !/^(vidrio|luz)/.test(partes[j].mat); im.receiveShadow = true;
         im.onBeforeShadow = function () { im.count = lote.nSombra || 0; }; im.onAfterShadow = function () { im.count = 0; }; g.add(im);
@@ -630,7 +635,7 @@
   }
   /** muelle: borde de hormigón de 1,5 m sobre el agua pegado a la orilla real (no a la polilínea) y pantalanes */
   function muelle(THREE, M, estado) {
-    var TOP = AGUA + 1.5, BOT = AGUA - 3, PL = AGUA + 1.25, pos = [], nor = [], ao = [], uv = [], S = [], i, k, c;
+    var TOP = AGUA + 1.5, BOT = AGUA - 3, PL = AGUA + 1.25, pos = [], nor = [], ao = [], uv = [], S = [], i, k;
     // orilla suave: Catmull-Rom sobre la polilínea del sur del mar (del glaciar a la punta de la ciudad)
     var C = GT.curva(COSTA.slice(6, 17), false, 16);
     C.forEach(function (c0) {
@@ -732,8 +737,8 @@
     function pon(t, x, z, h, s) { (L[t] || (L[t] = [])).push({ x: x, y: h, z: z, s: s, ry: R() * 6.283 }); }
     var i, x, z, dm, h;
     // bosquecillos de abetos (centro y radio): tierra firme, fuera de edificios, caminos y del campo de visión central
-    // [30,122] a la derecha de la vista objetivo; [-40,12] detrás de las cúpulas, en la orilla sur del estrecho
-    var BOSQUES = [[-55, 96, 16], [42, 104, 16], [150, 92, 20], [166, 44, 16], [-98, 22, 16], [92, 128, 14], [30, 122, 10], [-40, 12, 7]];
+    // [38,92] a la derecha abajo de la vista objetivo; [-72,16] detrás de la cúpula grande, fuera del cono de la vista glaciar
+    var BOSQUES = [[-55, 96, 16], [42, 104, 16], [150, 92, 20], [166, 44, 16], [-98, 22, 16], [92, 128, 14], [38, 92, 8], [-72, 16, 6]];
     for (var b = 0; b < BOSQUES.length; b++) {
       var cuenta = 0;
       for (i = 0; i < 4000 && cuenta < 40; i++) {
@@ -848,16 +853,14 @@
     GT.RUIDO_GLSL,
     "float fbm(vec2 p){ float a=0.,w=.5; for(int i=0;i<4;i++){ a+=w*rr(p); p=p*2.03+vec2(17.1,9.3); w*=.5; } return a/.9375; }",
     "float hsh(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }",
-    // luna o planeta visto como disco: terminador nítido desde el sol; la cara en sombra se funde con el cielo.
-    // La luna grande usa la textura horneada (cráteres y mares); las pequeñas siguen por celdas
+    // luna como disco con la textura ya iluminada (luz rasante del render de luna.webp): la cara en sombra es azul
+    // del cielo y no se vuelve a sombrear aquí. El borde se funde un poco con el azul
     "vec4 lunaFoto(vec3 d, vec3 C, float R){ float f=step(0.,dot(d,C)); vec3 e1=normalize(cross(C,vec3(0.,1.,0.))), e2=-normalize(cross(C,e1));",
     "  vec2 p=vec2(dot(d,e1),dot(d,e2))/R; float rp=length(p); if(rp>1.02||f<.5) return vec4(0.);",
     "  float m=1.-smoothstep(.96,1.,rp);",
-    "  vec3 n=p.x*e1+p.y*e2-sqrt(max(1.-min(rp*rp,1.),0.))*C; float sh=smoothstep(-.12,.22,dot(n,normalize(uSolDir)));",
-    "  vec3 alb=textureLod(tLuna,p*.5+.5,0.).rgb;",
-    "  vec3 lc=alb*(.14+.95*sh);",
-    "  lc=mix(lc,vec3(.36,.52,.68),smoothstep(.75,1.,rp)*.45*(1.-.5*sh));",
-    "  return vec4(lc,m*mix(.45,1.,sh)); }",
+    "  vec3 lc=textureLod(tLuna,p*.5+.5,0.).rgb;",
+    "  lc=mix(lc,vec3(.36,.52,.68),smoothstep(.80,1.,rp)*.35);",
+    "  return vec4(lc,m); }",
     "vec4 luna(vec3 d, vec3 C, float R, float s){ float f=step(0.,dot(d,C)); vec3 e1=normalize(cross(C,vec3(0.,1.,0.))), e2=-normalize(cross(C,e1));",
     "  vec2 p=vec2(dot(d,e1),dot(d,e2))/R; float rp=length(p); if(rp>1.02||f<.5) return vec4(0.);",
     "  float m=1.-smoothstep(.96,1.,rp);",
@@ -923,12 +926,18 @@
     "  float tramo=.55+.45*sin(rg*13.+1.3)*sin(rg*5.1);",
     "  float surco=.5+.5*sin(rg*74.); surco=mix(.5,surco,1.-smoothstep(.2,.45,fwidth(rg)*74.));",
     "  float cs2=smoothstep(1.72-w,1.72+w,rg)*(1.-smoothstep(1.76-w,1.76+w,rg));",
-    "  float anillo=clamp((dentro*(.10+.26*tramo)*(.45+.55*surco)+cs2*.22)*vis,0.,.5);",
-    // la división de Cassini se aclara: un negro puro se leía como un trazo de alambre
-    "  vec3 anC=mix(vec3(.86,.80,.66),vec3(.42,.36,.28),cs2)*(.45+.55*lit);",
-    "  col=mix(col,anC,anillo*step(qr.y,0.));",
+    // opacidad ~.75 donde la cinta es densa y ~.4 en los surcos; la división es crema claro, sin trazos negros
+    "  float dens=clamp(tramo*(.7+.3*surco)-cs2*.35,0.,1.);",
+    "  float anillo=clamp(dentro*(.40+.35*dens)*vis,0.,.75);",
+    "  vec3 anC=mix(vec3(.86,.81,.71),vec3(.64,.60,.54),cs2)*(.55+.45*lit);",
+    // sombra de los anillos sobre el disco: la banda se proyecta hacia el lado contrario al sol
+    "  vec2 sp=vec2(dot(sol,e1),dot(sol,e2)); vec2 qs=q-sp*.35;",
+    "  vec2 qsr=vec2(qs.x*.94+qs.y*.34,-qs.x*.34+qs.y*.94); float rgs=length(vec2(qsr.x,qsr.y*3.4));",
+    "  float sombra=smoothstep(1.22,1.26,rgs)*(1.-smoothstep(2.0,2.04,rgs))*.6;",
+    "  pc*=1.-sombra;",
+    "  col=mix(col,anC,anillo*step(0.,qr.y));",
     "  col=mix(col,pc,disco);",
-    "  col=mix(col,anC*(.85+.15*lit),anillo*step(0.,qr.y));",
+    "  col=mix(col,anC*(.9+.1*lit),anillo*step(qr.y,0.));",
     // nubes fotográficas (banda 360 x 0..45 grados con alfa). Van delante del gigante y los anillos solo en su parte
     // baja: sobre el disco alto del gigante la alfa se corta para que el planeta quede delante. El azimut se gira con
     // el desplazamiento .294 para que el montón alto quede a la izquierda (tapa los anillos) y otro a la derecha
@@ -941,9 +950,10 @@
     "  float na=nb.a*smoothstep(-.01,.06,y)*(1.-smoothstep(.5,.9,vN));",
     "  na*=1.-disco*smoothstep(.2,.28,y);",
     "  col=mix(col,nC,na*.92);",
-    // lunas: una grande arriba a la derecha con terminador; textura lunar horneada; dos pequeñas lejanas
-    // a 13 grados de altura: con el cabeceo de la cámara de la pose objetivo, una luna más alta queda cortada arriba
-    "  vec4 l1=lunaFoto(d,normalize(vec3(.53,.225,-.817)),.095); col=mix(col,l1.rgb,l1.a);",
+    // lunas: la grande arriba a la derecha, a 19 grados de altura, por encima de la torre de la pose objetivo;
+    // la pequeña a su izquierda y más abajo (14 grados, 8 de altura) queda en el cielo libre sobre el mar
+    "  vec4 l1=lunaFoto(d,normalize(vec3(.556,.326,-.765)),.095); col=mix(col,l1.rgb,l1.a);",
+    "  vec4 l4=lunaFoto(d,normalize(vec3(.240,.139,-.961)),.028); col=mix(col,l4.rgb,l4.a);",
     "  vec4 l2=luna(d,normalize(vec3(-.62,.33,-.71)),.018,4.2); col=mix(col,l2.rgb,l2.a*uLunas);",
     "  vec4 l3=luna(d,normalize(vec3(.30,.55,-.78)),.022,6.1); col=mix(col,l3.rgb,l3.a*uLunas);",
     // estrellas solo muy tenues y por encima de y .6 (de día no deben verse grandes)
