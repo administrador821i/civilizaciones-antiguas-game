@@ -156,6 +156,7 @@
     var luzMar = window.EfectosAgua && window.EfectosAgua.U.uLuz.value;
     if (luzMar) luzMar.setRGB(1, 1, 1).lerp(new THREE.Color(0.10, 0.15, 0.26), noche).multiplyScalar(1 - 0.3 * Math.max(tor, 0.5 * cub));
     if (window.EfectosAgua && o.escena.fog) window.EfectosAgua.U.uNieC.value = o.escena.fog.color;
+    if (window.EfectosVDB) window.EfectosVDB.viento = tor;
     // niebla: el color de día se apaga de noche y se vuelve blanco con la tormenta
     if (o.escena.fog && b.fogC) {
       var k = clamp01(0.9 * tor + 0.25 * cub * (1 - tor)), fn = new THREE.Color(0.035, 0.06, 0.11), fs = new THREE.Color(0.58, 0.63, 0.68).multiplyScalar(0.45 + 0.55 * dia);

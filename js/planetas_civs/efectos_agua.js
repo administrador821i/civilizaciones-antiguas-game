@@ -296,11 +296,11 @@
 
   // ---------- cascadas: lámina de agua que cae, gotas y bruma ----------
   var CASCADA_VERT = "varying vec2 vU; varying float vD; void main(){ vU=uv; vec4 p=modelViewMatrix*vec4(position,1.); vD=-p.z; gl_Position=projectionMatrix*p; }";
-  var CASCADA_FRAG = "uniform float uT,uNie; uniform vec3 uCol,uLuz,uAmb; varying vec2 vU; varying float vD;\n" + RUIDO + "\n" +
+  var CASCADA_FRAG = "uniform float uT,uNie; uniform vec3 uCol,uLuz,uAmb,uNieC; varying vec2 vU; varying float vD;\n" + RUIDO + "\n" +
     "void main(){ float x=vU.x*9.; float f=rr(vec2(x*2.6,vU.y*.20-uT*1.5))*.45+rr(vec2(x*6.1+3.,vU.y*.42-uT*2.6))*.35+rr(vec2(x*.8,vU.y*.5-uT*2.2))*.2; float le=smoothstep(50.,190.,vD); f=mix(f,.16+.52*rr(vec2(x*1.1+vU.y*.02,vU.y*.05-uT*.9)),le);" +
     " float bo=(rr(vec2(vU.x*7.,vU.y*.18-uT*.35))-.5)*.34; float b=smoothstep(.02,.24,vU.x+bo)*smoothstep(.98,.76,vU.x+bo)*smoothstep(0.,1.2,vU.y);" +
     " vec3 c=mix(uCol,uLuz,smoothstep(.28,.68,f)); float a=b*mix(mix(.45,.96,smoothstep(.2,.6,f)),.95,le);" +
-    " float n=1.-exp(-vD*vD*uNie*uNie); c=mix(c,vec3(.62,.70,.74),n); gl_FragColor=vec4(c*uAmb,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}";
+    " float n=1.-exp(-vD*vD*uNie*uNie); c=mix(c*uAmb,uNieC,n); gl_FragColor=vec4(c,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}";
   /** lámina de la cascada: ancho y alto en m; (x,z) es la cara del muro; (nx,nz) apunta hacia el mar; base = altura del agua */
   function crearCascada(THREE, o) {
     var n = Math.max(1, Math.round(o.ancho / 3)), tx = -o.nz, tz = o.nx, ps = [], us = [], ix = [];
@@ -319,7 +319,7 @@
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(ps, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(us, 2)); geo.setIndex(ix);
-    var mat = new THREE.ShaderMaterial({ uniforms: { uT: U.uT, uNie: U.uNie, uAmb: U.uLuz, uCol: { value: new THREE.Color(o.color != null ? o.color : 0x6b8a8c) }, uLuz: { value: new THREE.Color(o.luz != null ? o.luz : 0xe6e6d9) } },
+    var mat = new THREE.ShaderMaterial({ uniforms: { uT: U.uT, uNie: U.uNie, uAmb: U.uLuz, uNieC: U.uNieC, uCol: { value: new THREE.Color(o.color != null ? o.color : 0x6b8a8c) }, uLuz: { value: new THREE.Color(o.luz != null ? o.luz : 0xe6e6d9) } },
       transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: CASCADA_VERT, fragmentShader: CASCADA_FRAG });
     var m = new THREE.Mesh(geo, mat); m.renderOrder = 3; m.name = "efectos_cascada"; m.frustumCulled = false;
     var g = new THREE.Group(); g.name = "efectos_cascada_grupo"; g.add(m); return g;

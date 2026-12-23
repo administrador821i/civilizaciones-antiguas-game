@@ -77,13 +77,13 @@
     // tipo: radio y alto del GLB a escala 1
     var T = { torre_b: [12.5, 79], torre_c: [12, 61], bloque_a: [8.6, 24.1], bloque_b: [8.2, 16.1], barrio: [17.5, 18] }, R = GT.azar(1637), out = [];
     var FIJOS = [[100, -214, 21], [0, -138, 19], [PUENTE.x, PUENTE.z, 9]];
-    [[CENTRO, 100, -214, 80, [["torre_b", 11, 0.62, 0.9], ["torre_c", 13, 0.55, 0.85], ["barrio", 5, 0.6, 0.75], ["bloque_a", 26, 0.6, 1.1], ["bloque_b", 40, 0.45, 0.95]]],
-      [VERDE, 4, -170, 60, [["torre_c", 7, 0.45, 0.62], ["torre_b", 3, 0.42, 0.55], ["bloque_a", 10, 0.6, 0.95], ["bloque_b", 18, 0.5, 0.85]]],
-      [FRENTE, 42, -47, 34, [["bloque_a", 4, 0.5, 0.6], ["bloque_b", 12, 0.45, 0.7]]],
-      [ESTE, 126, -122, 44, [["torre_c", 5, 0.5, 0.68], ["torre_b", 2, 0.5, 0.6], ["bloque_a", 6, 0.6, 0.95], ["bloque_b", 10, 0.5, 0.85]]]].forEach(function (I) {
+    [[CENTRO, 100, -214, 80, [["torre_b", 11, 0.62, 0.9], ["torre_c", 13, 0.55, 0.85], ["barrio", 5, 0.6, 0.75], ["bloque_a", 40, 0.5, 1.1], ["bloque_b", 75, 0.38, 0.95]]],
+      [VERDE, 4, -170, 60, [["torre_c", 7, 0.45, 0.62], ["torre_b", 3, 0.42, 0.55], ["bloque_a", 14, 0.5, 0.95], ["bloque_b", 30, 0.38, 0.85]]],
+      [FRENTE, 42, -47, 34, [["bloque_a", 5, 0.45, 0.6], ["bloque_b", 22, 0.34, 0.6]]],
+      [ESTE, 126, -122, 44, [["torre_c", 5, 0.5, 0.68], ["torre_b", 2, 0.5, 0.6], ["bloque_a", 9, 0.5, 0.95], ["bloque_b", 20, 0.38, 0.85]]]].forEach(function (I) {
       I[4].forEach(function (t) {
         var alta = /^torre/.test(t[0]);
-        for (var n = 0, k = 0; n < t[1] && k < 900; k++) {
+        for (var n = 0, k = 0; n < t[1] && k < 2500; k++) {
           var a = R() * 6.2832, d = I[3] * (alta ? 0.72 * Math.sqrt(R()) : Math.sqrt(R())), x = I[1] + Math.cos(a) * d, z = I[2] + Math.sin(a) * d;
           var e = mezcla(t[3], t[2], Math.min(1, d / I[3] + R() * 0.25)), r = T[t[0]][0] * e;
           if (!dentroPoligono(I[0], x, z) || borde(I[0], x, z) < r + 3.5) continue;
@@ -216,7 +216,7 @@
       }
     });
     // cara del acantilado de la derecha que mira a la cámara, tierra adentro (sin orilla que la oriente)
-    out.push(["glaciar_b", 58, 7, 0.66, -0.75], ["glaciar_a", 78, 13, 0.86, 0], ["glaciar_b", 112, 17, 0.86, 0.1], ["glaciar_a", 148, 18, 0.84, -0.05], ["glaciar_b", 184, 18, 0.86, 0]);
+    out.push(["glaciar_b", 58, 7, 0.66, -0.75], ["glaciar_a", 78, 13, 0.86, 0], ["glaciar_a", 72, 22, 0.55, -0.45, 3], ["glaciar_b", 112, 17, 0.86, 0.1], ["glaciar_a", 148, 18, 0.84, -0.05], ["glaciar_b", 184, 18, 0.86, 0]);
     // plataformas de hielo en el horizonte, como en la lámina
     // [x, z, giro, escala, metros hundidos]: dos mesetas sueltas a la derecha y una a la izquierda, de altura y frente desiguales
     [[392, -640, 0.25, 0.9, 14], [446, -652, -0.1, 1.1, 17], [502, -640, -0.3, 0.95, 13], [470, -470, 0.15, 0.95, 10], [524, -458, -0.2, 1.1, 14], [578, -440, -0.35, 1.0, 9], [-230, -620, 0.35, 1.1, 14], [-176, -640, 0.05, 1.0, 18], [-126, -652, 0.2, 0.75, 13]].forEach(function (q, i) { out.push([i % 2 ? "glaciar_b" : "glaciar_a", q[0], q[1], q[3], q[2], q[4]]); });
@@ -310,7 +310,7 @@
     nv("hormigon_claro", new THREE.MeshStandardMaterial({ color: 0xe4e8ee, map: textura(THREE, "hormigon"), normalMap: textura(THREE, "hormigon_n", { dato: 1 }), roughness: 0.9, envMapIntensity: 0.4 }), con({ id: "c163muelle", normal: NORMAL_RG, color: "{ float tp=smoothstep(.85,.93,vAO.r); float sn=tp*smoothstep(.25,.6,rr(vMundo.xz*1.3)+.35); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.92,.94,.97),sn); }" }));
     nv("fachada", new THREE.MeshStandardMaterial({ color: 0xdcf1f8, map: textura(THREE, "fachada"), normalMap: textura(THREE, "fachada_n", { dato: 1 }), emissive: 0xffffff, emissiveMap: textura(THREE, "fachada_e"), emissiveIntensity: 0.5, metalness: 0.05, roughness: 0.4, envMapIntensity: 0.55 }), con({ id: "c163fachada",
       // ventanas encendidas: el clima sube emissive de 0,5 (día) a 1,4 (noche); se enciende el cristal, por oficinas de 2,4 x 3 m
-      antes: "{ float nc=clamp((emissive.r-.5)/.9,0.,1.); if(nc>.01){ vec2 of=vec2((abs(vNW.x)>abs(vNW.z)?vMundo.z:vMundo.x)/2.4,vMundo.y/3.); float en=step(.52,hh(floor(of)+floor(vMundo.xz/14.))); float vi=1.-smoothstep(.10,.26,dot(diffuseColor.rgb,vec3(.33))); outgoingLight+=mix(vec3(1.,.62,.28),vec3(.75,.88,1.),step(.86,hh(floor(of)+3.)))*en*vi*nc*1.1; } }", ao: "mix(.7,1.,vAO.r)", normal: NORMAL_RG }));   // la oclusión horneada (0.15 en el cristal encajado) apagaba el cristal   // poco metal: las caras planas reflejaban el suelo oscuro y se veían negras
+      antes: "{ float nc=clamp((emissive.r-.5)/.9,0.,1.); if(nc>.01){ vec2 of=vec2((abs(vNW.x)>abs(vNW.z)?vMundo.z:vMundo.x)/2.4,vMundo.y/3.); float en=step(.52,hh(floor(of)+floor(vMundo.xz/14.))); float vi=1.-smoothstep(.10,.26,dot(diffuseColor.rgb,vec3(.33))); vi=max(vi,.75*smoothstep(50.,170.,length(vViewPosition))); outgoingLight+=mix(vec3(1.,.62,.28),vec3(.75,.88,1.),step(.86,hh(floor(of)+3.)))*en*vi*nc*1.1; } }", ao: "mix(.7,1.,vAO.r)", normal: NORMAL_RG }));   // la oclusión horneada (0.15 en el cristal encajado) apagaba el cristal   // poco metal: las caras planas reflejaban el suelo oscuro y se veían negras
     M.vidrio = new THREE.MeshPhysicalMaterial({ color: 0xb4e2f0, transparent: true, opacity: 0.1, roughness: 0.03, depthWrite: false, side: D, envMapIntensity: 1.6 });
     M.ventana = V(THREE, new THREE.MeshStandardMaterial({ color: 0x0f2437, emissive: 0xf2b879, emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.35 }), { id: "c163ventana" });
     M.luz = new THREE.MeshBasicMaterial({ color: 0xffd7a0 });
@@ -557,10 +557,16 @@
   }
   /** cascadas del glaciar: lámina, gotas y bruma con el efecto común; la posición sale de CASCADAS al montar */
   function crearCascadas(THREE, estado) {
-    var g = new THREE.Group(); g.name = "frio_cascadas";
+    var g = new THREE.Group(); g.name = "frio_cascadas"; estado.brumas = [];
     CASCADAS.forEach(function (c) {
       var n = normalMar(c[0], c[1]), F = { x: c[0] + n.x * (c[2] ? 2 : 12), z: c[1] + n.z * (c[2] ? 2 : 12) }; // cara del muro glaciar, un poco por delante
       var o = { x: F.x, z: F.z, nx: n.x, nz: n.z, ancho: 15, alto: 30, solape: 2.1, base: AGUA - 0.5, color: 0xa4c6d6, luz: 0xf6fafd };
+      if (window.EfectosVDB) { // bruma volumétrica (OpenVDB) al pie; si el archivo falta, la de puntos
+        o.bruma = false;
+        var P = []; for (var i = 0; i < 7; i++) P.push([o.x + n.x * (2 + i % 3) - n.z * (i / 6 - 0.5) * 17, AGUA, o.z + n.z * (2 + i % 3) + n.x * (i / 6 - 0.5) * 17, 0.8 + 0.25 * (i % 2)]);
+        var b = window.EfectosVDB.crear(THREE, "bruma", { posiciones: P, "tamaño": 13, color: 0xf2f7fb, viento: [n.x * 0.6 + 0.3, n.z * 0.6] });
+        estado.brumas.push(b); g.add(b); estado.agua.userData.ocultar.push(b);
+      }
       g.add(EA.crearCascada(THREE, o), EA.crearSalpicaduras(THREE, o));
     });
     estado.grupo.add(g);
@@ -1060,7 +1066,7 @@
   function ajustarEscena(THREE, c, estado) {
     // sol fijo, detrás y a la derecha de quien mira al norte: ilumina el glaciar y la ciudad (c.sunDir se ignora)
     var sol = new THREE.Vector3(0.55, 0.48, 0.62).normalize();
-    U.uSolDir.value = sol.clone(); U.uSolCol.value = new THREE.Color(1.0, 0.90, 0.78);
+    U.uSolDir.value = sol.clone(); U.uSolCol.value = new THREE.Color(1.0, 0.90, 0.78); estado.luzSol = new THREE.Color();
     var cielo = crearCielo(THREE, sol);
     // la luna pequeña blanca moteada del cielo (l2 y l3 del shader) no encaja aquí: se apaga solo en este planeta
     cielo.uniforms.uLunas.value = 0;
@@ -1181,6 +1187,7 @@
           var alto = suave(6, 140, camara.position.y);
           estado.escena.fog.density = U.uNie.value = mezcla(0.0015, 0.0007, alto);
           if (window.Gliese163DClima) window.Gliese163DClima.actualizar(t, dt, camara); // después de la niebla de arriba: la tormenta la sube
+          if (estado.brumas) estado.brumas.forEach(function (b) { b.update(t, camara, U.uSolDir.value, estado.luzSol.copy(U.uSolCol.value).multiply(EA.U.uLuz.value), EA.U.uLuz.value); });
           if (estado.lejos) estado.lejos.actualizar(camara, dt);
           if (estado.particulas) estado.particulas.position.copy(camara.position);
           if (estado.bruma) estado.bruma.position.set(0, 0, 0);
