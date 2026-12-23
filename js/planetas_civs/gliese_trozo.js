@@ -1201,10 +1201,10 @@
       var es = new THREE.Scene(), pm = new THREE.PMREMGenerator(c.renderer), esfera = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), cielo);
       es.add(esfera); esfera.updateMatrixWorld();
       if (pm._allocateTargets) { // sus programas, compilados aparte para no parar la imagen
-        pm._setSize(256); var tmp = pm._allocateTargets(), es2 = new THREE.Scene(); if (pm._ggxMaterial) es2.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pm._ggxMaterial));
+        pm._setSize(128); var tmp = pm._allocateTargets(), es2 = new THREE.Scene(); if (pm._ggxMaterial) es2.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pm._ggxMaterial));
         for (var x of [es, es2]) { var pr = c.renderer.getRenderTarget(); c.renderer.setRenderTarget(tmp); var hecho = c.renderer.compileAsync(x, c.camera); c.renderer.setRenderTarget(pr); await hecho; await espera(); } tmp.dispose();
       }
-      cielo.uniforms.uEnv.value = 1; var rt = pm.fromScene(es, 0, 0.1, 1200); cielo.uniforms.uEnv.value = 0;
+      cielo.uniforms.uEnv.value = 1; var rt = pm.fromScene(es, 0, 0.1, 1200, { size: 128 }); cielo.uniforms.uEnv.value = 0;
       if (c.vigente()) c.scene.environment = rt.texture; pm.dispose(); esfera.geometry.dispose(); return true;
     };
     if (c.composer) crearAmbiente(THREE, estado);
