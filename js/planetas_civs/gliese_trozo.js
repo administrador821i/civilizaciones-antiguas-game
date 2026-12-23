@@ -1380,6 +1380,12 @@
           if (camara && estado.lotes) { camara.updateMatrixWorld(); sembrarCerca(estado, camara); repartir(estado, camara); if (estado.sombra) moverSombra(estado, camara); }
         }
       };
+    },
+    /** utilidades genéricas que reutiliza gliese_163d_mundo.js (no dependen de la geografía de Gliese 667) */
+    util: {
+      azar: azar, suave: suave, mezcla: mezcla, h2: h2, ruido: ruido, aSegmento: aSegmento, curva: curva, ejes: ejes, rejilla: rejilla, porTramos: porTramos,
+      vestir: vestir, U: U, RUIDO_GLSL: RUIDO_GLSL, AGUA_GLSL: AGUA_GLSL, NIEBLA: NIEBLA, agrupar: agrupar, encasillar: encasillar,
+      moverSombra: moverSombra, repartir: repartir, crearAmbiente: crearAmbiente, suavizar: suavizar, aligerar: aligerar
     }
   };
 })();
