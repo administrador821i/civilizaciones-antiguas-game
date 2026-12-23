@@ -22,8 +22,11 @@ def esclusa(P, R):
     """esclusa de 3 m en el lateral +X, fuera del casquete (no tapa la cúpula): volumen de panel, puerta de 2.2 m
     en su cara exterior y marquesina metálica"""
     xc = R + 2.8                                    # centro del volumen: de R + 1.2 (sobre la base) a R + 4.4
-    P.caja('panel', (xc, Y0 + 1.4, 0), (3.2, 3.2, 4.4))
-    P.caja('metal_osc', (xc, Y0 + 3.1, 0), (3.6, .22, 4.8))
+    # túnel de sección redondeada con banda de cristal a los lados
+    perfil = [(math.cos(t) * 1.9, Y0 - .2 + math.sin(t) * 2.7) for t in [math.pi * i / 10 for i in range(11)]]
+    P.grid('panel', [[(x, y, z) for z, y in perfil] for x in (R + 1.2, R + 2.8, R + 4.4)])
+    P.caja('panel', (R + 4.36, Y0 + 1.15, 0), (.1, 2.5, 2.6))
+    for s in (-1, 1): P.caja('ventana', (xc, Y0 + 1.1, s * 1.72), (2.4, .7, .12))
     P.caja('metal', (R + 4.9, Y0 + 2.5, 0), (.8, .25, 3.6))            # marquesina
     xf = R + 4.42
     P.quad('ventana', (xf, Y0, -1.0), (xf, Y0, 1.0), (xf, Y0 + 2.2, 1.0), (xf, Y0 + 2.2, -1.0))

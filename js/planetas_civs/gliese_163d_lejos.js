@@ -62,7 +62,7 @@
   // Ri/Ro: anillo cubierto por el nivel (cuadrado de semilado Ri por dentro, Ro por fuera); act: radio de aparición
   // banda: distancias en las que el terreno se funde con la bruma (fd máximo 0,9): al aparecer, la casilla ya es bruma
   var NIVELES = [
-    { T: 160, N: 20, Ri: 320, Ro: 640, act: 620, banda: [400, 507], veg: true },
+    { T: 160, N: 20, Ri: 320, Ro: 640, act: 900, banda: [650, 787], veg: true },
     { T: 320, N: 20, Ri: 640, Ro: 1280, act: 1500, banda: [900, 1274], veg: true },
     { T: 1280, N: 20, Ri: 1280, Ro: 5120, act: 3200, banda: [1900, 2295], veg: false }
   ];

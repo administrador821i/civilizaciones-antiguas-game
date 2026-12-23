@@ -222,6 +222,18 @@
       return { v: v, modo: "parado", x: x, z: z, y: 0, yaw: yaw, andando: false };
     }
 
+    // bienvenida: en el mirador del punto de llegada, dos personas miran la bahía, otra conversa y dos pasean
+    var INI = window.Gliese163D.INICIO;
+    if (INI) {
+      [[3.4, -5.6, Math.PI], [4.7, -5.4, Math.PI - 0.5], [5.2, -4.2, -2.4]].forEach(function (q, i) {
+        if (pisa(INI.x + q[0], INI.z + q[1])) humanos.push(nuevoParado(i, INI.x + q[0], INI.z + q[1], q[2]));
+      });
+      [[-14, -2, 16, -3], [-10, 6, 18, 12]].forEach(function (q, i) {
+        var a = { x: INI.x + q[0], z: INI.z + q[1] }, b = { x: INI.x + q[2], z: INI.z + q[3] }, d = Math.hypot(b.x - a.x, b.z - a.z);
+        if (rutaOK(a, b, 1, pisa)) humanos.push(nuevoPaseo(i + 1, { A: a, L: d, dx: (b.x - a.x) / d, dz: (b.z - a.z) / d }, d * (0.2 + 0.5 * i), 1));
+      });
+    }
+
     // peatones por la ciudad y la costa
     var rutasPeaton = buscarRutas(CANDIDATOS, 20, 10, 55, 1.0, pisable, 3000);
     for (var p = 0; p < 30 && rutasPeaton.length; p++) {
@@ -328,6 +340,9 @@
       });
     }
 
+    // y una que cruza la bahía por delante de la ciudad, por encima de las cúpulas y de los barrios bajos
+    if (window.Gliese163D && window.Gliese163D.DISPOSICION) naves.push({ cx: -8, cz: -72, R: 78, fase: 1.1, alt: 54 });
+
     // ---------- fauna: manadas en tierra firme, bandadas en el aire ----------
     var especies = {};
     Object.keys(ESPECIES).forEach(function (k) { especies[k] = []; });
@@ -338,8 +353,15 @@
       }
       return true;
     }
+    var primeras = [];
     function buscarManadas(clave, cuantas, r, por) {
       var cs = [];
+      // la primera manada, a la vista desde el punto de llegada
+      if (INI) [[-14, -1], [-20, 8], [-26, 14], [-34, 20], [16, 20]].some(function (q) {
+        var x = INI.x + q[0], z = INI.z + q[1];
+        if (!centroValido(x, z, r) || primeras.some(function (u) { return Math.hypot(u.x - x, u.z - z) < r + 8; })) return false;
+        primeras.push({ x: x, z: z }); cs.push({ x: x, z: z }); return true;
+      });
       for (var i = 0; i < CANDIDATOS.length * 3 && cs.length < cuantas; i++) {
         var c = CANDIDATOS[Math.floor(rnd() * CANDIDATOS.length)];
         var cx = c.x + (rnd() - 0.5) * 30, cz = c.z + (rnd() - 0.5) * 30;
@@ -356,8 +378,8 @@
         }
       });
     }
-    buscarManadas("buey", ESPECIES.buey.manadas, ESPECIES.buey.radio, ESPECIES.buey.por);
     buscarManadas("zorro", ESPECIES.zorro.manadas, ESPECIES.zorro.radio, ESPECIES.zorro.por);
+    buscarManadas("buey", ESPECIES.buey.manadas, ESPECIES.buey.radio, ESPECIES.buey.por);
 
     // bandadas: lejos de las torres y del ascensor, a 70 m sobre el terreno
     var bandadas = [];
@@ -472,13 +494,28 @@
       if (sueltos.barco) barcos.forEach(function (r, i) {
         var b = configurarSombras(sueltos.barco.scene.clone(true), false);
         b.name = "barco_" + i; group.add(b); r.obj = b;
-        crearEstela(b);
+        b.scale.setScalar(2); crearEstela(b);
       });
       if (sueltos.nave_ligera) naves.forEach(function (nv, i) {
         var s = configurarSombras(sueltos.nave_ligera.scene.clone(true), false);
-        s.scale.setScalar(0.25);
+        s.scale.setScalar(0.7); crearChorro(s);
         s.name = "nave_volando_" + i; group.add(s); nv.obj = s;
       });
+    }
+
+    /** dos chorros azules que se apagan hacia atrás (popa en -Z) */
+    function crearChorro(nave) {
+      var pos = [], col = [];
+      [-1.6, 1.6].forEach(function (x) {
+        [[0.35, 0], [0, 0.35]].forEach(function (d) {
+          pos.push(x - d[0], 1 - d[1], -5.5, x + d[0], 1 + d[1], -5.5, x, 1, -34);
+          col.push(0.45, 0.8, 1, 0.45, 0.8, 1, 0, 0, 0);
+        });
+      });
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+      nave.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })));
     }
 
     function crearEstela(barco) {

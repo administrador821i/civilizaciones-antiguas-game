@@ -22,7 +22,7 @@
   // MAR: contorno del mar. Cada punto lleva la etiqueta del tramo que sale de él: g pared de glaciar, r glaciar que baja
   // a la playa, p playa baja, e acantilado de hielo, x lejos (no es costa).
   var MAR = [[-1200, -6000, "x"], [1500, -6000, "x"], [2600, -1500, "p"], [1100, -520, "p"], [620, -190, "p"], [400, -96, "e"], [240, -84, "e"], [150, -76, "e"], [112, -62, "e"], [80, -38, "e"], [54, -6, "e"], [60, 14, "p"], [56, 32, "p"], [38, 44, "p"],
-    [22, 58, "e"], [-28, 57, "p"], [-46, 42, "p"], [-74, 32, "g"], [-104, 12, "g"], [-111, -26, "g"], [-125, -100, "g"], [-165, -190, "g"], [-214, -290, "g"], [-240, -400, "r"], [-420, -600, "p"], [-1200, -3000, "x"]];
+    [22, 58, "e"], [-28, 57, "p"], [-46, 42, "p"], [-74, 32, "g"], [-104, 12, "g"], [-111, -26, "g"], [-125, -100, "g"], [-146, -148, "g"], [-108, -164, "g"], [-122, -200, "g"], [-190, -240, "g"], [-214, -290, "g"], [-240, -400, "r"], [-420, -600, "p"], [-1200, -3000, "x"]];
   function circulo(cx, cz, r) { var o = [], i; for (i = 0; i < 24; i++) { var a = i / 24 * 2 * Math.PI; o.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]); } return o; }
   // islas: ciudad, barrio de la cúpula verde, barrio del este, isla pequeña del frente, las dos cúpulas y el ascensor
   var CENTRO = [[44, -170], [62, -152], [104, -148], [146, -156], [168, -182], [170, -226], [150, -262], [116, -284], [78, -278], [52, -252], [40, -212]];
@@ -36,13 +36,13 @@
   ISLAS.forEach(function (I) { for (var i = 0; i < I.length; i++) SEGS.push({ a: I[i], b: I[(i + 1) % I.length], t: "i" }); });
   // sin río: el cauce desaparece dentro de la bahía
   var RIO = [];
-  var CASCADAS = [[-111, -20], [-140, -134], [-190, -240]];
+  var CASCADAS = [[-111, -20], [-127, -156], [-156, -220]];
   var GLACIARES = muroGlaciar(); // [nombre, x, z, escala, giro opcional]
   var TEMPANOS = [["a", 14, 8], ["b", -8, 26], ["b", 2, -62], ["a", -74, -150], ["b", -100, -210], ["a", -10, -330], ["b", 214, -130], ["a", 250, -210], ["b", 180, -300], ["a", -150, -340]];
   // placas de hielo roto sobre el agua, en primer plano y junto a los acantilados
   var PLACAS = [["iceberg_b", 40, 4, 0.7, 0.4], ["iceberg_a", -88, -4, 1.2, 0.45], ["iceberg_b", -66, 16, 1.0, 0.4], ["iceberg_a", 6, 40, 2.4, 0.5], ["iceberg_b", 26, 30, 4.4, 0.3], ["iceberg_a", -30, 36, 3.0, 0.3]];
   var NAVE = { x: 24, z: 96, r: 8.6, rot: 0.6 }; // plataforma única con la nave posada
-  var INICIO = { x: -6, z: 78 }; // inicio a pie: al borde del acantilado, con la bahía delante
+  var INICIO = { x: -6, z: 71 }; // inicio a pie: al borde del acantilado, con la bahía delante
   var PISTA = { y: 0 };
   var PUENTE = { x: 100, z: -145 }; // puente entre el barrio del este y la ciudad
   var TRINCHERA = { x: 104, z: 128, hx: 16, hz: 6 };
@@ -100,7 +100,7 @@
   // puente en arco sobre el río: ya no hay cauce en la bahía; se mantiene la lista vacía para DISPOSICION
   var PUENTES_ARCO = [];
   // pasarelas de 10 m sobre el agua: [A, B]; el tablero queda a 1,1 m (alturaPaseo)
-  var PUENTES_PASARELA = [[[-46, 45], [-42, 4]], [[-26, -56], [-10, -114]], [[-60, -42.5], [-73, -52]], [[29, -150], [53, -174]], [[60, -64], [99, -118]], [[-30, -160], [-152, -144]], [[-42, -250], [-14, -184]], [[38, 48], [36, -16]]];
+  var PUENTES_PASARELA = [[[-46, 45], [-42, 4]], [[-26, -56], [-10, -114]], [[-60, -42.5], [-73, -52]], [[29, -150], [53, -174]], [[60, -64], [99, -118]], [[-30, -160], [-112, -168]], [[-42, -250], [-14, -184]], [[38, 48], [36, -16]]];
   // orillas con muelle de hormigón: todo el contorno de las islas habitadas
   var MUELLES = [CENTRO, VERDE, ESTE, FRENTE].map(function (I) { return I.concat([I[0]]); });
   // tramos de 10 m entre módulos: [x, z, ax, az, bx, bz] (extremos de la unión); giran hacia el eje de los módulos
@@ -148,17 +148,17 @@
     d = Math.min(d, Math.max(Math.abs(x - TRINCHERA.x) - TRINCHERA.hx, Math.abs(z - TRINCHERA.z) - TRINCHERA.hz));
     return Math.min(d, Math.max(Math.abs(x - PUENTE.x) - 3, Math.abs(z - PUENTE.z) - 16));
   }
-  /** sierra nevada baja: 4 octavas de ruido suave con deformación de dominio (0..1); sin crestas afiladas */
+  /** sierra nevada: aristas de ruido doblado, 4 octavas con deformación de dominio (0..1) */
   function cresta(x, z) {
     var X = x + (ruido(x * 0.006 + 4, z * 0.006 + 8) - 0.5) * 180, Z = z + (ruido(x * 0.006 + 1, z * 0.006 + 6) - 0.5) * 180, a = 0, w = 0.5, f = 0.011, s = 0;
-    for (var o = 0; o < 4; o++) { a += w * ruido(X * f + o * 7.3, Z * f - o * 3.1); s += w; w *= 0.5; f *= 2.03; }
+    for (var o = 0; o < 4; o++) { var v = 1 - Math.abs(2 * ruido(X * f + o * 7.3, Z * f - o * 3.1) - 1); a += w * v * v; s += w; w *= 0.5; f *= 2.03; }
     return a / s;
   }
   /** cordilleras al este (x>240), al sur (z>230) y al oeste (x<-300), de 60 a 120 m; meseta de 30-38 m del glaciar hasta x≈-330 */
   function montana(x, z, meseta, tierra) {
     var pk = Math.max(suave(-300, -360, x), suave(240, 330, x), suave(230, 300, z));
     // "tierra" sube de 0 en la orilla a 1 tierra adentro: sin ella las cordilleras caían al mar en escalones verticales
-    return Math.max(pk * tierra * (60 + 60 * Math.pow(cresta(x, z), 1.2)), meseta * (1 - pk) * (33 + 4 * ruido(x * 0.03 + 2, z * 0.03)));
+    return Math.max(pk * tierra * (42 + 115 * Math.pow(cresta(x, z), 1.5)), meseta * (1 - pk) * (33 + 4 * ruido(x * 0.03 + 2, z * 0.03)));
   }
   /** peso de zona alpina: roca en pendientes y pie de monte (sin el término norte: el mar no lleva tierra) */
   function pesoMontana(x, z) { return Math.max(suave(190, 300, Math.abs(x)), suave(170, 300, z)); }
@@ -204,7 +204,7 @@
   /** piezas del muro glaciar: una cada 44 m (solape con piezas de 63 m) desde (-104,-6) hasta (-240,-330), alternando a y b */
   function muroGlaciar() {
     // pared del oeste (glaciar grande), acantilado de la derecha y frente de la meseta de la base; e: escala
-    var LINEAS = [[1, [-88, 24], [-104, 12], [-111, -26], [-125, -100], [-165, -190], [-214, -290], [-240, -400]], [0.9, [60, 12], [54, -6], [80, -38], [112, -62], [150, -76], [240, -84], [400, -96]], [0.66, [-24, 57], [18, 58]]], out = [], R = GT.azar(9);
+    var LINEAS = [[1, [-88, 24], [-104, 12], [-111, -26], [-125, -100], [-146, -148], [-108, -164], [-122, -200], [-190, -240], [-214, -290], [-240, -400]], [0.9, [60, 12], [54, -6], [80, -38], [112, -62], [150, -76], [240, -84], [400, -96]], [0.66, [-24, 57], [18, 58]]], out = [], R = GT.azar(9);
     LINEAS.forEach(function (P) {
       var es = P.shift(), paso = 42 * es, L = [0], T, s, k, t, i;
       for (i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
@@ -216,17 +216,18 @@
       }
     });
     // cara del acantilado de la derecha que mira a la cámara, tierra adentro (sin orilla que la oriente)
-    out.push(["glaciar_a", 78, 13, 0.86, 0.4], ["glaciar_b", 112, 17, 0.86, 0.1], ["glaciar_a", 148, 18, 0.84, -0.05], ["glaciar_b", 184, 18, 0.86, 0]);
+    out.push(["glaciar_b", 58, 7, 0.66, -0.75], ["glaciar_a", 78, 13, 0.86, 0], ["glaciar_b", 112, 17, 0.86, 0.1], ["glaciar_a", 148, 18, 0.84, -0.05], ["glaciar_b", 184, 18, 0.86, 0]);
     // plataformas de hielo en el horizonte, como en la lámina
-    [[330, -560, 0], [385, -548, -0.2], [440, -530, -0.3], [500, -505, -0.4], [560, -478, -0.4], [-196, -610, 0.1], [-142, -622, 0.15], [120, -760, 0], [175, -752, -0.1]].forEach(function (q, i) { out.push([i % 2 ? "glaciar_b" : "glaciar_a", q[0], q[1], 1.05, q[2]]); });
+    // [x, z, giro, escala, metros hundidos]: dos mesetas sueltas a la derecha y una a la izquierda, de altura y frente desiguales
+    [[392, -640, 0.25, 0.9, 14], [446, -652, -0.1, 1.1, 17], [502, -640, -0.3, 0.95, 13], [470, -470, 0.15, 0.95, 10], [524, -458, -0.2, 1.1, 14], [578, -440, -0.35, 1.0, 9], [-230, -620, 0.35, 1.1, 14], [-176, -640, 0.05, 1.0, 18], [-126, -652, 0.2, 0.75, 13]].forEach(function (q, i) { out.push([i % 2 ? "glaciar_b" : "glaciar_a", q[0], q[1], q[3], q[2], q[4]]); });
     return out;
   }
   /** muro de glaciar listo para colocar: [modelo, x, y, z, giro, escala]; mira al mar y se mete 3 m en tierra */
   function piezas() {
     return GLACIARES.map(function (q) {
-      if (q.length > 4) return [q[0], q[1], Math.max(AGUA - 5, alturaBase(q[1], q[2] + 16) - 4), q[2], q[4], q[3]];
+      if (q.length > 4) return [q[0], q[1], Math.max(AGUA - 5, alturaBase(q[1], q[2] + 16) - 4) - (q[5] || 0), q[2], q[4], q[3]];
       var n = normalMar(q[1], q[2]), es = q[3] < 0.85 ? q[3] : 1;
-      return [q[0], q[1] - n.x * 3, altura(q[1], q[2]) - (es < 0.72 ? 6 : 4 * es), q[2] - n.z * 3, Math.atan2(n.x, n.z), q[3]];
+      return [q[0], q[1] - n.x * 3, q[2] > 50 ? Math.min(altura(q[1], q[2]) - 6, 26 - 36 * q[3]) : altura(q[1], q[2]) - 4 * es, q[2] - n.z * 3, Math.atan2(n.x, n.z), q[3]];
     });
   }
   var SITIOS = null;
@@ -291,7 +292,7 @@
   var NIEVE_EDIF = "{ float sb=smoothstep(.35,.7,vAO.b); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.66,.70),sb*.85); }";
   /** reconstruye la normal desde RG (el canal B de *_n.webp es rugosidad) */
   var NORMAL_RG = "{ vec3 mN=vec3(texture2D(normalMap,vNormalMapUv).rg*2.-1.,0.); mN.z=sqrt(max(1.-dot(mN.xy,mN.xy),0.)); normal=normalize(tbn*mN); }";
-  var HIELO_COLOR = "float gcv=smoothstep(.2,.65,1.-clamp(vAO.r,0.,1.)); float gup=smoothstep(.55,.9,vNW.y)*smoothstep(20.,32.,vMundo.y); float gest=rr(vec2(vMundo.y*.55+rr(vMundo.xz*.09)*5.,rr(vMundo.xz*.2)*3.)); vec3 gcl=mix(vec3(.50,.68,.77),vec3(.70,.82,.87),gest); gcl=mix(gcl,vec3(.22,.50,.60),.55*(1.-smoothstep(-.3,5.,vMundo.y+gest*3.))); diffuseColor.rgb=mix(gcl,vec3(.055,.25,.37),gcv*.85)*(.92+.16*rr(vMundo.xz*4.)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.90,.94),max(gup*.9,smoothstep(.62,.9,vNW.y)*smoothstep(1.,4.,vMundo.y)*.95));";
+  var HIELO_COLOR = "float gcv=smoothstep(.2,.65,1.-clamp(vAO.r,0.,1.)); float gup=smoothstep(.55,.9,vNW.y)*smoothstep(20.,32.,vMundo.y); float gest=rr(vec2(vMundo.y*.55+rr(vMundo.xz*.09)*5.,rr(vMundo.xz*.2)*3.)); vec3 gcl=mix(vec3(.50,.68,.77),vec3(.70,.82,.87),gest); gcl=mix(gcl,vec3(.22,.50,.60),.55*(1.-smoothstep(-.3,5.,vMundo.y+gest*3.))); diffuseColor.rgb=mix(gcl,vec3(.16,.43,.54),gcv*.8)*(.92+.16*rr(vMundo.xz*4.)); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.90,.94),max(gup*.9,smoothstep(.62,.9,vNW.y)*smoothstep(1.,4.,vMundo.y)*.95));";
   var HIELO_DISP = "float gdv=smoothstep(.2,.65,1.-clamp(vAO.r,0.,1.)); outgoingLight+=vec3(.01,.10,.18)*gdv*max(dot(normalize(vNW),normalize(uSolDir)),0.);";
   function materiales(THREE) {
     var M = {}, D = THREE.DoubleSide, V = GT.vestir;
@@ -310,7 +311,7 @@
     nv("fachada", new THREE.MeshStandardMaterial({ color: 0xdcf1f8, map: textura(THREE, "fachada"), normalMap: textura(THREE, "fachada_n", { dato: 1 }), emissive: 0xffffff, emissiveMap: textura(THREE, "fachada_e"), emissiveIntensity: 0.5, metalness: 0.05, roughness: 0.4, envMapIntensity: 0.55 }), con({ id: "c163fachada",
       // ventanas encendidas: el clima sube emissive de 0,5 (día) a 1,4 (noche); se enciende el cristal, por oficinas de 2,4 x 3 m
       antes: "{ float nc=clamp((emissive.r-.5)/.9,0.,1.); if(nc>.01){ vec2 of=vec2((abs(vNW.x)>abs(vNW.z)?vMundo.z:vMundo.x)/2.4,vMundo.y/3.); float en=step(.52,hh(floor(of)+floor(vMundo.xz/14.))); float vi=1.-smoothstep(.10,.26,dot(diffuseColor.rgb,vec3(.33))); outgoingLight+=mix(vec3(1.,.62,.28),vec3(.75,.88,1.),step(.86,hh(floor(of)+3.)))*en*vi*nc*1.1; } }", ao: "mix(.7,1.,vAO.r)", normal: NORMAL_RG }));   // la oclusión horneada (0.15 en el cristal encajado) apagaba el cristal   // poco metal: las caras planas reflejaban el suelo oscuro y se veían negras
-    M.vidrio = new THREE.MeshPhysicalMaterial({ color: 0xb4e2f0, transparent: true, opacity: 0.24, roughness: 0.03, depthWrite: false, side: D, envMapIntensity: 2.4 });
+    M.vidrio = new THREE.MeshPhysicalMaterial({ color: 0xb4e2f0, transparent: true, opacity: 0.1, roughness: 0.03, depthWrite: false, side: D, envMapIntensity: 1.6 });
     M.ventana = V(THREE, new THREE.MeshStandardMaterial({ color: 0x0f2437, emissive: 0xf2b879, emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.35 }), { id: "c163ventana" });
     M.luz = new THREE.MeshBasicMaterial({ color: 0xffd7a0 });
     M.luz_azul = new THREE.MeshBasicMaterial({ color: 0x8fe0ff });
@@ -760,7 +761,8 @@
     roca_a: { cupo: 40, d0: 30, alc: 80, roca: true }, roca_b: { cupo: 40, d0: 30, alc: 80, roca: true }, roca_c: { cupo: 40, d0: 30, alc: 80, roca: true }, roca_d: { cupo: 40, d0: 30, alc: 80, roca: true },
     aguja_hielo: { cupo: 30, d0: 60, alc: 120, roca: true }, bloque_hielo: { cupo: 30, d0: 60, alc: 110, roca: true },
     roca_filo: { cupo: 30, d0: 30, alc: 80, roca: true }, roca_cluster: { cupo: 30, d0: 30, alc: 80, roca: true },
-    farola_hielo: { cupo: 40, d0: 40, alc: 120 }
+    farola_hielo: { cupo: 40, d0: 40, alc: 120 },
+    arbol_verde: { cupo: 420, d0: 0, alc: 420 }
   };
   var ROCAS_COSTA = ["roca_a", "roca_b", "roca_c", "roca_d", "roca_filo", "roca_cluster"];
   /** casillas de siembra: bosques en manchas al sur y al este, matorral y rocas en la orilla y al pie de los montes */
@@ -805,6 +807,24 @@
         marca(x, z, 3); pon(R() < 0.7 ? "matorral_" + (R() < 0.5 ? "a" : "b") : "flor_algodon", x, z, h, 0.7 + R() * 0.7); continue;
       }
     }
+    // parques de las islas (arbolado de hoja entre los edificios y junto a los muelles) y selva de las dos cúpulas
+    for (b = 0; b < 4; b++) {
+      var P = ISLAS[b], cx = 0, cz = 0; P.forEach(function (p) { cx += p[0] / P.length; cz += p[1] / P.length; });
+      for (i = 0; i < 2600; i++) {
+        if (i % 200 === 0) yield;
+        x = cx + (R() - 0.5) * 140; z = cz + (R() - 0.5) * 150;
+        if (!dentroPoligono(P, x, z) || borde(P, x, z) < 6 || aObra(x, z) < 1.2 || aSenda(x, z) < 4 || !lejos(x, z, 3.4)) continue;
+        marca(x, z, 3.4); pon("arbol_verde", x, z, altura(x, z), 0.55 + R() * 0.6);
+      }
+    }
+    EDIF.forEach(function (e) {
+      if (!/^cupula/.test(e.m)) return;
+      var Rc = (e.m === "cupula" ? 11 : 14) * e.esc, y0 = altura(e.x, e.z) + 2.7 * e.esc;
+      for (var n = 0; n < Rc * 5; n++) {
+        var an = R() * 6.2832, rr = Math.sqrt(R()) * Rc * 0.86, techo = Rc * 0.62 * Math.sqrt(1 - rr * rr / Rc / Rc);
+        pon("arbol_verde", e.x + Math.cos(an) * rr, e.z + Math.sin(an) * rr, y0, Math.min(techo * 0.62 / 6, 0.6 + R() * 1.1));
+      }
+    });
     // farolas: una cada 14 m a un lado de cada camino, en tierra firme y fuera de los edificios
     for (var c = 0; c < CAMINOS.length; c++) for (var k = 0; k < CAMINOS[c].length - 1; k++) {
       var a = CAMINOS[c][k], b = CAMINOS[c][k + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / len, nz = (b[0] - a[0]) / len;
@@ -815,6 +835,22 @@
       }
     }
     return L;
+  }
+  /** árbol de hoja de 6 m: 9 tarjetas del atlas jardin (18 triángulos), con normales hacia fuera para que la copa se lea redonda */
+  function arbolVerde(THREE) {
+    var P = [], N = [], T = [], A = [], I = [];
+    [[0, 0, 5.4, 4.6], [1.05, 0, 5.4, 4.6], [2.1, 0, 5.4, 4.6], [0.5, 1.9, 4.4, 3.6], [1.55, 1.9, 4.4, 3.6], [2.6, 1.9, 4.4, 3.6], [0.2, 3.4, 2.8, 2.6], [1.25, 3.4, 2.8, 2.6], [2.3, 3.4, 2.8, 2.6]].forEach(function (q, k) {
+      var c = Math.cos(q[0]), s = Math.sin(q[0]), n = P.length / 3, u0 = k % 2 * 0.5;
+      [[-0.5, 0], [0.5, 0], [0.5, 1], [-0.5, 1]].forEach(function (e) {
+        var x = c * e[0] * q[2], z = s * e[0] * q[2], y = q[1] + e[1] * q[3], l = Math.hypot(x, y - 1.5, z) || 1, ao = 0.45 + 0.55 * Math.min(1, y / 4.5);
+        P.push(x, y, z); N.push(x / l, Math.max(0.35, (y - 1.5) / l), z / l); T.push(u0 + 0.01 + (e[0] + 0.5) * 0.48, 0.505 + e[1] * 0.49); A.push(ao, 0, 0);
+      });
+      I.push(n, n + 1, n + 2, n, n + 2, n + 3);
+    });
+    var g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(T, 2)); g.setAttribute("aAO", new THREE.Float32BufferAttribute(A, 3)); g.setIndex(I);
+    return [{ nombre: "arbol_verde", mat: "jardin", geo: g }];
   }
   /** instancia cada tipo en niveles de detalle y lo registra como lote de repartir() */
   function construirLotes(THREE, M, GLB, estado, L) {
@@ -1091,7 +1127,7 @@
       nieveVuela(THREE, estado); estado.avance = 0.5;
       var L = await GT.porTramos(sembrar(), vivo); estado.avance = 0.7;
       Object.keys(L).forEach(function (t) { L[t].forEach(function (v) { var k = Math.floor(v.x / 10) + "," + Math.floor(v.z / 10); (ARBOLES[k] || (ARBOLES[k] = [])).push({ x: v.x, y: v.y, z: v.z, s: v.s }); }); });
-      estado.lotes = construirLotes(THREE, estado.M, GLB, estado, L).concat(construirCiudadLotes(THREE, estado.M, GLB, estado)); estado.avance = 0.8;
+      GLB.arbol_verde = arbolVerde(THREE); estado.lotes = construirLotes(THREE, estado.M, GLB, estado, L).concat(construirCiudadLotes(THREE, estado.M, GLB, estado)); estado.avance = 0.8;
       estado.agua.userData.ocultar.push(estado.particulas, estado.bruma);
       for (var t = 0; t < 40; t++) { // espera breve a las texturas; lo que falte se ve sin ella
         var pend = Object.keys(texturas).filter(function (k) { return !(texturas[k].image && texturas[k].image.width); });

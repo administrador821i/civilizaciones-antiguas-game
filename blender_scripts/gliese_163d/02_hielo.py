@@ -166,8 +166,8 @@ def iceberg(nombre, ancho, seed, tris=1100):
     b = L.primitiva('ico', 'hielo', pos=(0, 0, 0), size=(ancho, 12.5, ancho * .8), sub=5)
     cortes = []
     for _ in range(26):
-        n = rg.normal(size=3); n[1] = abs(n[1]) * .7 + .05; n /= np.linalg.norm(n); cortes.append((n, rg.uniform(.60, .86)))
-    cumbre = np.array([rg.uniform(-.4, .4), 1.0, rg.uniform(-.3, .3)]); cumbre /= np.linalg.norm(cumbre); cortes.append((cumbre, .62))
+        n = rg.normal(size=3); n[1] = n[1] * .22; n /= np.linalg.norm(n); cortes.append((n, rg.uniform(.45, .9)))
+    cumbre = np.array([rg.uniform(-.4, .4), 1.0, rg.uniform(-.3, .3)]); cumbre /= np.linalg.norm(cumbre); cortes.append((cumbre * np.array([.35, 1, .35]) / np.linalg.norm(cumbre * np.array([.35, 1, .35])), .34))
     esc = np.array([ancho / 2, 6.25, ancho * .4])
     for v in b.data.vertices:
         g = L.gltf_de(v.co); q = np.array([g.x, g.y, g.z]) / esc
@@ -248,7 +248,7 @@ if __name__ == '__main__':
         if n == 'glaciar_a': glaciar(n, 2)
         elif n == 'glaciar_b': glaciar(n, 9)
         elif n == 'cascada_hielo': cascada()
-        elif n == 'iceberg_a': iceberg(n, 15.0, 5, 1400)
-        elif n == 'iceberg_b': iceberg(n, 12.5, 12, 1200)
+        elif n == 'iceberg_a': iceberg(n, 24.0, 5, 1400)
+        elif n == 'iceberg_b': iceberg(n, 19.0, 12, 1200)
         elif n == 'aguja_hielo': cristales(n, 2400, 4)
         elif n == 'bloque_hielo': bloque(n, 6)
