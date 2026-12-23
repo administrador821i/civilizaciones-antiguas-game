@@ -1074,23 +1074,30 @@
   }
 
   /** retrata los tres árboles, a contraluz y con el sol detrás, para poblar la lejanía con tarjetas */
-  function retratarArboles(THREE, estado) {
+  async function retratarArboles(THREE, estado, espera) {
     var R = estado.renderer, E = estado.escena, L = 512, rt = new THREE.WebGLRenderTarget(L * 3, L * 2, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
-    var antes = { rt: R.getRenderTarget(), c: R.getClearColor(new THREE.Color()), a: R.getClearAlpha(), fondo: E.background, nie: E.fog.density, au: R.shadowMap.autoUpdate }, luces = [];
-    E.traverse(function (o) { if (o.isLight) { luces.push(o); o.layers.enable(5); } });
-    var vacia = new THREE.OrthographicCamera(); vacia.layers.set(5); R.setRenderTarget(rt); R.render(E, vacia); estado.sombra.needsUpdate = true; // crea el mapa de sombras: sin él los materiales no pueden dibujarse
-    R.setClearColor(0x0b1606, 0); E.background = null; E.fog.density = U.uNie.value = 0; U.uNubes.value = 0; R.shadowMap.autoUpdate = false; rt.scissorTest = true;
-    var az = Math.atan2(U.uSolDir.value.x, U.uSolDir.value.z), medidas = estado.arboles.map(function (partes, i) {
+    // el juego sigue dibujando entre árbol y árbol: cada toma pone su luz y su aire y los devuelve
+    function toma(fn) {
+      var antes = { rt: R.getRenderTarget(), c: R.getClearColor(new THREE.Color()), a: R.getClearAlpha(), fondo: E.background, nie: E.fog.density, au: R.shadowMap.autoUpdate }, luces = [], q;
+      E.traverse(function (o) { if (o.isLight) { luces.push(o); o.layers.enable(5); } });
+      R.setClearColor(0x0b1606, 0); E.background = null; E.fog.density = U.uNie.value = 0; U.uNubes.value = 0; R.setRenderTarget(rt); q = fn();
+      luces.forEach(function (o) { o.layers.disable(5); }); R.setRenderTarget(antes.rt); R.setClearColor(antes.c, antes.a); E.background = antes.fondo; E.fog.density = U.uNie.value = antes.nie; U.uNubes.value = 1; R.shadowMap.autoUpdate = antes.au; return q;
+    }
+    var vacia = new THREE.OrthographicCamera(), medidas = [], az = Math.atan2(U.uSolDir.value.x, U.uSolDir.value.z); vacia.layers.set(5);
+    toma(function () { R.render(E, vacia); estado.sombra.needsUpdate = true; }); rt.scissorTest = true; // crea el mapa de sombras: sin él los materiales no pueden dibujarse
+    for (var i = 0; i < estado.arboles.length; i++) {
       var g = new THREE.Group(), caja = new THREE.Box3(); g.position.y = 1;
-      partes.forEach(function (p) { var m = new THREE.Mesh(p.geo, estado.M[p.mat]); m.layers.set(5); g.add(m); p.geo.computeBoundingBox(); caja.union(p.geo.boundingBox); }); E.add(g);
+      estado.arboles[i].forEach(function (p) { var m = new THREE.Mesh(p.geo, estado.M[p.mat]); m.layers.set(5); g.add(m); p.geo.computeBoundingBox(); caja.union(p.geo.boundingBox); }); g.updateMatrixWorld(true);
       var lado = Math.max(caja.max.x - caja.min.x, caja.max.z - caja.min.z, caja.max.y) * 1.08, cy = caja.max.y / 2, cam = new THREE.OrthographicCamera(-lado / 2, lado / 2, lado / 2, -lado / 2, 1, 200); cam.layers.set(5);
+      await toma(function () { return R.compileAsync(g, cam, E); }); await espera();
       for (var f = 0; f < 2; f++) {
-        var a = az + (f ? 0 : Math.PI); cam.position.set(Math.sin(a) * 60, cy + 21, Math.cos(a) * 60); cam.lookAt(0, cy + 1, 0); cam.updateMatrixWorld();
-        rt.viewport.set(i * L, f * L, L, L); rt.scissor.copy(rt.viewport); R.setRenderTarget(rt); R.clear(); R.render(E, cam);
+        toma(function () {
+          var a = az + (f ? 0 : Math.PI); cam.position.set(Math.sin(a) * 60, cy + 21, Math.cos(a) * 60); cam.lookAt(0, cy + 1, 0); cam.updateMatrixWorld(); R.shadowMap.autoUpdate = false; E.add(g);
+          rt.viewport.set(i * L, f * L, L, L); rt.scissor.copy(rt.viewport); R.setRenderTarget(rt); R.clear(); R.render(E, cam); E.remove(g);
+        }); await espera();
       }
-      E.remove(g); return [lado, cy];
-    });
-    luces.forEach(function (o) { o.layers.disable(5); }); R.setRenderTarget(antes.rt); R.setClearColor(antes.c, antes.a); E.background = antes.fondo; E.fog.density = U.uNie.value = antes.nie; U.uNubes.value = 1; R.shadowMap.autoUpdate = antes.au;
+      medidas.push([lado, cy]);
+    }
     return { tex: rt.texture, medidas: medidas };
   }
 
@@ -1189,10 +1196,15 @@
     if (c.bloomPass) { c.bloomPass.strength = 0.09; c.bloomPass.radius = 0.45; c.bloomPass.threshold = 1.3; }
     if (c.composer) [c.composer.renderTarget1, c.composer.renderTarget2].forEach(function (r) { if (r && r.samples !== 4) { r.samples = 4; r.dispose(); } });
     // reflejos del entorno a partir de este mismo cielo, cuando la textura de nubes esté lista
-    estado.entorno = function () {
+    estado.entorno = async function (espera) {
       var img = cielo.uniforms.tN.value.image; if (!img || !img.width) return false;
       var es = new THREE.Scene(), pm = new THREE.PMREMGenerator(c.renderer), esfera = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), cielo);
-      es.add(esfera); cielo.uniforms.uEnv.value = 1; var rt = pm.fromScene(es, 0, 0.1, 1200); cielo.uniforms.uEnv.value = 0;
+      es.add(esfera); esfera.updateMatrixWorld();
+      if (pm._allocateTargets) { // sus programas, compilados aparte para no parar la imagen
+        pm._setSize(256); var tmp = pm._allocateTargets(), es2 = new THREE.Scene(); if (pm._ggxMaterial) es2.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pm._ggxMaterial));
+        for (var x of [es, es2]) { var pr = c.renderer.getRenderTarget(); c.renderer.setRenderTarget(tmp); var hecho = c.renderer.compileAsync(x, c.camera); c.renderer.setRenderTarget(pr); await hecho; await espera(); } tmp.dispose();
+      }
+      cielo.uniforms.uEnv.value = 1; var rt = pm.fromScene(es, 0, 0.1, 1200); cielo.uniforms.uEnv.value = 0;
       if (c.vigente()) c.scene.environment = rt.texture; pm.dispose(); esfera.geometry.dispose(); return true;
     };
     if (c.composer) crearAmbiente(THREE, estado);
@@ -1212,6 +1224,10 @@
   async function montar(THREE, estado) {
     var R = estado.renderer, G = estado.grupo, vivo = estado.vigente, RT = estado.composer ? estado.composer.renderTarget1 : null;
     function pausa() { return new Promise(function (si) { setTimeout(si, 0); }); }
+    async function espera() { // deja que la gráfica termine lo pedido y se vea un fotograma; sin esto el trabajo se le acumula y para la imagen
+      for (var gl = R.getContext(), va = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), z = 0; z < 240; z++) { gl.flush(); await new Promise(function (si) { requestAnimationFrame(si); }); if (gl.getSyncParameter(va, gl.SYNC_STATUS) === gl.SIGNALED) break; }
+      gl.deleteSync(va);
+    }
     try {
       var modelos = cargarModelos(THREE); modelos.catch(function () {});
       var M = estado.M = materiales(THREE), nubes = estado.nubes = crearNubes(THREE);
@@ -1225,14 +1241,14 @@
         var t = texturas[nt[i]]; for (var k = 0; k < 200 && !(t.image && t.image.width); k++) await new Promise(function (si) { setTimeout(si, 50); });
         if (!vivo()) return; if (!t.image || !t.image.width) continue; // la que falte se verá sin textura, pero el planeta abre
         if (t.image.decode) await t.image.decode().catch(function () {});
-        R.initTexture(t); await pausa(); estado.avance = 0.7 + 0.1 * i / nt.length;
+        R.initTexture(t); await espera(); estado.avance = 0.7 + 0.1 * i / nt.length;
       }
-      if (estado.entorno && estado.entorno()) estado.entorno = null; await pausa();
-      var bosque = await porTramos(crearBosque(THREE, estado.altura, retratarArboles(THREE, estado), lotes), vivo); G.add(bosque); estado.agua.userData.ocultar.push(bosque, nubes);
+      if (estado.entorno && await estado.entorno(espera)) estado.entorno = null; await espera(); if (!vivo()) return;
+      var bosque = await porTramos(crearBosque(THREE, estado.altura, await retratarArboles(THREE, estado, espera), lotes), vivo); G.add(bosque); estado.agua.userData.ocultar.push(bosque, nubes);
       var piezas = []; estado.escena.traverseVisible(function (o) { if ((o.isMesh || o.isPoints) && o.layers.mask === 1) piezas.push(o); }); // también la nave, la fauna y el cielo
       var vistos = {}, unas = piezas.filter(function (o) { var q = o.material.uuid + !!o.isInstancedMesh + !!o.instanceColor + o.receiveShadow; return vistos[q] ? false : (vistos[q] = true); });
       for (i = 0; i < unas.length; i++) { // compilación en paralelo donde el navegador la ofrece
-        if (!vivo()) return; var previo = R.getRenderTarget(); R.setRenderTarget(RT); unas[i].userData.espera = R.compileAsync(unas[i], estado.camara, estado.escena); R.setRenderTarget(previo); await pausa(); }
+        if (!vivo()) return; var previo = R.getRenderTarget(); R.setRenderTarget(RT); unas[i].userData.espera = R.compileAsync(unas[i], estado.camara, estado.escena); R.setRenderTarget(previo); await espera(); }
       for (i = 0; i < unas.length; i++) { await unas[i].userData.espera; delete unas[i].userData.espera; estado.avance = 0.8 + 0.1 * i / unas.length; }
       if (estado.ambiente) await estado.ambiente.compilar(R); var salida = estado.composer && estado.composer.passes.filter(function (q) { return q.isOutputPass; })[0];
       if (salida) { var es2 = new THREE.Scene(); es2.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), salida.material)); await R.compileAsync(es2, estado.camara); }
@@ -1256,8 +1272,7 @@
         R.setRenderTarget(pr); piezas.forEach(function (o) { o.layers.set(0); }); tanda.forEach(function (o, i) { o.frustumCulled = rec[i]; });
       }; }
       for (i = 0; i < piezas.length; i += 4) pasos.push(deVerdad(piezas.slice(i, i + 4))); pasos.push(deVerdad([]));
-      for (i = 0; i < pasos.length; i++) { estado.avance = 0.9 + 0.1 * i / pasos.length; await new Promise(function (si) { requestAnimationFrame(si); }); if (!vivo()) return; pasos[i]();
-        for (var gl = R.getContext(), va = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), z = 0; z < 240; z++) { gl.flush(); await new Promise(function (si) { requestAnimationFrame(si); }); if (gl.getSyncParameter(va, gl.SYNC_STATUS) === gl.SIGNALED) break; } gl.deleteSync(va); } // sin esperar a la gráfica, el trabajo se le acumula y para la imagen al final
+      for (i = 0; i < pasos.length; i++) { estado.avance = 0.9 + 0.1 * i / pasos.length; await espera(); if (!vivo()) return; pasos[i](); }
       if (sc) sc.needsUpdate = true;
       luces.forEach(function (o) { o.layers.disable(5); }); if (!RT) mini.dispose(); if (!vivo()) return; estado.visto = 0;
       estado.agua.userData.cada = cada; estado.avance = 1; estado.listo = true;
