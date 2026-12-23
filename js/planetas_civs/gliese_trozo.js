@@ -1256,7 +1256,8 @@
         R.setRenderTarget(pr); piezas.forEach(function (o) { o.layers.set(0); }); tanda.forEach(function (o, i) { o.frustumCulled = rec[i]; });
       }; }
       for (i = 0; i < piezas.length; i += 4) pasos.push(deVerdad(piezas.slice(i, i + 4))); pasos.push(deVerdad([]));
-      for (i = 0; i < pasos.length; i++) { estado.avance = 0.9 + 0.1 * i / pasos.length; await new Promise(function (si) { requestAnimationFrame(si); }); if (!vivo()) return; pasos[i](); }
+      for (i = 0; i < pasos.length; i++) { estado.avance = 0.9 + 0.1 * i / pasos.length; await new Promise(function (si) { requestAnimationFrame(si); }); if (!vivo()) return; pasos[i]();
+        for (var gl = R.getContext(), va = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), z = 0; z < 240; z++) { gl.flush(); await new Promise(function (si) { requestAnimationFrame(si); }); if (gl.getSyncParameter(va, gl.SYNC_STATUS) === gl.SIGNALED) break; } gl.deleteSync(va); } // sin esperar a la gráfica, el trabajo se le acumula y para la imagen al final
       if (sc) sc.needsUpdate = true;
       luces.forEach(function (o) { o.layers.disable(5); }); if (!RT) mini.dispose(); if (!vivo()) return; estado.visto = 0;
       estado.agua.userData.cada = cada; estado.avance = 1; estado.listo = true;
@@ -1317,7 +1318,7 @@
       ].join("\n")).replace(lee, "gl_FragColor = suave();");
       m.needsUpdate = true;
     }
-    if (m.uniforms.uPx) m.uniforms.uPx.value = [1 / cv.width, 1 / cv.height];
+    if (m.uniforms.uPx) m.uniforms.uPx.value = [1 / estado.composer.renderTarget1.width, 1 / estado.composer.renderTarget1.height];
   }
 
   /** baja el coste por pasos si el equipo no llega a 28 fps; de más caro y menos visible a menos caro */
@@ -1339,8 +1340,8 @@
       estado.cadaSombra = 600; // casi todo es fijo: basta con refrescarla de vez en cuando
       estado.agua.userData.cada = 2; suavizar(estado, true);
     } else if (estado.nivel === 2) { U.uPen.value = 0; if (estado.ambienteU) estado.ambienteU.uAO.value = 0; estado.agua.userData.cada = 3; estado.agua.userData.rt.setSize(640, 360); estado.alcance = 0.7; }
-    else { if (estado.ambiente) estado.ambiente.apagar = true; var pr = estado.renderer.getPixelRatio() * 0.75; estado.renderer.setPixelRatio(pr); if (estado.composer) estado.composer.setPixelRatio(pr);
-      if (estado.bloom) estado.bloom.setSize(estado.renderer.domElement.width / 2, estado.renderer.domElement.height / 2); }
+    else { if (estado.ambiente) estado.ambiente.apagar = true; if (estado.composer) estado.composer.setPixelRatio(estado.renderer.getPixelRatio() * 0.75); // el lienzo no cambia de tamaño: rehacerlo congela la imagen
+      if (estado.bloom) estado.bloom.setSize(estado.renderer.domElement.width * 0.375, estado.renderer.domElement.height * 0.375); suavizar(estado, true); }
   }
   /** calidad con la que se empieza: cambiarla en pleno vuelo congela la imagen, porque la gráfica rehace sus programas */
   function nivelInicial(R) {

@@ -2235,7 +2235,8 @@
     });
     if (renderer) { // un planeta puede haber bajado la resolución para ganar fluidez
       var pr = Math.min(window.devicePixelRatio || 1, 1.5);
-      if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); if (composer) composer.setPixelRatio(pr); }
+      if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+      if (composer && composer._pixelRatio !== pr) composer.setPixelRatio(pr);
     }
     dom.canvas.style.filter = ""; // un planeta puede haber puesto el suyo (ajustarEscena)
     if (renderer) renderer.toneMappingExposure = 0.88;
