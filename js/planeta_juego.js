@@ -410,7 +410,7 @@
     var enTrozo = p.id === "gliese-667-c-c" && window.GlieseTrozo;
     if (enTrozo) mat = window.GlieseTrozo.cristal(THREE);
     var enHielo = p.id === "gliese-163-d"; // mundo helado: prismas de hielo azul en lugar del naranja de las estrellas M
-    if (enHielo) { col = 0x8fdcff; mat = new THREE.MeshStandardMaterial({ color: 0x6fc4e8, emissive: 0x1f7fb0, emissiveIntensity: 0.35, roughness: 0.12, metalness: 0, flatShading: true, transparent: true, opacity: 0.9 }); }
+    if (enHielo) { col = 0x8fdcff; mat = new THREE.MeshStandardMaterial({ color: 0xbfe6f5, emissive: 0x2f8fb8, emissiveIntensity: 0.12, roughness: 0.12, metalness: 0, flatShading: true, transparent: true, opacity: 0.9 }); }
 
     if (p.gasGiant) {
       // Cápsula colectora flotante en nubes de gigante gaseoso
@@ -424,6 +424,7 @@
         var h = 1.6 + (k % 3) * 0.85;
         var sp = new THREE.Mesh(enHielo ? new THREE.CylinderGeometry(0.08, 0.34 + (k % 2) * 0.14, 1.6, 6) : new THREE.OctahedronGeometry(0.42 + (k % 2) * 0.18, 0), mat);
         sp.scale.set(0.75, h, 0.75);
+        if (enHielo) sp.scale.set(1.15, h * 0.42, 1.15);
         var ang = (k / 5) * Math.PI * 2;
         sp.position.set(Math.cos(ang) * 0.55, h * 0.45, Math.sin(ang) * 0.55);
         sp.rotation.set((k % 2 - 0.5) * 0.45, ang, (k % 3 - 1) * 0.35);
@@ -1035,11 +1036,13 @@
 
     var rnd = mulberry(ctx.planet.seed ^ 0x455645);
     var used = [new THREE.Vector2(0, 16), new THREE.Vector2(0, 0)];
+    // en Gliese 163 d el origen es agua: los objetivos se reparten alrededor de la base
+    var centro = ctx.planet.id === "gliese-163-d" && window.Gliese163D ? window.Gliese163D.NAVE : { x: 0, z: 0 };
     function pickSpot(minR, maxR) {
       for (var tries = 0; tries < 40; tries++) {
         var ang = rnd() * Math.PI * 2;
         var dist = minR + rnd() * (maxR - minR);
-        var x = Math.cos(ang) * dist, z = Math.sin(ang) * dist;
+        var x = centro.x + Math.cos(ang) * dist, z = centro.z + Math.sin(ang) * dist;
         var ok = true;
         for (var j = 0; j < used.length; j++) {
           if (Math.hypot(x - used[j].x, z - used[j].y) < 22) { ok = false; break; }
@@ -1047,7 +1050,7 @@
         if (ok && ctx.libre && !ctx.libre(x, z)) ok = false;
         if (ok) { used.push(new THREE.Vector2(x, z)); return groundPos(ctx.terrainY, ctx.planet, x, z, 2); }
       }
-      return groundPos(ctx.terrainY, ctx.planet, minR, 0, 2);
+      return groundPos(ctx.terrainY, ctx.planet, centro.x + minR, centro.z, 2);
     }
 
     // 2 vetas / bolsas de gas + 1 sonda + 1 Monolito del Horizonte

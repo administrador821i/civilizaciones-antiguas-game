@@ -1,5 +1,5 @@
 // Gliese 163 d: la bahía de la lámina. Comprueba con la altura real del planeta que cada edificio pisa tierra
-// (o su isla), que la isla de la nave y el inicio a pie son tierra firme, y que a pie se llega de la nave a la ciudad.
+// (o su isla), que la base de la nave y el inicio a pie son tierra firme, y que a pie se llega de la nave a la ciudad.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ vm.runInContext(leer('js/planetas_civs/gliese_163d_mundo.js'), ctx);
 const G = ctx.Gliese163D;
 const AGUA = -0.30;
 const seco = (x, z) => G.altura(x, z) > AGUA + 0.2;
-const { EDIF, PUENTES_PASARELA, PUENTE, NAVE } = G.DISPOSICION;
+const { EDIF, PUENTES_PASARELA, PUENTE, NAVE, INICIO } = G.DISPOSICION;
 
 test('cada edificio pisa tierra en su huella (o en su isla)', () => {
   for (const e of EDIF) {
@@ -27,9 +27,9 @@ test('cada edificio pisa tierra en su huella (o en su isla)', () => {
   }
 });
 
-test('la isla de la nave y el inicio a pie son tierra firme', () => {
+test('la base de la nave y el inicio a pie son tierra firme', () => {
   assert.ok(seco(NAVE.x, NAVE.z), 'la plataforma de la nave cae en el agua');
-  assert.ok(seco(8, 64), 'el punto de inicio (8, 64) cae en el agua');
+  assert.ok(seco(INICIO.x, INICIO.z), 'el punto de inicio cae en el agua');
 });
 
 test('las pasarelas tienen tierra en sus dos extremos', () => {
@@ -49,11 +49,11 @@ test('a pie se llega de la nave a la ciudad (rejilla de 2 m, tierra y puentes)',
     });
   };
   const ok = (x, z) => seco(x, z) || enPuente(x, z);
-  const h = 2, X0 = -120, X1 = 230, Z0 = -170, Z1 = 170;
+  const h = 2, X0 = -120, X1 = 230, Z0 = -290, Z1 = 170;
   const nx = Math.round((X1 - X0) / h) + 1, nz = Math.round((Z1 - Z0) / h) + 1;
   const vis = new Uint8Array(nx * nz), cola = [];
   const ini = [Math.round((NAVE.x - X0) / h), Math.round((NAVE.z - Z0) / h)];
-  const meta = [Math.round((110 - X0) / h), Math.round((-60 - Z0) / h)];
+  const meta = [Math.round((84 - X0) / h), Math.round((-190 - Z0) / h)];
   const id = (i, j) => j * nx + i;
   vis[id(ini[0], ini[1])] = 1; cola.push(ini);
   while (cola.length) {
@@ -63,6 +63,8 @@ test('a pie se llega de la nave a la ciudad (rejilla de 2 m, tierra y puentes)',
       const a = i + di, b = j + dj;
       if (a < 0 || b < 0 || a >= nx || b >= nz || vis[id(a, b)]) continue;
       if (!ok(X0 + a * h, Z0 + b * h)) continue;
+      // pendiente que se puede andar: ningún paso de 2 m sube o baja más de 2,2 m (los acantilados no cuentan como camino)
+      if (Math.abs(G.altura(X0 + a * h, Z0 + b * h) - G.altura(X0 + i * h, Z0 + j * h)) > 2.2) continue;
       vis[id(a, b)] = 1; cola.push([a, b]);
     }
   }

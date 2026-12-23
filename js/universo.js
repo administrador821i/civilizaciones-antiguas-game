@@ -3457,7 +3457,8 @@
       worldRoot.add(shipDocked);
       if (!vuelo) addTag("NAVE HORIZONTE-I<small>ACÉRCATE Y PULSA [E] PARA DESPEGAR</small>", "gold", shipDocked, 3.6, function () { setScale("system"); });
       if (isFrio) {
-        state.surfPos.set(8.0, window.Gliese163D.altura(8.0, 64.0) + 1.85, 64.0);
+        var iniF = window.Gliese163D.INICIO;
+        state.surfPos.set(iniF.x, window.Gliese163D.altura(iniF.x, iniF.z) + 1.85, iniF.z);
       } else if (isGliese) {
         state.surfPos.set(8.0, sy + 2.0, 64.0);
       } else if (isProxima) {

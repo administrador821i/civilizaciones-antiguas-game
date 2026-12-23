@@ -72,66 +72,66 @@ def unir_piezas(piezas):
     return V, F
 
 def muro_glaciar(nombre, seed, tris=6400):
-    """Pared de glaciar: 63 m de ancho (x), de y=-6 a 36 m, fondo de 25 m (z), frente hacia +z y origen en el centro del frente.
-    Columnas verticales de 3-8 m a distintas profundidades separadas por grietas azul intenso (más profundas en la
-    base), tapa de nieve plana que enlaza con la meseta y bloques caídos al pie. Sin extrusión: una cuadrícula con
-    las mismas aristas que las piezas vecinas, para que el muro se encadene cada 44 m sin huecos."""
+    """Pared de glaciar: 63 m de ancho (x), de y=-6 a unos 36 m, 25 m de fondo (z), frente hacia +z y origen en el centro del frente.
+    Caras planas de fractura (celdas de Voronoi alargadas, cada una con su plano), entrantes y salientes, pie más
+    adelantado que la cornisa, grietas que serpentean y una tapa de placas de nieve rotas junto al borde."""
     L.escena_nueva()
     rg = np.random.default_rng(seed)
     ANCHO, PROF, Y0, H = 63.0, 25.0, -6.0, 36.0
-    NX, NY, NYB, NZ = 84, 21, 4, 4
-    bordes = [-ANCHO / 2]
-    while bordes[-1] < ANCHO / 2 - 3.0: bordes.append(bordes[-1] + rg.uniform(3.0, 8.0))
-    if ANCHO / 2 - bordes[-1] < 3.0 and len(bordes) > 1: bordes.pop()
-    bordes.append(ANCHO / 2)
-    prof_col = [rg.uniform(-3.0, 4.0) for _ in range(len(bordes) - 1)]
+    NX, NY, NZ = 84, 25, 7
+    ruido = lambda x, y, k: noise.noise(Vector((x, y, seed * 1.7 + k)))
 
-    def columna(x):
-        for k in range(len(bordes) - 1):
-            if x <= bordes[k + 1] + 1e-9: return k
-        return len(bordes) - 2
+    def celdas(n, ax, ay, salto, giro):
+        """n placas de fractura: centro (en unidades de celda), salida en z e inclinación propia"""
+        return dict(c=np.c_[rg.uniform(-.55, .55, n) * ANCHO / ax, rg.uniform(Y0, H, n) / ay], ax=ax, ay=ay,
+                    z=rg.uniform(-salto, salto, n), gx=rg.uniform(-giro, giro, n), gy=rg.uniform(-giro, giro, n) * .5)
+    GRANDES, CHICAS = celdas(26, 8.0, 17.0, 2.4, .55), celdas(120, 3.6, 7.0, .8, .45)
+    def placas(C, x, y):
+        q = np.array([x / C['ax'] + .14 * y / C['ay'], y / C['ay']])          # fracturas algo diagonales
+        d = ((C['c'] - q) ** 2).sum(1); k = int(d.argmin())
+        return C['z'][k] + (x - C['c'][k, 0] * C['ax']) * C['gx'][k] * .5 + (y - C['c'][k, 1] * C['ay']) * C['gy'][k] * .35
+    GRIETAS = [(x + rg.uniform(-3, 3), rg.uniform(3.5, 7.0), rg.uniform(1.1, 2.4), rg.uniform(0, 50)) for x in (-22, -7, 9, 23)]
 
+    def cornisa(x): return H - 1.6 * abs(ruido(x * .11, .3, 5)) * 2 - (1.5 if ruido(x * .33, 1.7, 6) > .12 else 0)
     def frente_z(x, y):
-        k = columna(x)
-        z = prof_col[k]
-        d = min(abs(x - bordes[k]), abs(x - bordes[k + 1]))
-        if d < .9:                                                     # grieta: profunda en la base, se cierra hacia arriba
-            z -= 5.0 * (1 - d / .9) ** 2 * (1 - .5 * (y - Y0) / (H - Y0))
-        z += .25 * noise.noise(Vector((x * 2.2, y * .05, seed + .5)))  # estrías verticales
-        z += .5 * noise.noise(Vector((x * .12, y * .06, seed + 3.0)))  # columnas que cambian de profundidad
-        if y < 3.0: z -= 1.6 * (1 - y / 3.0) * max(0.0, noise.noise(Vector((x * .3, 2.0, seed))))   # cuevas azules al pie
-        return z
+        q = (y - Y0) / (H - Y0)
+        z = 5.0 * ruido(x * .055, y * .012, 1) + 7.0 * (1 - q) ** 1.6 - 2.0
+        z += placas(GRANDES, x, y) + placas(CHICAS, x, y) + .35 * ruido(x * .9, y * .5, 3)
+        for gx, hondo, ancho, f in GRIETAS:
+            d = abs(x - gx - 2.6 * ruido(y * .09, f, 8))
+            z -= hondo * max(0.0, 1 - d / (ancho * (.6 + .9 * q))) ** 1.3 * (.35 + .65 * q)
+        if y < 3.5: z -= 2.6 * (1 - max(y, 0) / 3.5) * max(0.0, ruido(x * .16, 2.0, 4) + .1)   # socavones azules a ras de agua
+        return max(-PROF + 6, min(z, 9.5))
 
     def pf(i, j):
-        x = -ANCHO / 2 + ANCHO * i / NX; y = Y0 + (H - Y0) * j / NY
+        x = -ANCHO / 2 + ANCHO * i / NX; y = Y0 + (cornisa(x) - Y0) * j / NY
+        if 0 < i < NX and 0 < j < NY: x += .28 * ruido(i * 1.3, j * 1.7, 9)
         return (x, y, frente_z(x, y))
-    def pb(i, j):
-        x = -ANCHO / 2 + ANCHO * i / NX; y = Y0 + (H - Y0) * j / NYB
-        return (x, y, -PROF + .3 * noise.noise(Vector((x * .2, y * .2, seed + 7.0))))
-    def lerp(a, b, t): return tuple(a[c] + (b[c] - a[c]) * t for c in range(3))
+    def tapa(i, k):
+        a = pf(i, NY); t = (k / NZ) ** 1.5; z = a[2] + (-PROF - a[2]) * t
+        # placas de nieve partidas cerca de la cornisa; al fondo enlaza con la meseta
+        esc = 1.5 * max(0.0, 1 - t * 1.8) * (1 if ruido(a[0] * .17 + z * .10, z * .2, 11) > .03 else 0)
+        return (a[0], a[1] + (H - a[1]) * L.suave(0, .7, t) - (esc if k else 0), z)
+    def lado(i, j, k):   # los flancos también se fracturan: en las esquinas de la bahía quedan a la vista
+        a = pf(i, j); z = a[2] + (-PROF - a[2]) * k / NZ; f = math.sin(math.pi * k / NZ) * (0 if j == NY else 1)
+        return (a[0] - (1 if i else -1) * f * (2.0 + 1.1 * placas(GRANDES, z * 1.5 + 20, a[1]) + placas(CHICAS, z + 12, a[1])), a[1], z)
 
-    piezas = []
-    piezas.append(([[pf(i, j), pf(i + 1, j), pf(i + 1, j + 1), pf(i, j + 1)] for i in range(NX) for j in range(NY)], (0, 0, 1)))
-    piezas.append(([[pb(i, j), pb(i + 1, j), pb(i + 1, j + 1), pb(i, j + 1)] for i in range(NX) for j in range(NYB)], (0, 0, -1)))
-    tapa = lambda i, k: lerp(pf(i, NY), pb(i, NYB), k / NZ)
-    piezas.append(([[tapa(i, k), tapa(i + 1, k), tapa(i + 1, k + 1), tapa(i, k + 1)] for i in range(NX) for k in range(NZ)], (0, 1, 0)))
+    piezas = [([[pf(i, j), pf(i + 1, j), pf(i + 1, j + 1), pf(i, j + 1)] for i in range(NX) for j in range(NY)], (0, 0, 1)),
+              ([[tapa(i, k), tapa(i + 1, k), tapa(i + 1, k + 1), tapa(i, k + 1)] for i in range(NX) for k in range(NZ)], (0, 1, 0))]
     for i, sg in ((0, -1), (NX, 1)):
-        lado = lambda j, k, i=i: lerp(pf(i, j), (pf(i, j)[0], pf(i, j)[1], -PROF), k / NZ)   # flanco: del frente a la trasera, misma altura
-        piezas.append(([[lado(j, k), lado(j + 1, k), lado(j + 1, k + 1), lado(j, k + 1)] for j in range(NY) for k in range(NZ)], (sg, 0, 0)))
+        piezas.append(([[lado(i, j, k), lado(i, j + 1, k), lado(i, j + 1, k + 1), lado(i, j, k + 1)] for j in range(NY) for k in range(NZ)], (sg, 0, 0)))
     V, F = unir_piezas(piezas)
     muro = L.malla_glTF(nombre, V, F, 'hielo')
     for p in muro.data.polygons: p.use_smooth = True
+    muro.data.set_sharp_from_angle(angle=math.radians(24))   # aristas vivas de fractura
     partes = [muro]
-    # bloques caídos al pie: medio enterrados, delante del frente (z del frente en su x, +1.5 m)
-    for i in range(4):
-        x = rg.uniform(-.75, .75) * ANCHO / 2
-        s = rg.uniform(2.5, 4.5)
-        z = frente_z(x, 0.0) + rg.uniform(1.0, 2.5)
-        b = L.primitiva('ico', 'hielo', pos=(x, s * .25 - 1.0, z), size=(s * 1.3, s * .8, s), sub=2)
+    # bloques caídos al pie, medio hundidos
+    for i in range(5):
+        x = rg.uniform(-.8, .8) * ANCHO / 2; s = rg.uniform(2.0, 5.0); z = frente_z(x, 0.0) + rg.uniform(1.0, 4.0)
+        b = L.primitiva('ico', 'hielo', pos=(x, s * .2 - .8, z), size=(s * 1.3, s * .8, s), sub=2)
         L.desplazar(b, lambda p, nn, s=s, i=i: L.fractal(p.x * .6, p.y * .6, p.z * .6, seed + i, 3) * .35 * s)
-        L.decimar(b, 150)
-        partes.append(b)
-    L.construir(nombre, partes, {'hielo': .10}, tris, nieve=nieve_muro, ao_kw=dict(radio=8.0, rayos=30))
+        L.decimar(b, 90); partes.append(b)
+    L.construir(nombre, partes, {'hielo': .10}, tris, nieve=nieve_muro, ao_kw=dict(radio=11.0, rayos=36))
     return L.verificar(nombre)
 
 def glaciar(nombre, seed):
@@ -159,78 +159,27 @@ def cascada():
     L.construir('cascada_hielo', partes, {'hielo': .10}, 16000, nieve=nieve_glaciar, ao_kw=dict(radio=6.0, rayos=30))
     return L.verificar('cascada_hielo')
 
-def iceberg(nombre, ancho, seed, tris=1400):
-    """Iceberg tabular e irregular, ancho en metros, y=0 en la superficie del agua. Cuerpo de hielo en capas
-    (anillos con radio y altura variables, sin elipsoide) y tapa de nieve separada por material. La parte
-    sumergida lleva AO 1 (pálida, turquesa claro): sin ello el agua oscura la vuelve negra."""
-    import math
+def iceberg(nombre, ancho, seed, tris=1100):
+    """Témpano tallado por planos de fractura: cumbre ladeada con nieve, caras lisas de aristas vivas y pie sumergido (y de -5 a unos 6 m)."""
     L.escena_nueva()
     rg = np.random.default_rng(seed)
-    N = 28
-    R0 = ancho / 2
-    NIVELES = [(3.2, 1.0), (2.4, .98), (1.2, .95), (0.0, .9), (-1.4, .86), (-3.0, .8), (-5.0, .7), (-7.0, .55), (-8.5, .35)]
-    radio = [R0 * (.78 + .22 * rg.random()) for _ in range(N)]
-    radio = [(radio[k - 1] + 2 * radio[k] + radio[(k + 1) % N]) / 4 for k in range(N)]   # menos picos sueltos
-    angulos = [2 * math.pi * k / N for k in range(N)]
-    anillos = []
-    for idx, (y, esc) in enumerate(NIVELES):
-        fila = []
-        for k, a in enumerate(angulos):
-            r = radio[k] * esc * (1 + .06 * rg.uniform(-1, 1))
-            dy = 0.0 if idx in (0, len(NIVELES) - 1) else .25 * rg.uniform(-1, 1)
-            fila.append((r * math.cos(a), y + dy, r * math.sin(a)))
-        anillos.append(fila)
-
-    def orientar(tris_, esperada_fn):
-        out = []
-        for a, b, c in tris_:
-            n = np.cross(np.subtract(b, a), np.subtract(c, a))
-            cen = np.mean([a, b, c], axis=0)
-            if np.dot(n, esperada_fn(cen)) < 0: a, b, c = a, c, b
-            out.append((a, b, c))
-        return out
-
-    lateral = []
-    for idx in range(len(anillos) - 1):
-        for k in range(N):
-            k2 = (k + 1) % N
-            p, q, r_, s = anillos[idx][k], anillos[idx][k2], anillos[idx + 1][k2], anillos[idx + 1][k]
-            lateral += [(p, q, r_), (p, r_, s)]
-    radial = lambda c: np.array([c[0], 0.0, c[2]]) + 1e-9
-    lateral = orientar(lateral, radial)
-    cima = anillos[0]; fondo = anillos[-1]
-    centro_c = (0.0, NIVELES[0][0], 0.0); centro_f = (0.0, NIVELES[-1][0], 0.0)
-    tapa = orientar([(centro_c, cima[k], cima[(k + 1) % N]) for k in range(N)], lambda c: np.array([0, 1.0, 0]))
-    base = orientar([(centro_f, fondo[k], fondo[(k + 1) % N]) for k in range(N)], lambda c: np.array([0, -1.0, 0]))
-    cuerpo_tris = lateral + tapa + base
-
-    # tapa de nieve: anillo superior algo más alto y un domo suave
-    centro_n = (0.0, NIVELES[0][0] + .35, 0.0)
-    nieve_anillo = [(p[0] * .98, p[1] + .12 + .08 * rg.uniform(-1, 1), p[2] * .98) for p in cima]
-    nieve_tris = orientar([(centro_n, nieve_anillo[k], nieve_anillo[(k + 1) % N]) for k in range(N)], lambda c: np.array([0, 1.0, 0]))
-
-    def a_malla(tris_):
-        V, F, indice = [], [], {}
-        def vid(p):
-            clave = tuple(round(c, 4) for c in p)
-            if clave not in indice: indice[clave] = len(V); V.append(clave)
-            return indice[clave]
-        for a, b, c in tris_: F.append((vid(a), vid(b), vid(c)))
-        return V, F
-
-    Vc, Fc = a_malla(cuerpo_tris)
-    Vn, Fn = a_malla(nieve_tris)
-    cuerpo = L.malla_glTF(nombre, Vc, Fc, 'hielo')
-    nieve_o = L.malla_glTF(nombre + '_nieve', Vn, Fn, 'nieve')
-    u = L.unir([cuerpo, nieve_o])
-    L.decimar(u, tris)
-    ao = L.ao_vertices(u, radio=6.0, rayos=28, suelo=.25)
-    for i, v in enumerate(u.data.vertices):
-        if v.co.z < -.05: ao[i] = 1.0              # v.co.z de Blender = y de glTF: bajo el agua, pálido
-    L.pintar(u, ao, lambda p, n: L.suave(.5, .9, n.y) * (1.0 if p.y > 0 else 0.0))
-    L.uv_caja(u, {'hielo': .10, 'nieve': .25})
-    objs = L.separar_materiales(u)
-    L.exportar(nombre, objs)
+    b = L.primitiva('ico', 'hielo', pos=(0, 0, 0), size=(ancho, 12.5, ancho * .8), sub=5)
+    cortes = []
+    for _ in range(26):
+        n = rg.normal(size=3); n[1] = abs(n[1]) * .7 + .05; n /= np.linalg.norm(n); cortes.append((n, rg.uniform(.60, .86)))
+    cumbre = np.array([rg.uniform(-.4, .4), 1.0, rg.uniform(-.3, .3)]); cumbre /= np.linalg.norm(cumbre); cortes.append((cumbre, .62))
+    esc = np.array([ancho / 2, 6.25, ancho * .4])
+    for v in b.data.vertices:
+        g = L.gltf_de(v.co); q = np.array([g.x, g.y, g.z]) / esc
+        for n, d in cortes:
+            e = q @ n - d
+            if e > 0: q = q - n * e
+        q = q * esc; q = q + .22 * np.array([noise.noise(Vector((q[1] * .5, q[2] * .5, seed))), noise.noise(Vector((q[0] * .5, q[2] * .5, seed + 4))), 0])
+        v.co = L.ptg(q[0], q[1] + .6, q[2])
+    for p in b.data.polygons: p.use_smooth = True
+    b.name = nombre
+    L.decimar(b, tris); b.data.set_sharp_from_angle(angle=math.radians(16))
+    L.construir(nombre, [b], {'hielo': .12}, tris, nieve=nieve_muro, ao_kw=dict(radio=5.0, rayos=24))
     return L.verificar(nombre)
 
 def cristales(nombre, tris_objetivo, seed):

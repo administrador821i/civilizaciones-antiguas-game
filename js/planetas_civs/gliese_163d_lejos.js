@@ -126,7 +126,7 @@
     { tipo: "abeto_a", modelo: "abeto_a", lod1: true, cupo: 1200, alc: 1100, guarda: 25, d0: 18 },
     { tipo: "abeto_b", modelo: "abeto_b", lod1: true, cupo: 1200, alc: 1100, guarda: 25, d0: 18 },
     { tipo: "roca_a", modelo: "roca_a", cupo: 400, alc: 800, guarda: 14, roca: true },
-    { tipo: "meseta", modelo: "meseta_hielo", cupo: 150, alc: 1000, guarda: 30, roca: true },
+    { tipo: "meseta", modelo: "bloque_hielo", cupo: 150, alc: 1000, guarda: 30, roca: true },
     { tipo: "iceberg_a", modelo: "iceberg_a", cupo: 150, alc: 1100, guarda: 30 },
     { tipo: "iceberg_b", modelo: "iceberg_b", cupo: 150, alc: 1100, guarda: 30 }
   ];
@@ -207,7 +207,7 @@
         if (h > AGUA + 1 && sl < 0.35 && ruido(x * 0.008 + 3, z * 0.008 + 5) > 0.56 && r < 0.7) {
           var k = 0.84 + R() * 0.26; poner(R() < 0.5 ? "abeto_a" : "abeto_b", x, h - 0.05, z, ry, 0.8 + R() * 0.6, [k * 0.95, k, k * 1.02]); continue;
         }
-        if (sl < 0.12 && r < 0.02) { poner("meseta", x, h - 0.2, z, ry, 1 + R() * 1.5, [1, 1, 1]); continue; }
+        if (sl < 0.12 && r < 0.02) { poner("meseta", x, h - 0.4, z, ry, 1.5 + R() * 2.5, [1, 1, 1]); continue; }
         if (sl > 0.55 && h > AGUA + 4 && r < 0.25) { poner("roca_a", x, h - 0.3, z, ry, 0.6 + R() * 1.6, [1, 1, 1]); continue; }
       }
       Object.keys(items).forEach(function (tipo) {

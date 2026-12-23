@@ -13,8 +13,8 @@
       limite: 1050, techo: 540, pisable: 256, copas: 13,
       tierra: [[0.075, 0.12, 0.03], [0.20, 0.19, 0.10]], mar: [0.008, 0.055, 0.085], aire: [0.28, 0.55, 0.95], nube: [0.86, 0.90, 0.92]
     },
-    "gliese-163-d": { // llegada alta hacia el sur-sureste: ciudad y mar, glaciar a la izquierda
-      llegada: { x: 200, y: 128, z: 260, yaw: 0.31, pitch: -0.19 },
+    "gliese-163-d": {
+      llegada: { x: -5, y: 112, z: 232, yaw: 0, pitch: -0.17 }, inicio: { x: -6, z: 78 }, // de frente a la bahía, como la lámina
       limite: 6000, techo: 540, pisable: 6000, copas: 0, llano: true, // sin límite de 1050 m: el terreno lejano llega a 5 km
 
       tierra: [[0.22, 0.25, 0.30], [0.12, 0.15, 0.20]], mar: [0.03, 0.10, 0.16], aire: [0.18, 0.45, 1.0], nube: [0.97, 0.92, 0.90],
@@ -458,7 +458,7 @@
     }
     function claro(x, z, r0, r1) { // sitio despejado más cercano en espiral
       for (var r = r0; r < r1; r += 1.5) for (var i = 0; i < 16; i++) { var q = i * 0.3927 + r, X = x + Math.cos(q) * r, Z = z + Math.sin(q) * r; if (Math.max(Math.abs(X), Math.abs(Z)) < P.pisable && W.hondo(X, Z) < -1.5 && W.libre(X, Z) && !W.choque(X, W.altura(X, Z) + 1.5, Z)) return { x: X, z: Z }; }
-      return { x: 8, z: 64 };
+      return P.inicio || { x: 8, z: 64 };
     }
     function aPie() {
       fase = "pie"; volando(false); if (c.pisar) c.pisar(); var q = claro(pos.x, pos.z, 12, 90); S.surfPos.set(q.x, suelo(q.x, q.z), q.z); S.surfYaw = Math.atan2(q.x - pos.x, q.z - pos.z); S.surfPitch = 0.02; S.surfScrollVel = 0; S.surfVy = 0; S.surfFlightMode = false;

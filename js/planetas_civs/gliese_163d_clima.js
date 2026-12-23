@@ -109,7 +109,7 @@
     }
     // nieve: un solo Points; los primeros copos son la nevada y todos juntos, la tormenta
     var N = COPOS, P = [], A = [], R = semilla(9);
-    for (var i = 0; i < N; i++) { P.push((R() - 0.5) * 60, R() * 30 - 3, (R() - 0.5) * 60); A.push(R(), R(), R(), R()); }
+    for (var i = 0; i < N; i++) { P.push((R() - 0.5) * 36, R() * 18 - 3, (R() - 0.5) * 36); A.push(R(), R(), R(), R()); }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute("aS", new THREE.Float32BufferAttribute(A, 4));
     var mat = new THREE.ShaderMaterial({
@@ -117,12 +117,12 @@
       vertexShader: "attribute vec4 aS; uniform float uT,uAlto,uTor,uRaf,uViento; varying float vA;\n" +
         "void main(){ vec3 p=position; float ras=step(.8,aS.z);\n" +
         " float v=(3.2+aS.w*3.4)*(.35+.65*uTor);\n" +
-        " vec3 pc=p; pc.y=mod(p.y-uT*v+3.,30.)-3.; pc.x=mod(p.x+uT*uViento*(.6+aS.x)+30.,60.)-30.; pc.z=mod(p.z+uT*uViento*.35+30.,60.)-30.;\n" +
-        " vec3 pr=p; pr.y=-2.4+mod(aS.y*2.2+uT*.3*aS.x,2.2); pr.x=mod(p.x+uT*uRaf*(9.+8.*aS.x)+30.,60.)-30.; pr.z=mod(p.z+uT*uRaf*3.+30.,60.)-30.;\n" +
+        " vec3 pc=p; pc.y=mod(p.y-uT*v+3.,18.)-3.; pc.x=mod(p.x+uT*uViento*(.6+aS.x)+18.,36.)-18.; pc.z=mod(p.z+uT*uViento*.35+18.,36.)-18.;\n" +
+        " vec3 pr=p; pr.y=-2.4+mod(aS.y*2.2+uT*.3*aS.x,2.2); pr.x=mod(p.x+uT*uRaf*(9.+8.*aS.x)+18.,36.)-18.; pr.z=mod(p.z+uT*uRaf*3.+18.,36.)-18.;\n" +
         " p=mix(pc,pr,ras);\n" +
         " vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; float D=-mv.z;\n" +
         " gl_PointSize=clamp((.03+aS.y*.03)*uAlto/max(D,.5),1.5,14.)*(1.+2.2*uTor);\n" +
-        " vA=smoothstep(1.5,4.,D)*(1.-smoothstep(16.,24.,D))*.85*mix(1.,uRaf,ras);\n}",
+        " vA=smoothstep(1.5,4.,D)*(1.-smoothstep(12.,18.,D))*.85*mix(1.,uRaf,ras);\n}",
       fragmentShader: "uniform vec3 uCol; uniform float uTor; varying float vA; void main(){ vec2 q=gl_PointCoord-.5; q=vec2(q.x*.93-q.y*.37,q.x*.37+q.y*.93); q.y*=1.+3.5*uTor; float r=length(q)*2.; float a=vA*(1.-smoothstep(.3,1.,r)); if(a<.01) discard; gl_FragColor=vec4(uCol,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
       transparent: true, depthWrite: false
     });
@@ -147,17 +147,18 @@
     // luz: el valor de día (b.sunI) escala con el día y se apaga con la nube y la tormenta
     var luzK = mezcla(0.16, 1, dia) * (1 - 0.45 * cub) * (1 - 0.5 * tor);
     o.sol.intensity = b.sunI * luzK;
-    o.hemi.color.copy(b.hemiS).lerp(new THREE.Color(0.22, 0.32, 0.62), noche);
-    o.hemi.intensity = b.hemiI * mezcla(0.62, 1, dia) * (1 - 0.25 * cub) * (1 - 0.3 * tor);
+    o.hemi.color.copy(b.hemiS).lerp(new THREE.Color(0.86, 0.90, 0.95), 0.8 * Math.max(tor, nie * 0.6)).lerp(new THREE.Color(0.22, 0.32, 0.62), noche);
+    o.hemi.intensity = b.hemiI * mezcla(0.62, 1, dia) * (1 - 0.1 * cub) * (1 + 0.55 * tor); // con nieve en el aire la luz llega de todas partes: suelo blanco sin sombras
     o.renderer.toneMappingExposure = b.expo * (1 - 0.12 * tor) * (1 - 0.05 * cub);
     if (o.bloom) o.bloom.strength = mezcla(b.bloom, b.bloom * 3.5, noche);
     o.escena.environmentIntensity = b.env * (1 - 0.6 * noche) * (1 - 0.35 * tor);
     // mar, espuma y placas: no reciben luces de three, así que se les pasa la luz ambiente
     var luzMar = window.EfectosAgua && window.EfectosAgua.U.uLuz.value;
     if (luzMar) luzMar.setRGB(1, 1, 1).lerp(new THREE.Color(0.10, 0.15, 0.26), noche).multiplyScalar(1 - 0.3 * Math.max(tor, 0.5 * cub));
+    if (window.EfectosAgua && o.escena.fog) window.EfectosAgua.U.uNieC.value = o.escena.fog.color;
     // niebla: el color de día se apaga de noche y se vuelve blanco con la tormenta
     if (o.escena.fog && b.fogC) {
-      var k = clamp01(0.9 * tor + 0.25 * cub * (1 - tor)), fn = new THREE.Color(0.035, 0.06, 0.11), fs = new THREE.Color(0.66, 0.71, 0.76).multiplyScalar(0.45 + 0.55 * dia);
+      var k = clamp01(0.9 * tor + 0.25 * cub * (1 - tor)), fn = new THREE.Color(0.035, 0.06, 0.11), fs = new THREE.Color(0.58, 0.63, 0.68).multiplyScalar(0.45 + 0.55 * dia);
       o.escena.fog.color.copy(b.fogC).lerp(fn, noche).lerp(fs, k);
       var alto = ss(6, 140, cam.position.y), base = o.escena.fog.density;
       var dS = mezcla(0.0095, 0.0020, alto);
@@ -168,6 +169,7 @@
     var M = o.M && o.M();
     if (M) {
       if (M.fachada) M.fachada.emissiveIntensity = mezcla(0.5, 1.4, noche);
+      if (M.luces) M.luces.uniforms.uN.value = Math.max(noche, 0.7 * tor);
       if (M.ventana) M.ventana.emissiveIntensity = mezcla(0.3, 1.6, noche);
     }
     // nieve: cuántos copos según el tiempo, en una sola llamada de dibujo
@@ -182,7 +184,7 @@
     var viejas = o.viejas && o.viejas(); if (viejas) viejas.visible = false; // los 600 copos de siempre se callan aquí
     // nubes: cantidad y color por clima y hora
     var tinte = new THREE.Color(mezcla(1, 0.52, cub * 0.7), mezcla(1, 0.58, cub * 0.7), mezcla(1, 0.66, cub * 0.7)).lerp(new THREE.Color(0.12, 0.15, 0.24), noche);
-    E.nubesEstado = { cantidad: Math.round(8 + 18 * cub), opacidad: 0.22 + 0.6 * cub, color: tinte.clone() };
+    E.nubesEstado = { cantidad: Math.round(8 + 18 * cub), opacidad: (0.22 + 0.6 * cub) * (1 - Math.max(tor, nie)), color: tinte.clone() };
     var nb = E.nubes && (E.nubes.mesh || E.nubes);
     if (nb && nb.userData.fijar) nb.userData.fijar({ opacidad: E.nubesEstado.opacidad, n: E.nubesEstado.cantidad, tinte: tinte });
     // viento para las nubes volumétricas y oleaje para el agua

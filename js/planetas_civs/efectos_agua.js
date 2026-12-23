@@ -45,7 +45,7 @@
   var U = {
     uT: { value: 0 }, uAlto: { value: 700 }, uNie: { value: 0.0034 },
     uSolDir: { value: null }, uSolCol: { value: null },
-    uOlaEsc: { value: 1 }, uOlaAng: { value: 0.9 }, uLuz: { value: null }, // uLuz: luz ambiente (blanco de día; el planeta la baja de noche)
+    uOlaEsc: { value: 1 }, uOlaAng: { value: 0.9 }, uLuz: { value: null }, uNieC: { value: null }, // uLuz: luz ambiente (blanco de día; el planeta la baja de noche); uNieC: color de la niebla de la escena
     uRadio: { value: 0 }, uCentro: { value: null },
     uOrigenCerca: { value: null }, uTamCerca: { value: TAM_CERCA }, uMapaCerca: { value: null },
     uOrigenLejos: { value: null }, uTamLejos: { value: TAM_LEJOS }, uMapaLejos: { value: null }
@@ -86,7 +86,7 @@
   ].join("\n");
 
   var AGUA_FRAG = [
-    "uniform vec3 uLuz; uniform float uT, uOlaEsc, uOlaAng, uRadio; uniform vec2 uCentro; uniform vec2 uOrigenLejos; uniform float uTamLejos; uniform sampler2D uMapaLejos;",
+    "uniform vec3 uLuz, uNieC; uniform float uT, uNie, uOlaEsc, uOlaAng, uRadio; uniform vec2 uCentro; uniform vec2 uOrigenLejos; uniform float uTamLejos; uniform sampler2D uMapaLejos;",
     "uniform vec3 uSolDir, uSolCol; uniform sampler2D tR; varying float vProf, vCal, vCub, vH; varying vec3 vW; varying vec4 vR;",
     RUIDO,
     glslOla(),
@@ -141,10 +141,10 @@
     "  vec3 R=mix(vec3(.28,.42,.56),texture2D(tR,clamp(uv,.002,.998)).rgb,en);",
     "  vec3 H=normalize(V+uSolDir);",
     // cuerpo del agua: azul noche en lo hondo y turquesa donde el fondo está cerca
-    "  vec3 fondo=mix(vec3(.05,.34,.38),vec3(.010,.055,.095),smoothstep(.2,4.5,pr));",
+    "  vec3 fondo=mix(vec3(.035,.22,.27),vec3(.013,.050,.078),smoothstep(.2,2.8,pr));",
     "  fondo*=(.75+.5*clamp(dot(N,uSolDir),0.,1.))*uLuz;",
     "  float nh=max(dot(N,H),0.);",
-    "  vec3 col=mix(fondo,R*vec3(.62,.78,.95),Fr)+uSolCol*(pow(nh,420.)*1.6+pow(nh,60.)*.10)*exp(-D*.004);",
+    "  vec3 col=mix(fondo,R*vec3(.62,.78,.95),Fr)+uSolCol*(pow(nh,420.)*1.6*exp(-D*.016)+pow(nh,60.)*.10*exp(-D*.004));",
     // color turquesa en la cresta a contraluz
     "  float sss=pow(clamp(dot(-V,uSolDir)*.5+.5,0.,1.),3.)*smoothstep(.55,.95,hN)*fz*(1.-.5*cal);",
     "  col+=uLuz*vec3(.03,.26,.27)*(sss*.9+.22*smoothstep(.55,1.,hN)*fz*ef);",
@@ -163,7 +163,8 @@
     "    vec4 p2=capa(p+vec2(31.7,-12.3),.42,dz*.42,sol2,.30); p2.a*=1.-smoothstep(50.,170.,D); col=mix(col,p2.rgb*uLuz,clamp(p2.a,0.,1.));",
     "    vec4 p1=capa(p,.13,dz*.50,sol2,.40); p1.a*=fd; col=mix(col,p1.rgb*uLuz,clamp(p1.a,0.,1.));",
     "  }",
-    "  col=mix(col,vec3(.12,.24,.36)*uLuz,smoothstep(200.,1300.,D));",
+    "  col=mix(col,vec3(.062,.118,.168)*uLuz,.9*smoothstep(110.,700.,D));",
+    "  col=mix(col,uNieC,(1.-exp(-uNie*uNie*D*D))*smoothstep(.0006,.0030,uNie)+.55*smoothstep(900.,4200.,D)*(1.-smoothstep(.0006,.0030,uNie)));", // con buen tiempo solo se funde el horizonte; en la tormenta, todo
     "#ifdef CERCA",
     "  float a=smoothstep(-.2,.3,pr);",
     "#else",
@@ -179,9 +180,10 @@
   function material(THREE, o) {
     o = o || {};
     if (!U.uLuz.value) U.uLuz.value = new THREE.Color(1, 1, 1);
+    if (!U.uNieC.value) U.uNieC.value = new THREE.Color(0.42, 0.50, 0.57);
     return new THREE.ShaderMaterial({
       uniforms: {
-        uT: U.uT, uLuz: U.uLuz, uOlaEsc: U.uOlaEsc, uOlaAng: U.uOlaAng, uRadio: U.uRadio, uCentro: U.uCentro, uTamCerca: U.uTamCerca, uOrigenCerca: U.uOrigenCerca, uMapaCerca: U.uMapaCerca,
+        uT: U.uT, uLuz: U.uLuz, uNie: U.uNie, uNieC: U.uNieC, uOlaEsc: U.uOlaEsc, uOlaAng: U.uOlaAng, uRadio: U.uRadio, uCentro: U.uCentro, uTamCerca: U.uTamCerca, uOrigenCerca: U.uOrigenCerca, uMapaCerca: U.uMapaCerca,
         uOrigenLejos: U.uOrigenLejos, uTamLejos: U.uTamLejos, uMapaLejos: U.uMapaLejos,
         uSolDir: U.uSolDir, uSolCol: U.uSolCol, tR: { value: o.rt.texture }, uMR: { value: o.MR }
       },
@@ -294,17 +296,17 @@
 
   // ---------- cascadas: lámina de agua que cae, gotas y bruma ----------
   var CASCADA_VERT = "varying vec2 vU; varying float vD; void main(){ vU=uv; vec4 p=modelViewMatrix*vec4(position,1.); vD=-p.z; gl_Position=projectionMatrix*p; }";
-  var CASCADA_FRAG = "uniform float uT,uNie; uniform vec3 uCol,uLuz; varying vec2 vU; varying float vD;\n" + RUIDO + "\n" +
+  var CASCADA_FRAG = "uniform float uT,uNie; uniform vec3 uCol,uLuz,uAmb; varying vec2 vU; varying float vD;\n" + RUIDO + "\n" +
     "void main(){ float x=vU.x*9.; float f=rr(vec2(x*2.6,vU.y*.20-uT*1.5))*.45+rr(vec2(x*6.1+3.,vU.y*.42-uT*2.6))*.35+rr(vec2(x*.8,vU.y*.5-uT*2.2))*.2;" +
     " float bo=(rr(vec2(vU.x*7.,vU.y*.18-uT*.35))-.5)*.34; float b=smoothstep(.02,.24,vU.x+bo)*smoothstep(.98,.76,vU.x+bo)*smoothstep(0.,1.2,vU.y);" +
     " vec3 c=mix(uCol,uLuz,smoothstep(.28,.68,f)); float a=b*mix(.45,.96,smoothstep(.2,.6,f));" +
-    " float n=1.-exp(-vD*vD*uNie*uNie); c=mix(c,vec3(.62,.70,.74),n); gl_FragColor=vec4(c,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}";
+    " float n=1.-exp(-vD*vD*uNie*uNie); c=mix(c,vec3(.62,.70,.74),n); gl_FragColor=vec4(c*uAmb,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}";
   /** lámina de la cascada: ancho y alto en m; (x,z) es la cara del muro; (nx,nz) apunta hacia el mar; base = altura del agua */
   function crearCascada(THREE, o) {
     var n = Math.max(1, Math.round(o.ancho / 3)), tx = -o.nz, tz = o.nx, ps = [], us = [], ix = [];
     var top = o.base + o.alto;
     for (var s = 0; s < n; s++) {
-      var c0 = -o.ancho / 2 + (s + 0.5) * o.ancho / n, w = o.ancho / n * 1.15, b0 = ps.length / 3, L = 0;
+      var c0 = -o.ancho / 2 + (s + 0.5) * o.ancho / n, w = o.ancho / n * (o.solape || 1.15), b0 = ps.length / 3, L = 0;
       for (var t = 0; t <= 14; t++) {
         var q = t / 14, y = top - (top - o.base) * q, out = 0.2 + 1.5 * q * q;
         if (t) L += (top - o.base) / 14;
@@ -317,13 +319,13 @@
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(ps, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(us, 2)); geo.setIndex(ix);
-    var mat = new THREE.ShaderMaterial({ uniforms: { uT: U.uT, uNie: U.uNie, uCol: { value: new THREE.Color(o.color != null ? o.color : 0x6b8a8c) }, uLuz: { value: new THREE.Color(o.luz != null ? o.luz : 0xe6e6d9) } },
+    var mat = new THREE.ShaderMaterial({ uniforms: { uT: U.uT, uNie: U.uNie, uAmb: U.uLuz, uCol: { value: new THREE.Color(o.color != null ? o.color : 0x6b8a8c) }, uLuz: { value: new THREE.Color(o.luz != null ? o.luz : 0xe6e6d9) } },
       transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: CASCADA_VERT, fragmentShader: CASCADA_FRAG });
     var m = new THREE.Mesh(geo, mat); m.renderOrder = 3; m.name = "efectos_cascada"; m.frustumCulled = false;
     var g = new THREE.Group(); g.name = "efectos_cascada_grupo"; g.add(m); return g;
   }
   var GOTAS_VERT = "attribute vec4 aS; uniform float uT,uAlto,uNie; uniform vec2 uDir; varying float vA,vG,vR; void main(){ float v=fract(uT*mix(.16,.62,aS.y)+aS.x), an=aS.w*6.2831, k=aS.z; vec2 lat=vec2(-uDir.y,uDir.x); vec3 d=vec3(uDir*(.5+.5*cos(an))+lat*sin(an)*.9,1.); vec3 p=position+mix(d*vec3(1.6,1.1,1.6)*k*sqrt(v)+vec3(uDir.x,0.,uDir.y)*.8*v*v*k, d*vec3(1.1,1.5,1.1)*k*v-vec3(0.,1.6*k*v*v,0.), aS.y); vec4 m=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; float D=-m.z; gl_PointSize=min(mix(mix(.8,3.0,v)*k,.10*sqrt(k),aS.y)*uAlto/max(D,.5),420.); vA=mix(.17,.75,aS.y)*smoothstep(0.,.12,v)*(1.-v)*exp(-D*D*uNie*uNie)*smoothstep(.6,3.,D); vG=aS.y; vR=aS.w*40.; }";
-  var GOTAS_FRAG = "varying float vA,vG,vR;\n" + RUIDO + "\nvoid main(){ vec2 q=gl_PointCoord-.5; float r=length(q)*2.; float a=vA*smoothstep(1.,mix(.05,.5,vG),r+(rr(q*4.+vR)-.5)*.6*(1.-vG)); if(a<.004) discard; gl_FragColor=vec4(vec3(.93,.92,.87),a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}";
+  var GOTAS_FRAG = "uniform vec3 uAmb; varying float vA,vG,vR;\n" + RUIDO + "\nvoid main(){ vec2 q=gl_PointCoord-.5; float r=length(q)*2.; float a=vA*smoothstep(1.,mix(.05,.5,vG),r+(rr(q*4.+vR)-.5)*.6*(1.-vG)); if(a<.004) discard; gl_FragColor=vec4(vec3(.93,.94,.95)*uAmb,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}";
   /** gotas al pie de la cascada; o = {x, z, nx, nz, ancho, base, alto, bruma (true por defecto)} */
   function crearSalpicaduras(THREE, o) {
     var R = o.semilla != null ? semilla(o.semilla) : Math.random, P = [], A = [], n = Math.max(12, Math.round(o.ancho * 20));
@@ -333,7 +335,7 @@
       A.push(R(), gota ? 1 : 0, o.ancho / 5, R());
     }
     var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("aS", new THREE.Float32BufferAttribute(A, 4));
-    var m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uT: U.uT, uNie: U.uNie, uAlto: U.uAlto, uDir: { value: new THREE.Vector2(o.nx, o.nz) } },
+    var m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uAmb: U.uLuz, uT: U.uT, uNie: U.uNie, uAlto: U.uAlto, uDir: { value: new THREE.Vector2(o.nx, o.nz) } },
       transparent: true, depthWrite: false, vertexShader: GOTAS_VERT, fragmentShader: GOTAS_FRAG }));
     m.frustumCulled = false; m.renderOrder = 4; m.name = "efectos_gotas";
     var grupo = new THREE.Group(); grupo.name = "efectos_salpicaduras"; grupo.add(m);
@@ -341,7 +343,7 @@
     return grupo;
   }
   var BRUMA_VERT = "attribute vec4 aS; uniform float uT,uSube,uAlto; varying float vA; void main(){ float f=fract(uT*(.35+aS.w*.5)+aS.x); vec3 p=position+vec3(sin(f*5.+aS.y*6.)*(.6+f*1.6)+f*(aS.z-.5)*2.,f*uSube,cos(f*4.+aS.z*6.)*(.6+f*1.6)); vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; gl_PointSize=(.5+aS.y*.7+f*1.5)*uAlto/max(-mv.z,.5); vA=(1.-f)*(1.-f)*.55; }";
-  var BRUMA_FRAG = "varying float vA; uniform vec3 uCol; void main(){ vec2 q=gl_PointCoord-.5; float r=length(q)*2.; float a=vA*(1.-smoothstep(.3,1.,r)); if(a<.004) discard; gl_FragColor=vec4(uCol,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}";
+  var BRUMA_FRAG = "varying float vA; uniform vec3 uCol,uAmb; void main(){ vec2 q=gl_PointCoord-.5; float r=length(q)*2.; float a=vA*(1.-smoothstep(.3,1.,r)); if(a<.004) discard; gl_FragColor=vec4(uCol*uAmb,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}";
   /** bruma sencilla al pie: puntos que suben despacio; se quita con bruma:false */
   function crearBruma(THREE, o) {
     var R = o.semilla != null ? semilla(o.semilla + 1) : Math.random, P = [], A = [], n = Math.max(6, Math.round(o.ancho * 3));
@@ -351,7 +353,7 @@
       A.push(R(), R(), R(), R());
     }
     var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("aS", new THREE.Float32BufferAttribute(A, 4));
-    var m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uT: U.uT, uSube: { value: 2.0 }, uAlto: U.uAlto, uCol: { value: new THREE.Color(o.colorBruma != null ? o.colorBruma : 0xf2f6fa) } },
+    var m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uAmb: U.uLuz, uT: U.uT, uSube: { value: 2.0 }, uAlto: U.uAlto, uCol: { value: new THREE.Color(o.colorBruma != null ? o.colorBruma : 0xf2f6fa) } },
       transparent: true, depthWrite: false, vertexShader: BRUMA_VERT, fragmentShader: BRUMA_FRAG }));
     m.frustumCulled = false; m.renderOrder = 4; m.name = "efectos_bruma"; return m;
   }
