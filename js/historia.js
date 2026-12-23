@@ -449,18 +449,18 @@
       '<div class="st-title-card">',
       '  <div class="st-kicker">Tierra · Civilizaciones Antiguas 3D · Saga Estelar (5 Actos)</div>',
       '  <h1>Crónicas del Primer Horizonte</h1>',
-      '  <p class="st-sub">Una anomalía de oricalco enlaza las civilizaciones antiguas de la Tierra con un mapa estelar hacia <b>45 Mundos Habitables</b> y <b>Zeta Reticuli</b>. Encarna a <b>Elena Valdés</b>, restaura los Tres Sellos, aborda tu nave espacial <b>«Horizonte-I»</b> y cruza la galaxia.</p>',
+      '  <p class="st-sub">Una anomalía de oricalco enlaza las civilizaciones antiguas de la Tierra con un mapa estelar hacia <b>45 Mundos Habitables</b> y el <b>Grupo Local de 6 Galaxias</b>. Encarna a <b>Elena Valdés</b>, restaura los Tres Sellos, aborda tu nave espacial <b>«Horizonte-I»</b> y cruza la galaxia.</p>',
       '  <div class="st-acts-preview">',
       '    <div class="st-act-pill"><b>Acto I · 9600 a.C.</b><span>🔱 La Atlántida<br>El Fuego del Oricalco</span></div>',
       '    <div class="st-act-pill"><b>Acto II · 2560 a.C.</b><span>🏺 Antiguo Egipto<br>El Juramento de la Esfinge</span></div>',
       '    <div class="st-act-pill"><b>Acto III · 1470 d.C.</b><span>🦙 Machu Picchu<br>El Amarre del Sol</span></div>',
       '    <div class="st-act-pill cosmos"><b>Acto IV · Vía Láctea</b><span>🪐 45 Mundos Habitables<br>El Puente Estelar</span></div>',
-      '    <div class="st-act-pill cosmos"><b>Acto V · 39 Años Luz</b><span>✨ Zeta Reticuli<br>Galaxias y Grupo Local</span></div>',
+      '    <div class="st-act-pill cosmos"><b>Acto V · Grupo Local</b><span>✨ El Archivo Galáctico<br>6 Galaxias</span></div>',
       '  </div>',
       '  <div class="st-btn-row">',
       '    <button type="button" class="st-btn primary" id="st-btn-new">▶ Nueva Aventura (Desde Acto I)</button>',
       '    <button type="button" class="st-btn secondary" id="st-btn-continue">⏩ Continuar Aventura</button>',
-      '    <button type="button" class="st-btn" id="st-btn-space" style="border-color:rgba(94,234,212,.55);color:#5eead4;">🚀 Despegar al Espacio (Nave + 45 Mundos + Zeta)</button>',
+      '    <button type="button" class="st-btn" id="st-btn-space" style="border-color:rgba(94,234,212,.55);color:#5eead4;">🚀 Despegar al Espacio (Nave + 45 Mundos + Galaxias)</button>',
       '    <button type="button" class="st-btn" id="st-btn-free">🌍 Explorar el Planeta Libremente</button>',
       '  </div>',
       '</div>'
@@ -778,18 +778,18 @@
         }
         if (wp && !wp.zetaArchiveScanned){
           return {
-            actLabel: "ACTO V · ZETA RETICULI",
+            actLabel: "ACTO V · GRUPO LOCAL",
             title: "El Archivo Galáctico",
-            desc: "Despega en «Horizonte-I» hacia el sistema binario Zeta Reticuli y la Vía Láctea 3D para registrar el Archivo Galáctico.",
+            desc: "Despega en «Horizonte-I» hacia el Grupo Local de 6 galaxias y la Vía Láctea 3D para registrar el Archivo Galáctico.",
             civId: null,
-            spaceTarget: "zeta",
+            spaceTarget: "localgroup",
             target: null
           };
         }
         return {
           actLabel: "SAGA COMPLETADA (ACTOS I–V)",
           title: "Primer y Segundo Horizonte Sellados",
-          desc: "¡Has unido la historia de la Tierra con las estrellas! Explora libremente las 11 civilizaciones, los 45 Mundos Habitables y Zeta Reticuli.",
+          desc: "¡Has unido la historia de la Tierra con las estrellas! Explora libremente las 11 civilizaciones, los 45 Mundos Habitables y el Grupo Local de 6 galaxias.",
           civId: null,
           spaceTarget: "mundos",
           target: null
@@ -1100,10 +1100,10 @@
       '  <div class="st-kicker">Fin de los Actos I–III · Se Abre el Puente Estelar</div>',
       '  <h2 style="font-size:27px;margin:4px 0 10px;background:linear-gradient(135deg,#fff,#f4c454,#5eead4);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">¡El Primer Horizonte Ha Sido Sellado!</h2>',
       '  <p style="font-size:13.8px;line-height:1.65;color:#d2d6dc;max-width:590px;margin:0 auto 12px;">',
-      '    Al acoplarse el <b>Astrolabio de Oricalco</b>, el <b>Piramidión de Electro</b> y el <b>Disco Solar de Inti</b> sobre el Intihuatana, un haz dorado enlaza los Andes con Guiza y La Atlántida… pero en el cielo se proyecta un <b>mapa estelar secreto</b>: las antiguas civilizaciones trazaron una ruta hacia <b>45 Mundos Habitables</b> y las estrellas gemelas de <b>Zeta Reticuli</b>.',
+      '    Al acoplarse el <b>Astrolabio de Oricalco</b>, el <b>Piramidión de Electro</b> y el <b>Disco Solar de Inti</b> sobre el Intihuatana, un haz dorado enlaza los Andes con Guiza y La Atlántida… pero en el cielo se proyecta un <b>mapa estelar secreto</b>: las antiguas civilizaciones trazaron una ruta hacia <b>45 Mundos Habitables</b> y las 6 galaxias del <b>Grupo Local</b>.',
       '  </p>',
       '  <p style="font-size:13.2px;line-height:1.58;color:#5eead4;max-width:570px;margin:0 auto 16px;">',
-      '    <b>¡Vesper ha huido al espacio profundo!</b> Tu nave exploradora <b>«Horizonte-I»</b> aguarda encendida en la plataforma de lanzamiento para iniciar el <b>Acto IV: El Puente Estelar</b> y el <b>Acto V: Zeta Reticuli y Galaxias</b>.',
+      '    <b>¡Vesper ha huido al espacio profundo!</b> Tu nave exploradora <b>«Horizonte-I»</b> aguarda encendida en la plataforma de lanzamiento para iniciar el <b>Acto IV: El Puente Estelar</b> y el <b>Acto V: Las 6 Galaxias</b>.',
       '  </p>',
       '  <div class="st-acts-preview" style="margin-bottom:16px;">',
       '    <div class="st-act-pill"><b>💎 Reliquias Tierra</b><span>' + countRelics() + ' / 3 Restauradas</span></div>',
@@ -1113,7 +1113,7 @@
       '  </div>',
       '  <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-bottom:10px;">',
       '    <button type="button" class="st-btn primary" id="st-vic-act4">🚀 Abordar Nave → Acto IV: 45 Mundos Habitables</button>',
-      '    <button type="button" class="st-btn secondary" id="st-vic-zeta">✨ Acto V: Zeta Reticuli y Galaxias</button>',
+      '    <button type="button" class="st-btn secondary" id="st-vic-galaxias">✨ Acto V: Las 6 Galaxias</button>',
       '  </div>',
       '  <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:10px;">',
       '    <button type="button" class="st-btn" id="st-vic-explore">🌍 Seguir Explorando las 11 Civilizaciones</button>',
@@ -1130,12 +1130,12 @@
         window.GameWorlds.startActIV();
       }
     });
-    document.getElementById("st-vic-zeta").addEventListener("click", function(){
+    document.getElementById("st-vic-galaxias").addEventListener("click", function(){
       closeAllModals();
       if (window.GameShip && typeof window.GameShip.launchToSpace === "function"){
-        window.GameShip.launchToSpace("zeta");
+        window.GameShip.launchToSpace("localgroup");
       } else if (window.GameWorlds){
-        window.GameWorlds.openZeta();
+        window.GameWorlds.openLocalGroup();
       }
     });
     document.getElementById("st-vic-explore").addEventListener("click", closeAllModals);
@@ -1198,9 +1198,9 @@
 
       html += '<div class="st-card' + (wp.zetaArchiveScanned ? ' found' : '') + '">';
       html += '<span class="st-badge">' + (wp.zetaArchiveScanned ? '✔ Archivo Registrado' : (wp.zetaExplored ? '▶ Explorado' : 'Epílogo Galáctico')) + '</span>';
-      html += '<h4>✨ Acto V · Zeta Reticuli y Galaxias</h4>';
-      html += '<p style="margin-bottom:10px;">Sistema binario Zeta Reticuli, Barnard, Tau Ceti, Vía Láctea 3D y el Grupo Local.</p>';
-      html += '<button type="button" class="st-mini-btn" data-space-launch="zeta" style="width:100%;padding:6px;border-color:#c4b5fd;color:#c4b5fd;">✨ Saltar a Zeta Reticuli</button>';
+      html += '<h4>✨ Acto V · Grupo Local y Galaxias</h4>';
+      html += '<p style="margin-bottom:10px;">Estrella de Barnard, Tau Ceti, Vía Láctea 3D y el Grupo Local.</p>';
+      html += '<button type="button" class="st-mini-btn" data-space-launch="localgroup" style="width:100%;padding:6px;border-color:#c4b5fd;color:#c4b5fd;">✨ Saltar al Grupo Local</button>';
       html += '</div>';
       html += '</div>';
     } else if (currentJournalTab === "space"){
@@ -1224,10 +1224,10 @@
         html += '</div>';
       });
       html += '<div class="st-card' + (wp.zetaArchiveScanned ? ' found' : '') + '">';
-      html += '<span class="st-badge">' + (wp.zetaArchiveScanned ? '✔ ARCHIVO REGISTRADO' : 'ACTO V · 39 AÑOS LUZ') + '</span>';
-      html += '<h4>✨ Zeta Reticuli y Vía Láctea 3D</h4>';
-      html += '<p style="margin-bottom:8px;">Explora las estrellas gemelas de Zeta Reticuli, Estrella de Barnard, Epsilon Eridani, Tau Ceti y el Grupo Local de Galaxias.</p>';
-      html += '<button type="button" class="st-mini-btn" data-space-launch="zeta" style="width:100%;padding:6px;border-color:#c4b5fd;color:#c4b5fd;">✨ Despegar a Zeta Reticuli</button>';
+      html += '<span class="st-badge">' + (wp.zetaArchiveScanned ? '✔ ARCHIVO REGISTRADO' : 'ACTO V · GRUPO LOCAL') + '</span>';
+      html += '<h4>✨ Grupo Local y Vía Láctea 3D</h4>';
+      html += '<p style="margin-bottom:8px;">Explora la Estrella de Barnard, Epsilon Eridani, Tau Ceti, la Vía Láctea 3D y el Grupo Local de Galaxias.</p>';
+      html += '<button type="button" class="st-mini-btn" data-space-launch="localgroup" style="width:100%;padding:6px;border-color:#c4b5fd;color:#c4b5fd;">✨ Despegar al Grupo Local</button>';
       html += '</div>';
       html += '</div>';
     } else if (currentJournalTab === "relics"){
@@ -1305,7 +1305,7 @@
         if (window.GameShip && typeof window.GameShip.launchToSpace === "function"){
           window.GameShip.launchToSpace(target);
         } else if (window.GameWorlds){
-          if (target === "zeta") window.GameWorlds.openZeta();
+          if (target === "localgroup") window.GameWorlds.openLocalGroup();
           else window.GameWorlds.open();
         }
       });
@@ -2083,14 +2083,14 @@
     // Mostrar botón rápido de viaje si el objetivo activo está en otra civilización o en el espacio (Acto IV–V)
     if (m.spaceTarget && !m.civId){
       dom.hudTravel.style.display = "block";
-      dom.hudTravel.textContent = m.spaceTarget === "zeta"
-        ? "✨ Despegar a Zeta Reticuli (Acto V)"
+      dom.hudTravel.textContent = m.spaceTarget === "localgroup"
+        ? "✨ Despegar al Grupo Local (Acto V)"
         : "🚀 Despegar a 45 Mundos (Acto IV)";
       dom.hudTravel.onclick = function(){
         if (window.GameShip && typeof window.GameShip.launchToSpace === "function"){
           window.GameShip.launchToSpace(m.spaceTarget);
         } else if (window.GameWorlds){
-          if (m.spaceTarget === "zeta") window.GameWorlds.openZeta();
+          if (m.spaceTarget === "localgroup") window.GameWorlds.openLocalGroup();
           else window.GameWorlds.open();
         }
       };
@@ -2149,7 +2149,7 @@
         if (window.GameShip && typeof window.GameShip.openFlightComputer === "function"){
           window.GameShip.openFlightComputer();
         } else if (window.GameWorlds){
-          if (m.spaceTarget === "zeta") window.GameWorlds.openZeta();
+          if (m.spaceTarget === "localgroup") window.GameWorlds.openLocalGroup();
           else window.GameWorlds.open();
         }
       } else {
@@ -2188,7 +2188,7 @@
         if (window.GameShip && typeof window.GameShip.launchToSpace === "function"){
           window.GameShip.launchToSpace(m.spaceTarget);
         } else if (window.GameWorlds){
-          if (m.spaceTarget === "zeta") window.GameWorlds.openZeta();
+          if (m.spaceTarget === "localgroup") window.GameWorlds.openLocalGroup();
           else window.GameWorlds.open();
         }
       } else {
