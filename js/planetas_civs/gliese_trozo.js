@@ -1228,6 +1228,7 @@
       for (var gl = R.getContext(), va = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), z = 0; z < 240; z++) { gl.flush(); await new Promise(function (si) { requestAnimationFrame(si); }); if (gl.getSyncParameter(va, gl.SYNC_STATUS) === gl.SIGNALED) break; }
       gl.deleteSync(va);
     }
+    function paso() { estado.avance += 0.003; return espera(); }
     try {
       var modelos = cargarModelos(THREE); modelos.catch(function () {});
       var M = estado.M = materiales(THREE), nubes = estado.nubes = crearNubes(THREE);
@@ -1241,10 +1242,10 @@
         var t = texturas[nt[i]]; for (var k = 0; k < 200 && !(t.image && t.image.width); k++) await new Promise(function (si) { setTimeout(si, 50); });
         if (!vivo()) return; if (!t.image || !t.image.width) continue; // la que falte se verá sin textura, pero el planeta abre
         if (t.image.decode) await t.image.decode().catch(function () {});
-        R.initTexture(t); await espera(); estado.avance = 0.7 + 0.1 * i / nt.length;
+        R.initTexture(t); await espera(); estado.avance = 0.7 + 0.05 * i / nt.length;
       }
-      if (estado.entorno && await estado.entorno(espera)) estado.entorno = null; await espera(); if (!vivo()) return;
-      var bosque = await porTramos(crearBosque(THREE, estado.altura, await retratarArboles(THREE, estado, espera), lotes), vivo); G.add(bosque); estado.agua.userData.ocultar.push(bosque, nubes);
+      if (estado.entorno && await estado.entorno(paso)) estado.entorno = null; await espera(); if (!vivo()) return;
+      var bosque = await porTramos(crearBosque(THREE, estado.altura, await retratarArboles(THREE, estado, paso), lotes), vivo); G.add(bosque); estado.agua.userData.ocultar.push(bosque, nubes);
       var piezas = []; estado.escena.traverseVisible(function (o) { if ((o.isMesh || o.isPoints) && o.layers.mask === 1) piezas.push(o); }); // también la nave, la fauna y el cielo
       var vistos = {}, unas = piezas.filter(function (o) { var q = o.material.uuid + !!o.isInstancedMesh + !!o.instanceColor + o.receiveShadow; return vistos[q] ? false : (vistos[q] = true); });
       for (i = 0; i < unas.length; i++) { // compilación en paralelo donde el navegador la ofrece
@@ -1301,7 +1302,8 @@
       setSize: function (w, h) { rt.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); u.uPx.value.set(2 / w, 2 / h); }, dispose: function () { rt.dispose(); },
       render: function (R, w, leido) {
         estado.visto = performance.now();
-        u.tP.value = leido.depthTexture; if (!leido.depthTexture) return; if (pase.apagar) { u.uAO.value = 0; pase.enabled = false; } // último pase: deja la textura neutra u.iP.value.copy(cam.projectionMatrixInverse); u.uAsp.value = cam.aspect; u.uK.value = cam.projectionMatrix.elements[5] * 0.5;
+        u.tP.value = leido.depthTexture; if (!leido.depthTexture) return; if (pase.apagar) { u.uAO.value = 0; pase.enabled = false; } // último pase: deja la textura neutra
+        u.iP.value.copy(cam.projectionMatrixInverse); u.uAsp.value = cam.aspect; u.uK.value = cam.projectionMatrix.elements[5] * 0.5;
         sol.copy(U.uSolDir.value).multiplyScalar(1000).add(cam.position).project(cam); cam.getWorldDirection(v3); u.uSol.value.set(sol.x * 0.5 + 0.5, sol.y * 0.5 + 0.5, pase.apagar ? 0 : suave(0.25, 0.75, v3.dot(U.uSolDir.value)));
         R.setRenderTarget(rt); R.render(esc, ojo);
       } }, v3 = new THREE.Vector3();
