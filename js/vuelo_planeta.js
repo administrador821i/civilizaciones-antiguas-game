@@ -19,7 +19,7 @@
       tierra: [[0.22, 0.25, 0.30], [0.12, 0.15, 0.20]], mar: [0.03, 0.10, 0.16], aire: [0.18, 0.45, 1.0], nube: [0.97, 0.92, 0.90],
       // ciudad vista desde el espacio: a (centro de la ciudad, unitario), n0/nf (ángulo de la nadir hacia atrás/llegada), escala = radio en unidades de escena
       // tilt: la cámara cabecea con la altura para que el horizonte quede en el tercio alto (inc = ángulo del horizonte + tilt)
-      ciudad: { a: [0.20, 0.96, -0.20], n0: 0.22, nf: 0.05, hf: 0.03, desp: 0.68, tilt: 0.17, escala: 100, duracion: 14, K: 0.03 }
+      ciudad: { a: [0.20, 0.96, -0.20], n0: 0.22, nf: 0.05, hf: 0.03, desp: 0.68, tilt: 0.17, escala: 9, duracion: 14, K: 0.03 }
     }
   };
   var CRUCERO = 38, TURBO = 85, ROCE = 1.95; // m/s, m/s y altura del tren bajo el centro de la nave
@@ -34,63 +34,53 @@
     "float rr(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y); }",
     "float fb(vec2 p){ float a=0.,w=.5; for(int i=0;i<4;i++){ a+=w*rr(p); p=p*2.03+17.; w*=.5; } return a/.9375; }"
   ].join("\n");
-  // Ciudad (gliese-163-d). Coordenadas locales (x, z) en unidades K sobre el plano tangente del centro A.
-  // Pasadas: 1) cielo, planeta y placa de la ciudad (sombreador); 2) la ciudad como geometría opaca;
-  // 3) mar de nubes volumétrico por delante. Así la ciudad no se ve a través de las nubes ni queda fantasmal.
+  // Ciudad orbital (gliese-163-d): modelo de Blender precargado una vez. Radio de placa 1, origen en el centro, Y arriba.
+  // Se pasa 1) cielo y planeta (sombreador), 2) la ciudad como geometría opaca, 3) mar de nubes por delante, y la nave en su propia pasada.
+  var CIUDAD_GLB = "assets/blender/gliese_163d/orbital_ciudad.glb", ciudadGlb = null;
+  function precargarCiudad(THREE) {
+    if (!ciudadGlb) ciudadGlb = new Promise(function (res) {
+      if (!THREE.GLTFLoader) return res(null);
+      new THREE.GLTFLoader().load(CIUDAD_GLB, function (gltf) { res(gltf.scene); }, undefined, function (err) { console.warn("[vuelo_planeta] sin ciudad orbital:", err); res(null); });
+    });
+    precargarNubes(THREE); // el mar de nubes llega junto con la ciudad; mientras, la capa queda vacía
+    return ciudadGlb;
+  }
+  // mar de nubes horneado (blender_scripts/gliese_163d/41_mar_nubes.py): R densidad, G luz directa, B oclusión. Datos lineales, sin sRGB
+  var NUBES_TEX = "assets/blender/gliese_163d/mar_nubes.webp", nubesTex = null;
+  function precargarNubes(THREE) {
+    if (!nubesTex) nubesTex = new Promise(function (res) {
+      new THREE.TextureLoader().load(NUBES_TEX, function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.colorSpace = THREE.NoColorSpace; res(t); }, undefined, function (err) { console.warn("[vuelo_planeta] sin mar de nubes:", err); res(null); });
+    });
+    return nubesTex;
+  }
+  // el color de vértice R guarda la oclusión horneada; se multiplica sobre el color base
+  function ajustarAO(m) {
+    if (m.userData.aoR) return; m.userData.aoR = true; m.vertexColors = true;
+    var previo = m.onBeforeCompile;
+    m.onBeforeCompile = function (sh) { if (previo) previo(sh); sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", "#if defined( USE_COLOR )\n  diffuseColor.rgb *= vColor.r;\n#endif"); };
+    m.needsUpdate = true;
+  }
   function crearCiudad(THREE, C) {
     var K = C.K;
     var V = function (x, y, z) { return new THREE.Vector3(x, y, z); }, A = V(C.a[0], C.a[1], C.a[2]).normalize();
     var B = new THREE.Vector3().crossVectors(A, V(0, 0, 1)).normalize(), T = new THREE.Vector3().crossVectors(A, B).normalize();
-    var Yv = V(0, 1, 0), Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), PO = new THREE.Vector3(), SC = new THREE.Vector3();
-    function sobre(x, z) { return V(0, 0, 0).copy(A).addScaledVector(B, x * K).addScaledVector(T, z * K).normalize(); }
-    // la base queda sobre el suelo: el 0.0004 evita que el sombreador descarte la base por precisión
-    function poner(malla, i, base, alt, sx, sy, sz) { Q.setFromUnitVectors(Yv, base); PO.copy(base).multiplyScalar(1 + alt * K + 0.0004); SC.set(sx * K, sy * K, sz * K); M4.compose(PO, Q, SC); malla.setMatrixAt(i, M4); }
-    function azar(i) { var x = Math.sin(i * 12.9898 + 4.1) * 43758.5453; return x - Math.floor(x); }
-    var uSol = { value: V(0, 1, 0) }, uHaze = { value: V(0.6, 0.75, 0.9) }, uNie = { value: 0.0045 };
-    function material(col, emi) { return new THREE.ShaderMaterial({ uniforms: { uCol: { value: col }, uEmi: { value: emi }, uSol: uSol, uHaze: uHaze, uNie: uNie }, vertexShader: CIUDAD_VS, fragmentShader: CIUDAD_FS }); }
-    var cuerpo = material(V(0.30, 0.37, 0.45), V(0.03, 0.05, 0.07)), brillo = material(V(0.90, 0.88, 0.84), V(0.55, 0.36, 0.16)), aguja = material(V(0.78, 0.86, 0.95), V(0.12, 0.28, 0.40));
-    var geoCono = new THREE.CylinderGeometry(0.6, 1, 1, 12).translate(0, 0.5, 0), geoDisco = new THREE.CylinderGeometry(1, 1, 1, 26).translate(0, 0.5, 0), geoCaja = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-    var geoAro = new THREE.TorusGeometry(1, 0.035, 6, 56).rotateX(Math.PI / 2);
+    var Q = new THREE.Quaternion(), M4 = new THREE.Matrix4(), SC = new THREE.Vector3(K, K, K), uSol = { value: V(0, 1, 0) };
     var g = new THREE.Group(); g.name = "ciudad_3d"; g.matrixAutoUpdate = false;
-    function malla(geo, mat, n) { var m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; g.add(m); return m; }
-    // aro de la placa (radio K) a la altura del suelo
-    var aro = malla(geoAro, cuerpo, 1); poner(aro, 0, sobre(0, 0), 0.2, 1, 1, 1);
-    // torre-hongo al borde oeste: el fuste nace en el suelo y sostiene el disco
-    var tallo = malla(geoCono, cuerpo, 1); poner(tallo, 0, sobre(-0.80, 0.05), 0, 0.12, 1.5, 0.12);
-    var disco = malla(geoDisco, brillo, 1); poner(disco, 0, sobre(-0.80, 0.05), 1.5, 0.42, 0.10, 0.42);
-    // ascensor espacial central y dos finísimos a lo lejos
-    var asc = malla(geoCono, aguja, 3);
-    poner(asc, 0, sobre(0.05, 0.0), 0, 0.012, 16, 0.012); poner(asc, 1, sobre(3.6, 2.4), 0, 0.012, 12, 0.012); poner(asc, 2, sobre(-5.0, -1.5), 0, 0.012, 12, 0.012);
-    // agujas del núcleo y torres bajas alrededor
-    var N = 70, torres = malla(geoCaja, cuerpo, N);
-    for (var i = 0; i < N; i++) {
-      var an = azar(i) * 6.2832, rd = 0.70 * Math.sqrt(azar(i + 100)), ancho = 0.035 + 0.03 * azar(i + 300), alto = 0.25 + 1.1 * Math.pow(azar(i + 200), 2) * (1 - rd);
-      var x = Math.cos(an) * rd, z = Math.sin(an) * rd; if (Math.hypot(x + 0.8, z - 0.05) < 0.26) x += 0.3;
-      poner(torres, i, sobre(x, z), 0, ancho, alto, ancho);
-    }
-    var agujas = [[0.22, 0.12, 2.2], [0.30, -0.10, 1.8], [-0.26, 0.24, 1.6]], ag = malla(geoCono, aguja, agujas.length);
-    agujas.forEach(function (a, i) { poner(ag, i, sobre(a[0], a[1]), 0, 0.03, a[2], 0.03); });
-    var barrio = 24, bajas = malla(geoCaja, cuerpo, barrio);
-    for (var j = 0; j < barrio; j++) {
-      var an2 = azar(j + 500) * 6.2832, rb = 0.82 + 0.28 * azar(j + 600);
-      poner(bajas, j, sobre(Math.cos(an2) * rb, Math.sin(an2) * rb), 0, 0.10 + 0.08 * azar(j + 700), 0.08 + 0.22 * azar(j + 800), 0.10 + 0.08 * azar(j + 900));
-    }
-    var naves = malla(geoCono, brillo, 2); poner(naves, 0, sobre(0.10, 0.14), 1.2, 0.10, 0.20, 0.10); poner(naves, 1, sobre(-0.04, 0.22), 0.9, 0.10, 0.20, 0.10);
+    var sitio = null;
     return {
-      g: g, A: A, B: B, T: T, sol: uSol, haze: uHaze, nie: uNie,
-      cerrar: function () { g.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); cuerpo.dispose(); brillo.dispose(); aguja.dispose(); }
+      g: g, A: A, B: B, T: T, sol: uSol,
+      // el centro de la placa va en A con Y hacia la normal; se coloca cuando el GLB llega, aunque el cruce ya vaya
+      poner: function (modelo) {
+        if (sitio) return;
+        Q.setFromUnitVectors(V(0, 1, 0), A); M4.compose(A, Q, SC);
+        sitio = modelo.clone(true); sitio.matrixAutoUpdate = false; sitio.matrix.copy(M4);
+        sitio.traverse(function (o) { if (o.isMesh) [].concat(o.material).forEach(function (m) { if (m) ajustarAO(m); }); });
+        g.add(sitio);
+      },
+      cerrar: function () { g.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); }
     };
   }
-  // Sombreadores de la ciudad: opacos, sin alfa; la luz es la misma que la del suelo (uSol, en coordenadas del planeta)
-  var CIUDAD_VS = [
-    "varying vec3 vN, vP; varying float vD;",
-    "void main(){ vec4 pl=instanceMatrix*vec4(position,1.); vP=pl.xyz; vN=normalize(mat3(instanceMatrix)*normal); vec4 mv=modelViewMatrix*pl; vD=-mv.z; gl_Position=projectionMatrix*mv; }"
-  ].join("\n");
-  var CIUDAD_FS = [
-    "uniform vec3 uCol, uEmi, uSol, uHaze; uniform float uNie; varying vec3 vN, vP; varying float vD;",
-    "void main(){ if(length(vP)<1.0) discard; float l=.3+.7*max(dot(normalize(vN),uSol),0.); vec3 c=uCol*l+uEmi; float f=1.-exp(-vD*uNie); c=mix(c,uHaze,f);",
-    "  gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}"
-  ].join("\n");
+
   // Pasada 1 (ciudad): cielo, plasma, planeta con la placa de la ciudad y los discos del planeta rosado y la luna.
   // Presupuesto de fbm por píxel: suelo 1 + plasma 1 (nunca a la vez con las nubes) y nubes 4 = 6 como máximo.
   var CIUDAD_FONDO_FS = [
@@ -102,7 +92,9 @@
     "  float b=R*dot(d,eu), c=R*R-1., q=b*b-c; vec3 C0=R*eu; float hm=(q>0.&&b<0.)?1.:0.;",
     "  float cs=max(dot(d,sol),0.), dens=exp(-h/.045);",
     "  vec3 col=vec3(0.);",
-    "  vec2 e=floor(vec2(atan(d.x,-d.z),asin(d.y))*230.); float es=step(.9965,hh(e))*hh(e+3.); col+=vec3(.8,.9,1.)*es*(1.-smoothstep(0.,.5,dens));",
+    // estrellas redondas: un disco pequeño dentro de cada celda, no un cuadrado de un píxel
+    "  vec2 se=vec2(atan(d.x,-d.z),asin(d.y))*230.; vec2 ce=floor(se); float es=step(.9965,hh(ce))*(1.-smoothstep(.16,.30,length(fract(se)-.5-(vec2(hh(ce+3.),hh(ce+7.))-.5)*.5)));",
+    "  col+=vec3(.8,.9,1.)*es*1.4*(1.-smoothstep(0.,.5,dens));",
     "  float ha=hm>.5?0.:max(length(C0+d*max(-b,0.))-1.,0.);",
     "  col+=aire*(exp(-ha/.010)*1.1+exp(-ha/.035)*.42)*(.55+.9*cs)*(1.-hm); col+=vec3(.16,.52,1.)*exp(-ha/.0065)*1.7*(1.-hm);",
     "  col=mix(col,mix(aire*1.25+.12,aire*.42,smoothstep(0.,.55,d.y)),dens*(1.-hm));",
@@ -110,7 +102,7 @@
     // plasma: el aire se arranca del morro; al centro (donde está la nave) casi no tapa
     "  float ca_=smoothstep(.10,.26,p)*(1.-smoothstep(.46,.62,p));",
     "  if(ca_>0.){ vec2 w=v*vec2(asp,1.)-vec2(0.,-.12); float r=length(w), lo=log(r+.02); vec2 di=w/(r+.001); float f=rr(di*7.+vec2(lo*1.3-t*4.,lo-t*3.));",
-    "    col+=ca_*(vec3(2.6,.75,.16)*pow(f,3.)*smoothstep(.25,1.1,r)*.50+vec3(1.4,.36,.07)*exp(-r*2.4)*.16*smoothstep(.12,.6,r)); }",
+    "    col+=ca_*(vec3(2.6,.75,.16)*pow(f,3.)*smoothstep(.25,1.1,r)*.07+vec3(1.4,.36,.07)*exp(-r*2.4)*.02*smoothstep(.12,.6,r)); }",
     "  if(hm>.5){ float tt=-b-sqrt(q); vec3 n=C0+d*tt;",
     "    float lz=max(dot(n,sol),0.); vec2 gl=n.xz;",
     "    float tie=rr(gl*4.+vec2(3.,8.)); float tierra=smoothstep(.46,.54,tie+(hh(floor(gl*240.))-.5)*.06);",
@@ -127,9 +119,12 @@
     "    col=mix(k,aire*(.75+.3*cs)+.10*dens,clamp(ai+pow(1.-max(dot(-d,n),0.),5.)*.6,0.,1.)); }",
     // planeta rosado en fase (asoma arriba a la izquierda) y luna pequeña: discos con sombreado de esfera
     "  vec2 mv=v*vec2(asp,1.);",
-    "  vec2 bp=(mv-vec2(-.52,.42))/.17; float rb=length(bp); vec3 nb=vec3(bp,sqrt(max(1.-rb*rb,.0001)));",
-    "  float lb=max(dot(nb,normalize(vec3(.75,-.45,.5))),0.);",
-    "  vec3 pl=mix(vec3(.09,.05,.10),mix(vec3(.9,.5,.58),vec3(1.,.82,.78),smoothstep(.6,1.,lb)),smoothstep(-.02,.22,lb));",
+    // planeta triple de grande (radio .51), cortado por el horizonte; terminador suave y bandas tenues
+    // grande y a la izquierda: el borde iluminado mira al sol de la izquierda; el resto cae en penumbra marrón violácea
+    "  vec2 bp=(mv-vec2(-.80,.30))/.80; float rb=length(bp); vec3 nb=vec3(bp,sqrt(max(1.-rb*rb,.0001)));",
+    "  float lb=max(dot(nb,normalize(vec3(-.80,.25,.55))),0.);",
+    "  float ban=.9+.1*sin(bp.y*20.+sin(bp.x*3.)*1.3);",
+    "  vec3 pl=mix(vec3(.16,.09,.14),mix(vec3(.80,.44,.50),vec3(1.,.78,.70),smoothstep(.5,1.,lb)),smoothstep(.10,.62,lb))*mix(1.,ban,.6);",
     "  col=mix(col,pl,(1.-smoothstep(.985,1.01,rb))*(1.-hm));",
     "  vec2 bm=(mv-vec2(.58,.60))/.03; float rm=length(bm); vec3 nm=vec3(bm,sqrt(max(1.-rm*rm,.0001)));",
     "  float lm=max(dot(nm,normalize(vec3(.75,-.45,.5))),0.);",
@@ -139,28 +134,43 @@
   // Pasada 3 (ciudad): capa de nubes en una cáscara a 0.014 sobre el suelo. Densidad con deformación de dominio
   // (4 octavas en total: 1 deformación, 2 de forma y 1 muestra hacia el sol para el sombreado propio).
   var CIUDAD_NUBES_FS = [
-    "uniform float p,t,asp,giro,gu,uh,uinc,cov,uK; uniform vec3 er,eu,ef,sol,aire,uB,uT; varying vec2 v;",
-    RUIDO,
+    "uniform float p,t,asp,giro,gu,uh,uinc,cov,cb,rb,uK,hu; uniform vec3 er,eu,ef,sol,aire,uB,uT; uniform sampler2D nub; varying vec2 v;",
+    "mat2 rot(float a){ float c=cos(a), s=sin(a); return mat2(c,-s,s,c); }",
+    // mar de nubes horneado: tres escalas con giros distintos (el mosaico no se ve); Z acerca el detalle al bajar
+    "vec3 mar(vec2 g, float Z){",
+    "  vec3 a=texture2D(nub,rot(.31)*g*(.42*Z)+vec2(.13,.71)).rgb;",
+    "  vec3 b=texture2D(nub,rot(1.27)*g*(1.3*Z)+vec2(.42,.08)).rgb;",
+    "  vec3 c=texture2D(nub,rot(2.06)*g*(3.9*Z)+vec2(.77,.35)).rgb;",
+    "  return a*.56+b*.29+c*.15; }",
+    // una capa a radio Rk: la cobertura cv sube o baja el umbral; R densidad, G luz con sombras, B oclusión
+    "vec4 capa(vec3 n, vec3 d, float Rk, float tt, float cv, float Z){",
+    "  vec3 m=mar(vec2(dot(n,uB),dot(n,uT)),Z); float th=.56-.34*cv, a=smoothstep(th,th+.22,m.r);",
+    // la placa de la ciudad se ve bajo las nubes: en su centro hay claro, y el borde sí queda tapado
+    "  a*=mix(1.,mix(.10,1.,smoothstep(.17,.25,length(vec2(dot(n,uB),dot(n,uT))))),hu);",
+    "  if(a<.002) return vec4(0.);",
+    // petróleo oscuro en la sombra, gris azulado y crema rosado en la luz; la izquierda más cálida, la derecha azul petróleo
+    "  vec3 dk=vec3(.05,.11,.15), md=vec3(.42,.50,.56), lt=vec3(1.,.86,.80);",
+    "  vec3 cl=mix(mix(dk,md,smoothstep(0.,.5,m.g)),lt,smoothstep(.5,1.,m.g))*(.55+.45*m.b);",
+    "  float cs=max(dot(d,sol),0.);",
+    "  cl+=vec3(.30,.14,.06)*pow(cs,6.);",
+    "  cl=mix(cl,aire*1.1,1.-exp(-tt*.2));",
+    "  return vec4(cl,clamp(a*1.2,0.,1.));",
+    "}",
     "void main(){",
     "  vec2 s=v*vec2(asp,1.)*.52; float cg=cos(giro), sg=sin(giro); s=mat2(cg,-sg,sg,cg)*s;",
     "  vec3 dl=normalize(vec3(s.x+gu,s.y,-1.)); vec3 d=dl.x*er+(dl.y*cos(uinc)+dl.z*sin(uinc))*eu+(dl.z*cos(uinc)-dl.y*sin(uinc))*ef;",
-    "  float R=1.+uh, Rs=1.014, b=R*dot(d,eu), q=b*b-(R*R-Rs*Rs);",
-    "  if(!(q>0.&&b<0.)){ gl_FragColor=vec4(0.); return; }",
-    "  float tt=-b-sqrt(q); vec3 n=normalize(R*eu+d*tt);",
-    "  vec2 g=n.xz*8.+vec2(t*.012,t*.004);",
-    "  float w=rr(g*.9+vec2(1.7,4.1))-.5; vec2 r=g+vec2(w,.6*w)*.9;",
-    "  float D=.6*rr(r*2.3)+.4*rr(r*5.7+7.), Ds=rr(r*2.3+sol.xz*.14);",
-    "  float a=smoothstep(.36,.66,D)*cov;",
-    // sobre la placa las nubes son más finas: la ciudad asoma entre ellas
-    "  vec2 gq=vec2(dot(n,uB),dot(n,uT))/uK; a*=mix(1.,.12,1.-smoothstep(.95,1.15,length(gq)));",
-    "  if(a<.002){ gl_FragColor=vec4(0.); return; }",
-    "  float L=.014/max(abs(dot(d,n)),.12), lz=max(dot(n,sol),0.), cs=max(dot(d,sol),0.);",
-    "  float sh=clamp(1.-(Ds-D)*7.,.08,1.);",
-    // amanecer a la izquierda (rosado y crema) y sombra azul petróleo a la derecha
-    "  float t2=smoothstep(.02,.6,lz)*(.55+.45*sh);",
-    "  vec3 cl=mix(vec3(.10,.22,.30),mix(vec3(1.,.52,.50),vec3(1.,.90,.82),smoothstep(.3,.9,lz)),t2)*(.7+.4*sh)+vec3(.30,.14,.06)*pow(cs,6.);",
-    "  cl=mix(cl,aire*1.1,1.-exp(-tt*.2));",
-    "  gl_FragColor=vec4(cl,clamp(a*(1.-exp(-L*40.)),0.,.96));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}"
+    "  float R=1.+uh, Z=clamp(sqrt(.10/max(uh,.001)),1.,3.), b=R*dot(d,eu);",
+    // capa baja (1.014): la niebla de nubes sobre el mar, siempre
+    "  vec4 A=vec4(0.);",
+    "  float qa=b*b-(R*R-1.014*1.014);",
+    "  if(qa>0.&&b<0.){ float tt=-b-sqrt(qa); vec3 n=normalize(R*eu+d*tt); A=capa(n,d,1.014,tt,cov,Z); }",
+    // capa alta (rb): jirones que pasan junto a la cámara; solo mientras el planeta se acerca
+    "  vec4 B=vec4(0.);",
+    "  if(cb>0.){ float qb=b*b-(R*R-rb*rb); if(qb>0.&&b<0.){ float tb=-b-sqrt(qb); vec3 nb=normalize(R*eu+d*tb);",
+    "    B=capa(nb,d,rb,tb,cb,Z*.7); } }",
+    // composición de atrás adelante: la capa alta va por delante
+    "  float al=B.a+A.a*(1.-B.a); vec3 cc=al>0.?(B.rgb*B.a+A.rgb*A.a*(1.-B.a))/al:vec3(0.);",
+    "  gl_FragColor=vec4(cc,al);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}"
   ].join("\n");
 
   function crearCruce(THREE, P, nave, entorno) {
@@ -168,7 +178,9 @@
     var C = P.ciudad, ciudad = C ? crearCiudad(THREE, C) : null;
     var u = { p: { value: 0 }, t: { value: 0 }, asp: { value: 1 }, giro: { value: 0 }, gu: { value: 0 }, ti1: { value: V(P.tierra[0]) }, ti2: { value: V(P.tierra[1]) }, mar: { value: V(P.mar) }, aire: { value: V(P.aire) }, nube: { value: V(P.nube) },
       eu: { value: new THREE.Vector3(0, 1, 0) }, ef: { value: new THREE.Vector3(0, 0, 1) }, er: { value: new THREE.Vector3(1, 0, 0) }, uh: { value: 0 }, uinc: { value: 0 }, ca: { value: new THREE.Vector2() },
-      uK: { value: C ? C.K : 1 }, cov: { value: 1 }, sol: ciudad ? ciudad.sol : { value: new THREE.Vector3(0, 1, 0) }, uB: { value: ciudad ? ciudad.B : new THREE.Vector3(1, 0, 0) }, uT: { value: ciudad ? ciudad.T : new THREE.Vector3(0, 0, 1) } };
+      uK: { value: C ? C.K : 1 }, cov: { value: 1 }, sol: ciudad ? ciudad.sol : { value: new THREE.Vector3(0, 1, 0) }, uB: { value: ciudad ? ciudad.B : new THREE.Vector3(1, 0, 0) }, uT: { value: ciudad ? ciudad.T : new THREE.Vector3(0, 0, 1) }, cb: { value: 0 }, rb: { value: 1.02 }, hu: { value: 1 },
+      nub: { value: new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1) } }; // hasta que llega el mar de nubes, la capa queda vacía
+    if (C) precargarNubes(THREE).then(function (t) { if (t && sigue) u.nub.value = t; });
     var fondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: u, depthTest: false, depthWrite: false, vertexShader: "varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,1.,1.); }",
       fragmentShader: C ? CIUDAD_FONDO_FS : "#ifdef CIUDAD\nuniform vec3 er,eu,ef; uniform float uh,uinc; uniform vec2 ca;\n#define CEN (R*eu)\n#else\n#define CEN vec3(0.,R,0.)\n#endif\n" +
@@ -243,10 +255,17 @@
       var nubes = new THREE.Mesh(fondo.geometry, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthTest: false, depthWrite: false, vertexShader: fondo.material.vertexShader, fragmentShader: CIUDAD_NUBES_FS }));
       nubes.frustumCulled = false; nubes.renderOrder = 10; escena.add(nubes);
     }
-    escena.environment = entorno; escena.add(new THREE.HemisphereLight(0xcfe4ff, 0x4a5a50, 1.6)); var sol = new THREE.DirectionalLight(0xfff0da, 3.2); sol.position.set(4, 6, -5); escena.add(sol);
-    var brasa = new THREE.PointLight(0xff7a2a, 0, 30, 1.4); brasa.position.set(0, -2.4, -20); escena.add(brasa);
-    nave.scale.setScalar(1.0); escena.add(nave);
-    if (ciudad) escena.add(ciudad.g);
+    // con ciudad, la nave y su onda van en una pasada aparte, tras borrar el fondo: nunca quedan tapadas por la ciudad
+    var nav = C ? new THREE.Scene() : escena;
+    nav.environment = entorno; nav.add(new THREE.HemisphereLight(0xcfe4ff, 0x4a5a50, 1.6)); var sol = new THREE.DirectionalLight(0xfff0da, 3.2); sol.position.set(4, 6, -5); nav.add(sol);
+    var brasa = new THREE.PointLight(0xff7a2a, 0, 30, 1.4); brasa.position.set(0, -2.4, -20); nav.add(brasa);
+    nave.scale.setScalar(1.0); nav.add(nave);
+    var sunC = null, sigue = true;
+    if (ciudad) { // ciudad: luz rasante cálida desde la izquierda, relleno azul y bruma azul con la distancia
+      escena.add(ciudad.g); sunC = new THREE.DirectionalLight(0xffe2c4, 4.2); escena.add(sunC, new THREE.HemisphereLight(0xbcd6ff, 0x3a4658, 1.9)); // la placa va blanca y crema, no azul uniforme
+      escena.fog = new THREE.Fog(new THREE.Color(P.aire[0], P.aire[1], P.aire[2]), 6, 60);
+      precargarCiudad(THREE).then(function (m) { if (m && sigue) ciudad.poner(m); }); // si no está lista, el cruce sigue sin ciudad y la añade al llegar
+    }
     // onda de choque: capa de plasma que envuelve la nave
     var pf = []; for (var i = 0; i <= 16; i++) { var k = i / 16; pf.push(new THREE.Vector2(0.05 + Math.sqrt(k) * 3.1, -3.9 + k * 10)); }
     var onda = new THREE.Mesh(new THREE.LatheGeometry(pf, 48).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
@@ -254,36 +273,47 @@
       vertexShader: "varying vec2 q; varying vec3 n,w; void main(){ q=uv; n=normalize(normalMatrix*normal); vec4 m=modelViewMatrix*vec4(position,1.); w=normalize(-m.xyz); gl_Position=projectionMatrix*m; }",
       fragmentShader: "uniform float t,ca; varying vec2 q; varying vec3 n,w;\n" + RUIDO + "\nvoid main(){ float a=q.x*6.2831, k=q.y; vec2 c=vec2(cos(a),sin(a))*3.; float f=rr(vec2(c.x*2.+c.y,k*5.-t*11.))*.6+rr(vec2(c.y*4.-c.x,k*14.-t*23.))*.4, bo=pow(1.-abs(dot(n,w)),1.6); float I=ca*(1.-smoothstep(.15,1.,k))*(bo*.8+.12)*smoothstep(.25,.75,f); gl_FragColor=vec4(mix(vec3(1.5,.32,.05),vec3(2.2,1.5,.9),pow(1.-k,5.))*I*.45,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}"
     }));
-    escena.add(onda);
-    var G = new THREE.Matrix4(), Tm = new THREE.Matrix4(), Fm = new THREE.Matrix4(), Rx = new THREE.Matrix4(), Rz = new THREE.Matrix4(), Sc = new THREE.Matrix4(), Sh = new THREE.Matrix4(), N = new THREE.Vector3(), EF = new THREE.Vector3(), ER = new THREE.Vector3();
+    nav.add(onda);
+    var G = new THREE.Matrix4(), Tm = new THREE.Matrix4(), Fm = new THREE.Matrix4(), Rx = new THREE.Matrix4(), Rz = new THREE.Matrix4(), Sc = new THREE.Matrix4(), Sh = new THREE.Matrix4(), G2 = new THREE.Matrix4(), N = new THREE.Vector3(), EF = new THREE.Vector3(), ER = new THREE.Vector3();
     return {
       escena: escena, cam: cam,
+      pintar: function (R) { // fondo y ciudad; luego la nave sobre una profundidad limpia
+        R.render(escena, cam);
+        if (nav !== escena) { var ac = R.autoClear; R.autoClear = false; R.clearDepth(); R.render(nav, cam); R.autoClear = ac; }
+      },
       mover: function (p, t, giro, guino, asp) {
         var ca = suave(0.10, 0.26, p) * (1 - suave(0.46, 0.62, p)), tie = ca * 0.10 + suave(0.62, 0.8, p) * 0.03;
         // la ciudad empieza a la izquierda del centro y se acerca a él; la nave no la tapa al principio
-        var gu = guino + (C ? C.desp * (1 - suave(-0.12, 0.8, p)) : 0); u.cov.value = C ? 1 - 0.85 * suave(0.5, 0.75, p) : 1; u.p.value = p; u.t.value = t; u.asp.value = asp; u.giro.value = -giro * 0.35; u.gu.value = gu; onda.material.uniforms.ca.value = ca; brasa.intensity = ca * 90 * (0.8 + 0.2 * Math.sin(t * 31));
+        var gu = guino + (C ? C.desp * (1 - suave(-0.12, 0.8, p)) : 0); // nubes: entran hacia 6.9 km, tapan la ciudad de 1.6 a 0.3 km y se abren al final; los jirones altos se van al acercarse
+        // cobertura alta de 103 a 18 km (0.78); se abre al final
+        u.hu.value = 1 - suave(0.4, 0.6, p); // claro sobre la placa solo mientras se ve desde arriba; de 1 km en adelante es niebla
+        u.cov.value = C ? 0.78 * (1 - suave(0.9, 0.99, p)) : 1; u.cb.value = C ? 0.45 * suave(0.45, 0.6, p) * (1 - suave(0.8, 0.9, p)) : 0; u.p.value = p; u.t.value = t; u.asp.value = asp; u.giro.value = -giro * 0.35; u.gu.value = gu; onda.material.uniforms.ca.value = ca * (C ? 0.35 : 1); brasa.intensity = ca * 90 * (0.8 + 0.2 * Math.sin(t * 31));
         nave.position.set(Math.sin(t * 0.7) * 0.25 - giro * 1.4 + Math.sin(t * 47) * tie, -1.5 + Math.sin(t * 0.9) * 0.18 + Math.cos(t * 53) * tie, -12.5); nave.rotation.set(0.10 + ca * 0.16 + Math.sin(t * 39) * tie * 0.12, -guino * 0.7, giro + Math.sin(t * 1.1) * 0.05, "YXZ");
         onda.position.copy(nave.position); onda.rotation.copy(nave.rotation);
         cam.position.set(Math.sin(t * 43) * tie * 0.6, Math.cos(t * 37) * tie * 0.6, 0); cam.aspect = asp; cam.updateProjectionMatrix();
         if (C) { // marco de la ciudad: la nadir se acerca a ella y la cámara mira hacia ella
           var e = suave(-0.12, 0.8, p), h = 0.42 + (C.hf - 0.42) * Math.pow(e, 0.55), inc = Math.acos(1 / (1 + h)) + C.tilt, th = C.n0 + (C.nf - C.n0) * e;
+          // al bajar, la ciudad se aleja del centro de la vista: la cámara se inclina hacia ella para que siga en el tercio bajo
+          var phi = Math.atan2(Math.sin(th), 1 + h - Math.cos(th)); inc = inc + (phi - 0.12 - inc) * e;
           var A = ciudad.A, B = ciudad.B, cs = Math.cos(th), sn = Math.sin(th), R = 1 + h;
           N.copy(A).multiplyScalar(cs).addScaledVector(B, sn); EF.copy(B).multiplyScalar(cs).addScaledVector(A, -sn); ER.crossVectors(N, EF);
-          u.uh.value = h; u.uinc.value = inc; u.eu.value.copy(N); u.ef.value.copy(EF); u.er.value.copy(ER);
+          u.uh.value = h; u.rb.value = 1 + 0.6 * h; u.uinc.value = inc; u.eu.value.copy(N); u.ef.value.copy(EF); u.er.value.copy(ER);
           ciudad.sol.value.copy(ER).multiplyScalar(-0.85).addScaledVector(N, 0.2).addScaledVector(EF, -0.5).normalize();
           // Y = S·Rz(-g)·Rx(-inc)·F·T(-R·N): el mismo rayo que el sombreador para cada punto del planeta
           Tm.makeTranslation(-R * N.x, -R * N.y, -R * N.z);
           Fm.set(ER.x, ER.y, ER.z, 0, N.x, N.y, N.z, 0, EF.x, EF.y, EF.z, 0, 0, 0, 0, 1);
           var ci = Math.cos(inc), si = Math.sin(inc);
           Rx.set(1, 0, 0, 0, 0, ci, -si, 0, 0, si, ci, 0, 0, 0, 0, 1);
-          Rz.makeRotationZ(-u.giro.value); Sc.makeScale(C.escala, C.escala, C.escala);
+          Rz.makeRotationZ(-u.giro.value); var esc = C.escala * (1 + 0.35 * suave(0.55, 0.7, p)); Sc.makeScale(esc, esc, esc); // la ciudad crece hasta ~60 % del ancho hacia 6.9 km
           G.copy(Sc).multiply(Rz).multiply(Rx).multiply(Fm).multiply(Tm);
           // desplazamiento del marco (igual que s.x+gu del sombreador) como cizalla de la ciudad: la nave sigue centrada
           Sh.set(1, 0, gu, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1); G.premultiply(Sh);
           ciudad.g.matrix.copy(G); ciudad.g.matrixWorldNeedsUpdate = true;
+          // la luz de la ciudad es el mismo sol que el sombreador del fondo, pasado a coordenadas de escena
+          G2.copy(Rz).multiply(Rx).multiply(Fm); sunC.position.copy(ciudad.sol.value).applyMatrix4(G2).multiplyScalar(10);
         }
       },
-      cerrar: function () { escena.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+      cerrar: function () { sigue = false; [escena, nav].forEach(function (s) { s.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }); }
     };
   }
 
@@ -447,7 +477,7 @@
         if (rota && (humea += dt) > 0.22) { humea = 0; a.copy(pos); a.y += 0.8; b.set(0.8, 2.6 + Math.random(), 0.3); humo.echar(a, b, [0.07, 0.066, 0.062], 3.2, 1, 6, 0.5, -0.5); }
         humo.mover(dt, (dom.canvas.height || 700) * 0.9);
       },
-      render: function (R) { cruce.mover(p, t, giro, guino, cam.aspect); R.setRenderTarget(null); R.render(cruce.escena, cruce.cam); },
+      render: function (R) { cruce.mover(p, t, giro, guino, cam.aspect); R.setRenderTarget(null); cruce.pintar(R); },
       accion: function () { // lo que ofrece la tecla E
         if (fase === "posada") return { type: "gameplay", text: "[Espacio] despegar", btn: "Bajar [E]", run: function () { aPie(); c.aviso("Explora a pie", "Vuelve a la nave y pulsa [E] para pilotarla de nuevo"); } };
         if (fase !== "pie" || Math.hypot(S.surfPos.x - pos.x, S.surfPos.z - pos.z) > 17) return null;

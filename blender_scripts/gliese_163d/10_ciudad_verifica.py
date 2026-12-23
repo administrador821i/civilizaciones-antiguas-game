@@ -67,11 +67,13 @@ for nombre, (maxtri, alto) in PRESUPUESTO.items():
         fallos.append(f'{nombre}: altura {alto_real:.1f} m, SPEC {alto} m')
     if raros: fallos.append(f'{nombre}: materiales fuera del contrato {sorted(raros)}')
     if nombre in ('torre_a', 'torre_b', 'torre_c'):
-        # al menos 65 % de la superficie en panel (la franja de cristal se cuenta entera, así que es un mínimo)
-        pan = area.get('panel', 0.0); vid = pan + area.get('fachada', 0.0)
-        frac = pan / vid if vid else 0.0
-        print(f'   panel {frac*100:.0f} % de la superficie (panel+fachada)')
-        if frac < .65: fallos.append(f'{nombre}: panel {frac*100:.0f} % < 65 %')
+        # cristal (fachada) como fracción de la superficie: 30-35 % en torre_a y torre_b (velas con franjas de cristal);
+        # torre_c es un prisma de cristal con cantos blancos, así que ahí el cristal debe ser mayoritario
+        pan = area.get('panel', 0.0); cri = area.get('fachada', 0.0)
+        frac = cri / (pan + cri) if (pan + cri) else 0.0
+        print(f'   cristal {frac*100:.0f} % de la superficie (panel+fachada)')
+        if nombre == 'torre_c' and frac < .55: fallos.append(f'{nombre}: cristal {frac*100:.0f} % < 55 %')
+        if nombre != 'torre_c' and not (.30 <= frac <= .35): fallos.append(f'{nombre}: cristal {frac*100:.0f} % fuera de 30-35 %')
     abiertas = sum(1 for (mn, e), n in aristas.items() if n == 1)
     print(f'   aristas de borde (abiertas): {abiertas}')
     if not ok_uv or not ok_col: fallos.append(f'{nombre}: falta UV o COLOR_0')

@@ -12,6 +12,7 @@ import os, sys, math, random, importlib.util
 HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location('ciudad_lib', os.path.join(HERE, '10_ciudad_lib.py'))
 L = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(L)
+L.UV_MODO = 'constante'   # escala de textura igual en muros y cubiertas (ver 10_ciudad_lib.py)
 TAU = math.tau; PI = math.pi
 
 
@@ -167,31 +168,34 @@ def bloque_habitacional():
     P = L.Pieza('bloque_habitacional'); A = 5.0
     P.prisma('hormigon', rrect(A + .3, A + .3, .9), -1.0, .2)                     # zócalo
     P.prisma('panel', rrect(A, A, .8), .2, 9.0)                                    # muros
-    P.prisma('nieve', rrect(A - .15, A - .15, .6), 9.0, 9.45)                      # cubierta con nieve
-    # cornisas salientes con nieve gruesa en los forjados
+    # cornisas blancas en los forjados, con montones de nieve en las esquinas
     for yc in (3.1, 6.1):
         P.prisma('panel', rrect(A + .45, A + .45, .9), yc, yc + .3)
-        P.prisma('nieve', rrect(A + .5, A + .5, .95), yc + .3, yc + .62)
-        for sx_ in (-1, 1):                       # montones de nieve en las esquinas de cada cornisa
+        P.prisma('panel', rrect(A + .5, A + .5, .95), yc + .3, yc + .62)
+        for sx_ in (-1, 1):
             for sz_ in (-1, 1):
                 P.monton_nieve((sx_ * (A + .3), yc + .62, sz_ * (A + .3)), 1.1, .9, .2, n=6)
+    # azotea blanca con una capa de nieve encima
     P.prisma('panel', rrect(A + .4, A + .4, .9), 9.0, 9.2)                         # alero de cubierta
-    P.prisma('nieve', rrect(A + .45, A + .45, .9), 9.2, 9.5)
-    # paños de cristal azul oscuro reflectante (metal_osc) en tres plantas y cuatro fachadas; 1 de cada 6 encendido.
-    # Se dejan ~60 % de muro blanco entre paños: con bandas continuas el edificio se veía casi negro.
-    k_pano = 0
+    P.prisma('panel', rrect(A - .15, A - .15, .6), 9.2, 9.4)                       # losa de cubierta
+    P.prisma('nieve', rrect(A - .3, A - .3, .6), 9.4, 9.6)                         # nieve sobre la azotea
+    for sx_ in (-1, 1):
+        P.monton_nieve((sx_ * 2.6, 9.6, 1.2 * sx_), 1.4, 1.1, .25, n=8)
+    # banda de ventanas pequeñas azul noche en cada planta y fachada: siete por banda, con muro blanco entre ellas.
+    # Una de cada seis va encendida (material ventana, brillo suave). Los paños grandes oscuros dejaban el muro negro.
+    k_ven = 0; w_v = .8; xs = [-3.8 + i * 1.2667 for i in range(7)]
     for p in range(3):
-        y0 = .2 + 3 * p + .55; y1 = y0 + 2.1
+        y0 = .2 + 3 * p + .9; y1 = y0 + 1.3
         for s in (-1, 1):
             for eje in (0, 1):
-                for xm in (-3.0, 0.0, 3.0):
-                    k_pano += 1
-                    m = 'ventana' if k_pano % 6 == 0 else 'metal_osc'
-                    a0, a1 = xm - .6, xm + .6
+                for xm in xs:
+                    k_ven += 1
+                    m = 'ventana' if k_ven % 6 == 0 else 'metal_osc'
+                    a0, a1 = xm - w_v / 2, xm + w_v / 2
                     if eje == 0:
-                        pts = [(s * (A + .02), y0, a0), (s * (A + .02), y0, a1), (s * (A + .02), y1, a1), (s * (A + .02), y1, a0)]
+                        pts = [(s * (A + .03), y0, a0), (s * (A + .03), y0, a1), (s * (A + .03), y1, a1), (s * (A + .03), y1, a0)]
                     else:
-                        pts = [(a0, y0, s * (A + .02)), (a1, y0, s * (A + .02)), (a1, y1, s * (A + .02)), (a0, y1, s * (A + .02))]
+                        pts = [(a0, y0, s * (A + .03)), (a1, y0, s * (A + .03)), (a1, y1, s * (A + .03)), (a0, y1, s * (A + .03))]
                     # orientación: normal hacia fuera del edificio
                     u = [pts[1][i] - pts[0][i] for i in range(3)]; v = [pts[2][i] - pts[0][i] for i in range(3)]
                     nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
@@ -217,12 +221,13 @@ def cupula_refugio():
     for k in range(4):
         P.caja('roca', (0, (k + 1) * .15 + .0, 9.2 - .6 * k), (3.0, (k + 1) * .3, .6))
     # domo geodésico: vidrio triangulado con aristas metálicas y hueco de entrada
-    cupula_triangulada(P, 'vidrio', 'metal_osc', R, H, Y0, puerta=(2.4, 2.8), radio_tubo=.075, sub=2)
-    # anillo de apoyo y suelo de jardín
-    P.lathe('metal_osc', [(R + .1, Y0), (R + .1, Y0 + .25), (R + .3, Y0 + .25), (R + .3, Y0)], n=48)
+    cupula_triangulada(P, 'vidrio', 'panel', R, H, Y0, puerta=(2.4, 2.8), radio_tubo=.075, sub=2)   # marco blanco
+    # anillo de apoyo y suelo de jardín (tierra debajo: los huecos del atlas se leen verdes, no nevados)
+    P.lathe('panel', [(R + .1, Y0), (R + .1, Y0 + .25), (R + .3, Y0 + .25), (R + .3, Y0)], n=48)
+    P.disco('corteza', (0, Y0 + .02, 0), R - .3, n=40, up=True)
     P.disco('jardin', (0, Y0 + .05, 0), R - .3, n=40, up=True)
     # plantas interiores: arbustos de tarjetas y un árbol pequeño
-    for k in range(9):
+    for k in range(24):
         a = rnd.random() * TAU; q = math.sqrt(rnd.random()) * (R - 2.2)
         x, z = math.cos(a) * q, math.sin(a) * q
         if abs(x) < 1.4 and z > 0: continue
@@ -243,19 +248,6 @@ def cupula_refugio():
     # nieve acumulada alrededor de la base
     n = 48; pts = [(math.cos(k / n * TAU) * (R + 1.6), math.sin(k / n * TAU) * (R + 1.6)) for k in range(n)]
     P.ventisquero(pts, 2.2, .9, semilla=11, sgn=-1.0, cerrado=True)
-    return P
-
-
-# ---------- farola de hielo: obelisco de 2.5 m con luz ----------
-
-def farola_hielo():
-    P = L.Pieza('farola_hielo'); n = 4
-    P.lathe('hielo', [(.75, -.3), (.75, .1), (.62, .25)], n=10)            # peana de hielo
-    P.monton_nieve((0, .25, 0), .6, .6, .12, n=8)
-    P.lathe('hielo', [(.42, .1), (.36, 1.6), (.24, 2.2)], n=n)          # fuste de hielo (cuadrado)
-    P.lathe('hielo', [(.24, 2.2), (0.0, 2.5)], n=n)                      # punta
-    P.lathe('luz', [(.27, 1.75), (.27, 2.05), (.3, 2.05), (.3, 1.75)], n=n)   # banda de luz cálida ancha
-    P.lathe('luz', [(.1, 2.2), (.1, 2.22), (.18, 2.22), (.18, 2.2)], n=n)
     return P
 
 
@@ -290,7 +282,7 @@ def oruga():
 
 CONSTRUCCIONES = {
     'faro': faro, 'puente_arco': puente_arco, 'bloque_habitacional': bloque_habitacional,
-    'cupula_refugio': cupula_refugio, 'farola_hielo': farola_hielo, 'oruga': oruga}
+    'cupula_refugio': cupula_refugio, 'oruga': oruga}
 
 
 # ---------- render de revisión (Cycles, atardecer) ----------

@@ -35,8 +35,8 @@ def edificio(P, x, z, w, d, plantas, techo):
         verde = [(x + px, z + pz) for px, pz in P.rect_redondeado(w / 2 - 1.0, d / 2 - 1.0, .5, seg=2)]
         E._prisma_cerrado(P, 'jardin', verde, H, H + .12)
     elif techo == 'aire':
-        P.caja('metal', (x - w * .2, H + .9, z + d * .15), (1.8, 1.6, 1.6))
-        P.cilindro('metal', (x + w * .25, H, z - d * .2), .5, 1.2, n=8)
+        P.caja('panel', (x - w * .2, H + .9, z + d * .15), (1.8, 1.6, 1.6))
+        P.cilindro('panel', (x + w * .25, H, z - d * .2), .5, 1.2, n=8)
 
 
 def barrio():
@@ -56,7 +56,7 @@ def barrio():
     E._prisma_cerrado(P, 'hormigon', [(12.6, -3.0), (15.5, -3.0), (15.5, 3.0), (12.6, 3.0)], .2, ZOCALO)
     for z in (-2.6, 2.6):
         for x in (13.2, 15.0):
-            P.cilindro('metal_osc', (x, -2.2, z), .18, 2.4, n=6, tapa=False)
+            P.cilindro('hormigon', (x, -2.2, z), .18, 2.4, n=6, tapa=False)
     return P
 
 

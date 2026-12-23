@@ -9,6 +9,7 @@ import os, sys, math, random, importlib.util
 HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location('ciudad_lib', os.path.join(HERE, '10_ciudad_lib.py'))
 L = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(L)
+L.UV_MODO = 'constante'   # escala de textura igual en muros y cubiertas (ver 10_ciudad_lib.py)
 _spec2 = importlib.util.spec_from_file_location('ciudad_edif', os.path.join(HERE, '10_ciudad_edificios.py'))
 E = importlib.util.module_from_spec(_spec2); _spec2.loader.exec_module(E)
 
@@ -18,17 +19,19 @@ TAU = math.tau
 
 
 def esclusa(P, R):
-    """entrada en +Z: volumen de panel, puerta de 2.2 m y marquesina metálica"""
-    P.caja('panel', (0, Y0 + 2.6, R + 1.0), (5.2, 5.2, 4.6))
-    P.caja('metal_osc', (0, Y0 + 5.35, R + 1.2), (5.6, .22, 4.9))
-    P.caja('metal', (0, Y0 + 5.6, R + 2.9), (6.0, .3, 1.6))
-    zf = R + 3.31
-    P.quad('ventana', (-1.0, Y0, zf), (1.0, Y0, zf), (1.0, Y0 + 2.2, zf), (-1.0, Y0 + 2.2, zf))
-    for x in (-1.1, 1.1):
-        P.caja('metal_osc', (x, Y0 + 1.1, zf + .05), (.2, 2.4, .12))
-    P.caja('metal_osc', (0, Y0 + 2.3, zf + .05), (2.4, .2, .12))
+    """esclusa de 3 m en el lateral +X, fuera del casquete (no tapa la cúpula): volumen de panel, puerta de 2.2 m
+    en su cara exterior y marquesina metálica"""
+    xc = R + 2.8                                    # centro del volumen: de R + 1.2 (sobre la base) a R + 4.4
+    P.caja('panel', (xc, Y0 + 1.4, 0), (3.2, 3.2, 4.4))
+    P.caja('metal_osc', (xc, Y0 + 3.1, 0), (3.6, .22, 4.8))
+    P.caja('metal', (R + 4.9, Y0 + 2.5, 0), (.8, .25, 3.6))            # marquesina
+    xf = R + 4.42
+    P.quad('ventana', (xf, Y0, -1.0), (xf, Y0, 1.0), (xf, Y0 + 2.2, 1.0), (xf, Y0 + 2.2, -1.0))
+    for z in (-1.1, 1.1):
+        P.caja('metal_osc', (xf + .05, Y0 + 1.1, z), (.12, 2.4, .2))
+    P.caja('metal_osc', (xf + .05, Y0 + 2.3, 0), (.12, .2, 2.4))
     for k in range(3):
-        P.caja('luz', (-1.6 + k * 1.6, Y0 + 3.3, zf + .1), (.35, .18, .15))
+        P.caja('luz', (xf + .1, Y0 + 2.7, -1.6 + k * 1.6), (.15, .18, .35))
 
 
 def cupula(nombre, R, arboles, arbustos, seed):
@@ -84,16 +87,16 @@ def cupula(nombre, R, arboles, arbustos, seed):
     E.loft_perfiles(P, 'hormigon', [(-1.5, E.superelipse(R + 3.4, R + 3.4, p=2, n=64)), (.6, E.superelipse(R + 3.4, R + 3.4, p=2, n=64))])
     E.loft_perfiles(P, 'panel', [(.6, E.superelipse(R + 2.1, R + 2.1, p=2, n=64)), (1.7, E.superelipse(R + 2.1, R + 2.1, p=2, n=64))])
     E.loft_perfiles(P, 'fachada', [(.95, E.superelipse(R + 2.14, R + 2.14, p=2, n=64)), (1.45, E.superelipse(R + 2.14, R + 2.14, p=2, n=64))])
-    E.loft_perfiles(P, 'hormigon', [(1.7, E.superelipse(R + .9, R + .9, p=2, n=64)), (Y0, E.superelipse(R + .9, R + .9, p=2, n=64))])
+    E.loft_perfiles(P, 'panel', [(1.7, E.superelipse(R + .9, R + .9, p=2, n=64)), (Y0, E.superelipse(R + .9, R + .9, p=2, n=64))])
     E.loft_perfiles(P, 'fachada', [(1.95, E.superelipse(R + .94, R + .94, p=2, n=64)), (2.35, E.superelipse(R + .94, R + .94, p=2, n=64))])
-    P.lathe('metal_osc', [(R - .25, Y0), (R - .25, Y0 + .2), (R + .25, Y0 + .2), (R + .25, Y0)], n=96)
+    P.lathe('panel', [(R - .25, Y0), (R - .25, Y0 + .2), (R + .25, Y0 + .2), (R + .25, Y0)], n=96)     # marco blanco
     for k in range(12):
         a = k / 12 * TAU
         P.caja('luz', (math.cos(a) * (R + 1.0), 2.55, math.sin(a) * (R + 1.0)), (.22, .12, .22), -a)
 
     # --- seis brazos-rampa radiales que sobresalen 5 m, en ángulos sin tocar la esclusa (+Z) ---
     for k in range(6):
-        a = k * TAU / 6 + .0
+        a = k * TAU / 6 + TAU / 12                  # desfasados 30 °: la esclusa de +X queda libre
         d = (math.cos(a), math.sin(a)); p = (-math.sin(a), math.cos(a)); w = 1.6
         r0, r1 = R - 1.2, R + 5.0
         def q(r, s, y): return (d[0] * r + p[0] * s, y, d[1] * r + p[1] * s)
@@ -116,6 +119,8 @@ def cupula(nombre, R, arboles, arbustos, seed):
             a = j / 48 * TAU; x, z = math.cos(a) * r, math.sin(a) * r
             fila.append((x, suelo(x, z), z))
         anillos.append(fila)
+    # el atlas jardin deja huecos sin hojas: debajo va tierra oscura para que el suelo se lea verde, no nevado
+    P.grid('corteza', [[(x, y - .05, z) for x, y, z in fila] for fila in anillos])
     P.grid('jardin', anillos)   # césped denso (atlas jardin) con parches de tierra bajo los árboles
     # sendero de hormigón hasta la esclusa
     izq, der = [], []
@@ -125,8 +130,25 @@ def cupula(nombre, R, arboles, arbustos, seed):
         izq.append((x - .7, suelo(x - .7, z) + .04, z)); der.append((x + .7, suelo(x + .7, z) + .04, z))
     P.grid('hormigon', [izq, der])
 
+    def franja(pts, ancho):
+        """franja de hormigón de `ancho` m a lo largo de la polilínea pts (x, z), apoyada en suelo()"""
+        filas = [[], []]
+        for i, (x, z) in enumerate(pts):
+            a = pts[max(i - 1, 0)]; b = pts[min(i + 1, len(pts) - 1)]
+            tx, tz = b[0] - a[0], b[1] - a[1]; l = math.hypot(tx, tz) or 1.0
+            nx, nz = -tz / l * ancho / 2, tx / l * ancho / 2
+            for fila, s in ((filas[0], 1), (filas[1], -1)):
+                px_, pz_ = x + s * nx, z + s * nz
+                fila.append((px_, suelo(px_, pz_) + .04, pz_))
+        P.grid('hormigon', filas)
+
+    # estanque helado al oeste y un segundo sendero desde su orilla hacia la pared
+    px, pz = -R * .42, -R * .25; rp = R * .19
+    P.disco('hielo', (px, suelo(px, pz) + .05, pz), rp, n=28)
+    franja([(px - rp - .5 - k * (R * .85 - rp - .5) / 9, pz) for k in range(10)], .9)
+
     # --- árboles de copa volumétrica (tarjetas jardin) y coníferas ---
-    colocados = []
+    colocados = [(px, pz, rp + .3)]
     intentos = 0
     while len(colocados) < arboles and intentos < 3000:
         intentos += 1
@@ -134,13 +156,13 @@ def cupula(nombre, R, arboles, arbustos, seed):
         x, z = math.cos(a) * q_, math.sin(a) * q_
         rc = rnd.uniform(1.5, 2.4) * (R / 14) ** .5
         if abs(x) < 1.6 and z > -.5: continue
-        # copa limitada al 75 % de la altura interior del casquete en ese punto (sin atravesar el vidrio)
+        # copa limitada al 55 % de la altura interior del casquete: entre las copas y el vidrio queda aire
         g = suelo(x, z); h = rnd.uniform(1.8, 2.8)
-        techo = .75 * R * ALT * math.sqrt(max(0.0, 1 - (math.hypot(x, z) / R) ** 2)) - (g - Y0)
+        techo = .55 * R * ALT * math.sqrt(max(0.0, 1 - (math.hypot(x, z) / R) ** 2)) - (g - Y0)
         if techo < 3.0: continue
         rc = min(rc, techo * .3); h = min(h, techo * .25)
         if h + 1.9 * rc > techo: continue
-        if any(math.hypot(x - u, z - w) < rc + vr + .6 for u, w, vr in colocados): continue
+        if any(math.hypot(x - u, z - w) < rc + vr + 1.2 for u, w, vr in colocados): continue
         colocados.append((x, z, rc))
         P.disco('corteza', (x, g + .03, z), rc * .9, n=10)   # tierra bajo la copa
         P.lathe('corteza', [(.22, g), (.14, g + h)], n=6, cx=x, cz=z)
@@ -166,6 +188,7 @@ def cupula(nombre, R, arboles, arbustos, seed):
         a = rnd.random() * TAU; q_ = math.sqrt(rnd.random()) * (R - 2.5)
         x, z = math.cos(a) * q_, math.sin(a) * q_
         if abs(x) < 1.6 and z > -.5: continue
+        if math.hypot(x - px, z - pz) < rp + .3: continue       # no se pinta sobre el estanque
         g = suelo(x, z); r = rnd.uniform(.5, 1.0)
         for k in range(4):
             t = k * math.pi / 4 + rnd.random()
@@ -183,11 +206,11 @@ def cupula(nombre, R, arboles, arbustos, seed):
 
 
 def grande():
-    return cupula('cupula_grande', 14.0, arboles=32, arbustos=80, seed=11)
+    return cupula('cupula_grande', 14.0, arboles=18, arbustos=40, seed=11)
 
 
 def mediana():
-    return cupula('cupula', 11.0, arboles=24, arbustos=56, seed=23)
+    return cupula('cupula', 11.0, arboles=14, arbustos=28, seed=23)
 
 
 if __name__ == '__main__':

@@ -61,7 +61,7 @@ MATERIALES = {  # nombre: (color base, rugosidad, metal, emision color, fuerza e
     "metal_osc": ((0.09, 0.14, 0.22), 0.35, 0.6, None, 0.0),
     "vidrio": ((0.03, 0.08, 0.18), 0.06, 0.3, None, 0.0),       # cristal azul oscuro
     "luz": ((1.0, 0.85, 0.6), 0.3, 0.0, (1.0, 0.85, 0.6), 10.0),
-    "luz_azul": ((0.78, 0.91, 0.96), 0.3, 0.0, (0.78, 0.91, 0.96), 2.0),  # brillo de motor #C7E8F5; con 14 el bloom lo vuelve blanco
+    "luz_azul": ((0.45, 0.78, 1.0), 0.3, 0.0, (0.45, 0.78, 1.0), 0.9),    # anillo de tobera azul y bajo: con 2.0 el bloom lo vuelve un disco blanco
     "luz_roja": ((1.0, 0.1, 0.08), 0.3, 0.0, (1.0, 0.1, 0.08), 10.0),
     "luz_verde": ((0.2, 1.0, 0.3), 0.3, 0.0, (0.2, 1.0, 0.3), 10.0),
 }
@@ -324,7 +324,14 @@ def motor(sg):
         tira(np.array([z0, z0 - 0.14]), lambda z: rf(z) + 0.03, "metal")
     tira(np.array([-8.45, MOTOR_Z1]), lambda z: 0.84, "metal_osc")             # borde de tobera
     cara("metal_osc", aro(MOTOR_Z0, 0.80), (0, 0, 1))                          # boca de toma oscura
-    cara("luz_azul", aro(MOTOR_Z1, 0.66), (0, 0, -1))                          # brillo de tobera
+    # tobera: interior oscuro y anillo azul fino (antes un disco blanco quemado)
+    aro_int, aro_ext = aro(MOTOR_Z1, 0.56), aro(MOTOR_Z1, 0.66)
+    cara("metal_osc", aro_int, (0, 0, -1))
+    for k in range(len(phis)):
+        j = (k + 1) % len(phis)
+        cara("luz_azul", [aro_int[k], aro_int[j], aro_ext[j], aro_ext[k]], (0, 0, -1))
+    for phi in (0.0, math.pi / 2, math.pi, 3 * math.pi / 2):           # costuras longitudinales: lecturas de panel
+        caja("metal_osc", (cx + 0.80 * math.cos(phi), cy + 0.80 * math.sin(phi), (MOTOR_Z0 + MOTOR_Z1) / 2), (0.10, 0.10, 7.6))
 
 
 # ---------- gondolas bajo el ala: carenado gris, banda azul de toma y tobera azul ----------

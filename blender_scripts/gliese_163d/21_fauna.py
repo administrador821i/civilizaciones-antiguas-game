@@ -887,7 +887,7 @@ def ala_punto(sg, t, s):
     zle = 0.24 - 0.24 * t ** 1.1
     zte = zle - (0.62 - 0.42 * t ** 0.9)   # cuerda: 0.62 en la raiz, 0.20 en la punta
     z = zle + (zte - zle) * s
-    y = 1.14 + 0.12 * t ** 1.3 + 0.04 * (1.0 - s) * (1.0 - 0.4 * t)   # diedro y curvatura
+    y = 1.14 + 0.24 * t ** 1.3 + 0.10 * math.sin(math.pi * s) * (1.0 - 0.35 * t) - 0.03 * s   # diedro, combadura (el centro del ala sube) y borde de fuga algo bajo
     y += 0.10 * max(0.0, t - 0.4) ** 2 * (1.0 + 0.5 * (1.0 - s))      # mano curvada hacia arriba
     return Vector((x, y, z))
 
@@ -934,22 +934,20 @@ def textura_fleco(semilla):
 
 
 def cola_ave(mat):
-    """Abanico de cola: tarjeta plana de 6 x 6 celdas que se abre y cae hacia atras. Va rigida al torso."""
+    """Abanico de cola corto: siete plumas separadas que salen de la grupa y se abren en arco; la punta cae un poco."""
     base = B(0, 1.05, -0.45)
-    NX, NZ = 6, 6
     bm = bmesh.new()
-    V = {}
-    for j in range(NZ + 1):
-        t = j / NZ
-        hw = 0.05 + 0.26 * t ** 0.8              # semiancho: se abre hacia la punta
-        yy = 1.05 - 0.14 * t ** 1.5              # la punta cae
-        zz = -0.45 - 0.62 * t
-        for i in range(NX + 1):
-            x = -hw + 2 * hw * i / NX
-            V[(i, j)] = bm.verts.new(B(x, yy, zz) - base)
-    for j in range(NZ):
-        for i in range(NX):
-            bm.faces.new((V[(i, j)], V[(i + 1, j)], V[(i + 1, j + 1)], V[(i, j + 1)]))
+    uvc = bm.loops.layers.uv.verify()
+    for a in np.linspace(-0.55, 0.55, 7):
+        p0 = Vector((0.0, 1.12, -0.34))
+        dirn = Vector((math.sin(a), -0.25, -math.cos(a))).normalized()
+        p1 = p0 + dirn * 0.22
+        w = dirn.cross(Vector((0.0, 1.0, 0.0))).normalized() * 0.060
+        q = [p0 - w, p1 - w * 0.4, p1 + w * 0.4, p0 + w]
+        vs = [bm.verts.new(B(*v) - base) for v in q]
+        f = bm.faces.new(vs)
+        for loop, uvv in zip(f.loops, [(0, 0), (0, 1), (1, 1), (1, 0)]):
+            loop[uvc].uv = uvv
     me = bpy.data.meshes.new("ave_polar_cola")
     bm.to_mesh(me)
     bm.free()
@@ -1056,33 +1054,27 @@ def ave_polar():
             pegar_a_hueso(od, arm, f"mano_{nom}", Vector((0, 0, 0)))
             dedos.append(od)
 
-    # fleco de plumas: una tarjeta continua por ala en el borde de fuga (alfa con puntas redondeadas);
-    # puntas gris azulado en la mitad exterior. Sin tiras sueltas.
-    tex_fleco = textura_fleco(7)
-    mat_fleco = material_tarjeta("fleco_blanco", tex_fleco)
-    mat_fleco_punta = material_tarjeta("fleco_punta", tex_fleco, color_base=(0.50, 0.59, 0.69))
+    # remeras: seis plumas separadas por ranuras en la mitad exterior del borde de fuga (antes una tarjeta continua)
+    tex_remera = textura_pluma(11)
+    mat_remera = material_tarjeta("pluma_remera", tex_remera)
     bmf = bmesh.new()
     uvf = bmf.loops.layers.uv.verify()
-    NF = 36
     for sg in (1, -1):
-        cols = []
-        for i in range(NF + 1):
-            t = i / NF
-            hacia_atras = Vector((sg * 0.05, -0.15, -1.0)).normalized()
-            pin = ala_punto(sg, t, 0.97)
-            pout = ala_punto(sg, t, 1.0) + hacia_atras * (0.08 + 0.24 * t ** 1.2)
-            cols.append((bmf.verts.new(B(*pin)), bmf.verts.new(B(*pout)), t))
-        for i in range(NF):
-            a, b = cols[i], cols[i + 1]
-            f = bmf.faces.new((a[0], a[1], b[1], b[0]))
-            f.material_index = 1 if (i + 0.5) / NF > 0.78 else 0
-            for loop, uvv in zip(f.loops, [(a[2], 0.0), (a[2], 1.0), (b[2], 1.0), (b[2], 0.0)]):
+        for k in range(6):
+            t = 0.56 + 0.09 * k                  # paso de 0.11 m entre plumas: hay hueco entre ellas
+            raiz_p = ala_punto(sg, t, 0.80)
+            punta = ala_punto(sg, t, 1.0) + Vector((sg * 0.05, -0.15, -1.0)).normalized() * (0.24 + 0.12 * t ** 1.2)
+            eje = (punta - raiz_p).normalized()
+            w = eje.cross(Vector((0.0, 1.0, 0.0))).normalized() * 0.040   # media anchura: 8 cm de pluma, 3 cm de hueco
+            q = [raiz_p - w, punta - w * 0.35, punta + w * 0.35, raiz_p + w]
+            vs = [bmf.verts.new(B(*v)) for v in q]
+            f = bmf.faces.new(vs)
+            for loop, uvv in zip(f.loops, [(0, 0), (0, 1), (1, 1), (1, 0)]):
                 loop[uvf].uv = uvv
     me_f = bpy.data.meshes.new("ave_polar_fleco_m")
     bmf.to_mesh(me_f)
     bmf.free()
-    me_f.materials.append(mat_fleco)
-    me_f.materials.append(mat_fleco_punta)
+    me_f.materials.append(mat_remera)
     fleco = nuevo_objeto("ave_polar_fleco", me_f)
     for nom in ("d", "i"):
         for hueso in (f"brazo_{nom}", f"antebrazo_{nom}", f"mano_{nom}"):
@@ -1159,7 +1151,7 @@ def ave_polar():
     pico.data.materials.append(material_plano("pico_ganchudo", (0.40, 0.42, 0.46), 0.35))
     pegar_a_hueso(pico, arm, "cabeza", Vector((0, 0, 0)))
     mat_ojo = material_plano("ave_ojo", (0.85, 0.55, 0.12), 0.2)
-    cola = cola_ave(cuerpo.data.materials[0])
+    cola = cola_ave(mat_pluma)
     pegar_a_hueso(cola, arm, "torso", B(0, 1.05, -0.45))
     objetos = [cuerpo, pico, alas, fleco, plumas, cola, arm] + dedos
     for sx in (-1, 1):

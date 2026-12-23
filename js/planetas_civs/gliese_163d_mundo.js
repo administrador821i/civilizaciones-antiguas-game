@@ -38,13 +38,25 @@
   var EDIF = [
     // ciudad al norte del río: torre_a alta y central, torres b y c alrededor, barrios en los huecos, bloques bajos hacia fuera
     { m: "torre_a", x: 108, z: -44, r: 14, h: 96, rot: 0 },
-    { m: "torre_b", x: 60, z: -44, r: 11, h: 74, rot: 0 }, { m: "torre_b", x: 60, z: -84, r: 11, h: 74, rot: 0 },
+    { m: "torre_b", x: 58, z: -56, r: 11, h: 74, rot: 0 }, { m: "torre_b", x: 60, z: -84, r: 11, h: 74, rot: 0 },
     { m: "torre_c", x: 140, z: -34, r: 10, h: 58, rot: 0 }, { m: "torre_c", x: 150, z: -70, r: 10, h: 58, rot: 0 },
     { m: "barrio", x: 154, z: -118, r: 15.5, h: 15, rot: 0 }, { m: "barrio", x: 112, z: -144, r: 15.5, h: 15, rot: 0 }, { m: "barrio", x: 152, z: -150, r: 15.5, h: 15, rot: 0 },
-    { m: "bloque_habitacional", x: 152, z: -88, r: 7, h: 13, rot: 0 }, { m: "bloque_habitacional", x: 80, z: -136, r: 7, h: 13, rot: 0 }, { m: "bloque_habitacional", x: 52, z: -64, r: 7, h: 13, rot: 0 },
+    { m: "bloque_habitacional", x: 152, z: -88, r: 7, h: 13, rot: 0 }, { m: "bloque_habitacional", x: 80, z: -136, r: 7, h: 13, rot: 0 },
     { m: "bloque_habitacional", x: 96, z: -14, r: 7, h: 13, rot: 0 }, { m: "bloque_habitacional", x: 120, z: -16, r: 7, h: 13, rot: 0 }, { m: "bloque_habitacional", x: 138, z: -14, r: 7, h: 13, rot: 0 },
     { m: "bloque_habitacional", x: 172, z: -62, r: 7, h: 13, rot: 0 }, { m: "bloque_habitacional", x: 172, z: -92, r: 7, h: 13, rot: 0 },
     { m: "ascensor", x: 106, z: -96, r: 26, h: 700, rot: 0 },
+    // ronda 3: densidad de la península. Huellas comprobadas con los GLB; r = radio que circunscribe la huella; f1 1,12 aplana solo la huella
+    { m: "torre_b", x: 148.9, z: -46.2, r: 11.7, h: 60.7, rot: 0.22, esc: 0.82, f1: 1.12 }, { m: "torre_b", x: 152.5, z: -103.2, r: 7.9, h: 40.7, rot: 1.54, esc: 0.55, f1: 1.12 }, { m: "torre_b", x: 63, z: -108.7, r: 9.6, h: 49.6, rot: 4.98, esc: 0.67, f1: 1.12 },
+    { m: "torre_b", x: 50.7, z: -13.9, r: 7.7, h: 40.0, rot: 3, esc: 0.54, f1: 1.12 }, { m: "torre_c", x: 85.3, z: -140.5, r: 11.4, h: 47.6, rot: 4.63, esc: 0.82, f1: 1.12 }, { m: "torre_c", x: 100.3, z: -22, r: 10.5, h: 43.5, rot: 3.17, esc: 0.75, f1: 1.12 },
+    { m: "torre_b", x: 78.5, z: -14.2, r: 8.3, h: 42.9, rot: 4.47, esc: 0.58, f1: 1.12 }, { m: "torre_b", x: 156.6, z: -15.1, r: 8.7, h: 45.1, rot: 2.36, esc: 0.61, f1: 1.12 }, { m: "bloque_a", x: 153, z: -144.1, r: 9.7, h: 25.7, rot: 2.16, esc: 1.07, f1: 1.12 },
+    { m: "bloque_a", x: 130.5, z: -58, r: 10.2, h: 26.9, rot: 2.41, esc: 1.12, f1: 1.12 }, { m: "bloque_a", x: 157.2, z: -107.4, r: 8.9, h: 23.5, rot: 3.21, esc: 0.98, f1: 1.12 }, { m: "bloque_a", x: 137.5, z: -123.3, r: 10.1, h: 26.6, rot: 5.97, esc: 1.11, f1: 1.12 },
+    { m: "bloque_a", x: 109.6, z: -137.9, r: 9.3, h: 24.5, rot: 1.98, esc: 1.02, f1: 1.12 }, { m: "bloque_a", x: 86.2, z: -148.8, r: 6.9, h: 18.0, rot: 6.05, esc: 0.75, f1: 1.12 }, { m: "bloque_a", x: 153.1, z: -60.5, r: 10.6, h: 27.8, rot: 2.88, esc: 1.16, f1: 1.12 },
+    { m: "bloque_a", x: 51.3, z: -34, r: 8.7, h: 23.0, rot: 6.2, esc: 0.96, f1: 1.12 }, { m: "bloque_b", x: 157.6, z: -80, r: 7.1, h: 13.0, rot: 4.92, esc: 0.82, f1: 1.12 }, { m: "bloque_b", x: 114.3, z: -156, r: 8.4, h: 15.4, rot: 0.25, esc: 0.97, f1: 1.12 },
+    { m: "bloque_b", x: 136.6, z: -137.7, r: 6.5, h: 11.9, rot: 3.17, esc: 0.75, f1: 1.12 }, { m: "bloque_a", x: 65.4, z: -125.2, r: 6.5, h: 17.0, rot: 4.66, esc: 0.71, f1: 1.12 }, { m: "bloque_b", x: 77.6, z: -20.1, r: 7.8, h: 14.3, rot: 4.14, esc: 0.9, f1: 1.12 },
+    { m: "bloque_b", x: 61, z: -103.1, r: 8, h: 14.6, rot: 1.92, esc: 0.92, f1: 1.12 }, { m: "bloque_b", x: 50.7, z: -27.7, r: 6.3, h: 11.4, rot: 3.08, esc: 0.72, f1: 1.12 }, { m: "bloque_b", x: 147.9, z: -12.6, r: 6.5, h: 11.9, rot: 2.37, esc: 0.75, f1: 1.12 },
+    { m: "bloque_b", x: 148.6, z: -124.2, r: 9.6, h: 17.6, rot: 5.74, esc: 1.11, f1: 1.12 }, { m: "bloque_b", x: 158.9, z: -125.8, r: 8.4, h: 15.4, rot: 5.6, esc: 0.97, f1: 1.12 }, { m: "bloque_b", x: 124.6, z: -51.1, r: 7.6, h: 13.8, rot: 3.05, esc: 0.87, f1: 1.12 },
+    { m: "bloque_b", x: 160.9, z: -42.4, r: 6.8, h: 12.4, rot: 3.78, esc: 0.78, f1: 1.12 }, { m: "barrio", x: 115.2, z: -149.4, r: 15.2, h: 13.6, rot: 5.67, esc: 0.75, f1: 1.12 }, { m: "barrio", x: 62.4, z: -44.1, r: 15.2, h: 13.6, rot: 4.28, esc: 0.75, f1: 1.12 },
+    { m: "barrio", x: 55.4, z: -79.6, r: 15.2, h: 13.6, rot: 6.2, esc: 0.75, f1: 1.12 }, { m: "barrio", x: 128, z: -149.8, r: 15.2, h: 13.6, rot: 5.89, esc: 0.75, f1: 1.12 }, { m: "barrio", x: 70.3, z: -67.5, r: 15.2, h: 13.6, rot: 2.78, esc: 0.75, f1: 1.12 },
     { m: "torre_control", x: 172, z: -28, r: 8, h: 42, rot: 0, pen: 12 },
     { m: "cupula_grande", x: -56, z: 26, r: 14, h: 20, rot: 0 }, { m: "cupula", x: -20, z: 22, r: 11, h: 14, rot: 0 }, { m: "cupula", x: -80, z: 80, r: 11, h: 14, rot: 0 },
     // al sur del río, fuera de la franja de 16 m alrededor de la plataforma
@@ -130,7 +142,8 @@
     var wG = seg >= 2 && seg <= 5 ? 1 : seg === 1 ? suave(0, 1, tramoT(x, z)) : seg === 6 ? 1 - suave(0, 1, tramoT(x, z)) : 0;
     if (wG > 0) {
       var Hg = 30 + 9 * ruido(z * 0.012 + 2, 1.7);
-      var corte = suave(0, 13, dl + (ruido(x * 0.25 + 5, z * 0.25) - 0.5) * 3);
+      // pie del glaciar en talud de nieve: 24 m de subida suave, no una pared vertical de 13 m
+      var corte = suave(0, 24, dl + (ruido(x * 0.25 + 5, z * 0.25) - 0.5) * 3);
       var hg = AGUA + 0.3 + (Hg - AGUA - 0.3) * Math.pow(corte, 0.8) + Math.max(0, dl - 13) * 0.2 + (ruido(x * 0.4, z * 0.4) - 0.5) * 1.6 * corte;
       h = mezcla(h, Math.max(h, hg), wG);
     }
@@ -153,7 +166,8 @@
   }
   var SITIOS = null;
   function sitios() {
-    if (!SITIOS) SITIOS = EDIF.map(function (e) { return { x: e.x, z: e.z, r: e.r, pen: e.pen || 0, y: alturaBase(e.x, e.z) + (e.pen || 0) }; });
+    // f0..f1: anillo de aplanado en múltiplos de r; las piezas nuevas (f1 1,12) no suben el terreno hasta el mar
+    if (!SITIOS) SITIOS = EDIF.map(function (e) { return { x: e.x, z: e.z, r: e.r, pen: e.pen || 0, f0: e.f0 || 1.05, f1: e.f1 || (e.pen ? 2.6 : 1.7), y: alturaBase(e.x, e.z) + (e.pen || 0) }; });
     return SITIOS;
   }
   /** altura final: alturaBase con la trinchera hundida y los sitios de edificio aplanados */
@@ -163,7 +177,7 @@
     var S = sitios();
     for (var i = 0; i < S.length; i++) {
       var d = Math.hypot(x - S[i].x, z - S[i].z) / S[i].r;
-      if (d < (S[i].pen ? 2.6 : 1.7)) h = mezcla(h, S[i].y, 1 - suave(1.05, S[i].pen ? 2.6 : 1.7, d));
+      if (d < S[i].f1) h = mezcla(h, S[i].y, 1 - suave(S[i].f0, S[i].f1, d));
     }
     return h;
   }
@@ -221,17 +235,18 @@
     nv("nieve", new THREE.MeshStandardMaterial({ color: new THREE.Color(0.72, 0.75, 0.79), map: textura(THREE, "nieve"), normalMap: textura(THREE, "nieve_n", { dato: 1 }), roughness: 0.6, envMapIntensity: 0.7 }), con({ id: "c163nieve", color: BRILLO_NIEVE, normal: NORMAL_RG }));
     nv("roca", new THREE.MeshStandardMaterial({ color: 0xc9ccd0, map: textura(THREE, "roca"), normalMap: textura(THREE, "roca_n", { dato: 1 }), roughness: 0.9, envMapIntensity: 0.45 }), con({ id: "c163roca", color: NIEVE_EN_ROCA, normal: NORMAL_RG }));
     nv("hielo", new THREE.MeshStandardMaterial({ color: 0xffffff, map: textura(THREE, "hielo"), normalMap: textura(THREE, "hielo_n", { dato: 1 }), roughness: 0.5, envMapIntensity: 0.5 }), con({ id: "c163hielo", color: HIELO_COLOR, antes: HIELO_DISP, normal: NORMAL_RG }));
-    nv("panel", new THREE.MeshStandardMaterial({ color: 0xffffff, map: textura(THREE, "panel"), normalMap: textura(THREE, "panel_n", { dato: 1 }), roughness: 0.42, metalness: 0.05, envMapIntensity: 0.8 }), con({ id: "c163panel", color: "diffuseColor.rgb*=.96+.04*rr(vMundo.xz*3.);" + NIEVE_EDIF, normal: NORMAL_RG }));
+    nv("panel", new THREE.MeshStandardMaterial({ color: 0xffffff, map: textura(THREE, "panel"), normalMap: textura(THREE, "panel_n", { dato: 1 }), roughness: 0.42, metalness: 0.05, envMapIntensity: 0.8 }), con({ id: "c163panel", ao: "mix(.6,1.,vAO.r)", color: "diffuseColor.rgb*=.96+.04*rr(vMundo.xz*3.);" + NIEVE_EDIF, normal: NORMAL_RG }));
     nv("metal", new THREE.MeshStandardMaterial({ color: 0xffffff, map: textura(THREE, "metal"), normalMap: textura(THREE, "metal_n", { dato: 1 }), roughness: 0.32, metalness: 0.6, envMapIntensity: 1.2 }), con({ id: "c163metal", ao: "mix(.6,1.,vAO.r)", color: NIEVE_EDIF, normal: NORMAL_RG }));
     nv("metal_osc", new THREE.MeshStandardMaterial({ color: 0xffffff, map: textura(THREE, "metal_osc"), normalMap: textura(THREE, "metal_osc_n", { dato: 1 }), roughness: 0.35, metalness: 0.5, envMapIntensity: 1.0 }), con({ id: "c163metalosc", ao: "mix(.6,1.,vAO.r)", color: NIEVE_EDIF, normal: NORMAL_RG }));
     nv("hormigon", new THREE.MeshStandardMaterial({ color: 0xffffff, map: textura(THREE, "hormigon"), normalMap: textura(THREE, "hormigon_n", { dato: 1 }), roughness: 0.92, envMapIntensity: 0.4 }), con({ id: "c163hormigon", color: NIEVE_EDIF, normal: NORMAL_RG }));
-    nv("fachada", new THREE.MeshStandardMaterial({ color: 0xffffff, map: textura(THREE, "fachada"), normalMap: textura(THREE, "fachada_n", { dato: 1 }), emissive: 0xffffff, emissiveMap: textura(THREE, "fachada_e"), emissiveIntensity: 0.5, metalness: 0.2, roughness: 0.25, envMapIntensity: 0.9 }), con({ id: "c163fachada", normal: NORMAL_RG }));
-    M.vidrio = new THREE.MeshPhysicalMaterial({ color: 0x9fd3e8, transparent: true, opacity: 0.22, roughness: 0.05, depthWrite: false, side: D, envMapIntensity: 0.9 });
-    M.ventana = V(THREE, new THREE.MeshStandardMaterial({ color: 0x0f2437, emissive: 0xf2b879, emissiveIntensity: 1.1, roughness: 0.12, metalness: 0.35 }), { id: "c163ventana" });
+    nv("fachada", new THREE.MeshStandardMaterial({ color: 0xdcf1f8, map: textura(THREE, "fachada"), normalMap: textura(THREE, "fachada_n", { dato: 1 }), emissive: 0xffffff, emissiveMap: textura(THREE, "fachada_e"), emissiveIntensity: 0.5, metalness: 0.05, roughness: 0.4, envMapIntensity: 0.55 }), con({ id: "c163fachada", ao: "mix(.7,1.,vAO.r)", normal: NORMAL_RG }));   // la oclusión horneada (0.15 en el cristal encajado) apagaba el cristal   // poco metal: las caras planas reflejaban el suelo oscuro y se veían negras
+    M.vidrio = new THREE.MeshPhysicalMaterial({ color: 0xb4e2f0, transparent: true, opacity: 0.14, roughness: 0.03, depthWrite: false, side: D, envMapIntensity: 2.4 });
+    M.ventana = V(THREE, new THREE.MeshStandardMaterial({ color: 0x0f2437, emissive: 0xf2b879, emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.35 }), { id: "c163ventana" });
     M.luz = new THREE.MeshBasicMaterial({ color: 0xffd7a0 });
     M.luz_azul = new THREE.MeshBasicMaterial({ color: 0x8fe0ff });
+    M.naranja = new THREE.MeshStandardMaterial({ color: 0xe0772a, roughness: 0.45, metalness: 0.1, envMapIntensity: 0.6 });   // línea fina de los módulos (sin textura)
     nv("jardin", new THREE.MeshStandardMaterial({ map: textura(THREE, "jardin", { aniso: 8 }), alphaTest: 0.4, side: D, roughness: 0.7 }), { id: "c163jardin" });
-    nv("conifera", new THREE.MeshStandardMaterial({ map: textura(THREE, "conifera", { aniso: 8 }), alphaTest: 0.42, side: D, roughness: 0.8, color: 0xffffff, emissive: 0x1f3430, emissiveIntensity: 1 }), { id: "c163conifera", viento: 0.02, hoja: true, trans: 0.12 });
+    nv("conifera", new THREE.MeshStandardMaterial({ map: textura(THREE, "conifera", { aniso: 8 }), alphaTest: 0.42, side: D, roughness: 0.8, color: 0xffffff }),{ id: "c163conifera", viento: 0.02, hoja: true, trans: 0.12 });
     nv("corteza", new THREE.MeshStandardMaterial({ color: 0x6b5e52, roughness: 0.9 }), { id: "c163corteza" });
     nv("escarcha", new THREE.MeshStandardMaterial({ map: textura(THREE, "escarcha", { aniso: 8 }), alphaTest: 0.4, side: D, roughness: 0.6 }), { id: "c163escarcha", viento: 0.03, hoja: true, trans: 0.2 });
     return M;
@@ -242,13 +257,16 @@
   var SUELO_COLOR = [
     "vec2 P=vMundo.xz;",
     "vec4 cn=lee(tN,P,.23), cr=lee(tR,P,.14), ch=lee(tH,P,.18);",
+    // la roca se repetía en manchas ovaladas cada 7 m: en otra zona de frecuencia y con peso irregular se rompe el patrón
+    "cr=mix(cr,lee(tR,P,.047),smoothstep(.42,.62,rr(P*.063+2.)));",
     "float wn=vPeso.x, wr=vPeso.y, wh=vPeso.z, wc=vPeso.w; float ws=max(wn+wr+wh+wc,1e-3); wn/=ws; wr/=ws; wh/=ws; wc/=ws;",
+    "wr*=.7+.6*rr(P*.31+5.)*(.6+.4*rr(P*.9));",
     "float tri=1.-smoothstep(.55,.85,vNW.y);",
     "if(tri>.01){ vec3 bw=pow(abs(vNW),vec3(4.)); bw/=bw.x+bw.y+bw.z; cr=mix(cr,bw.x*texture2D(tR,vMundo.zy*.12)+bw.y*texture2D(tR,vMundo.xz*.12)+bw.z*texture2D(tR,vMundo.xy*.12),tri); }",
     "float sn=smoothstep(.3,.55,vNW.y+(rr(P*.5)-.5)*.5);",
     "float vet=smoothstep(.64,.80,rr(vec2(P.x*.9+P.y*.3,P.y*2.1)))*(1.-tri);",
     "vec3 alb=cn.rgb*wn*.92+cn.rgb*wc*vec3(.66,.78,.96)*.95+cr.rgb*wr*.85+ch.rgb*wh*.85;",
-    "alb=mix(alb,vec3(.66,.69,.73),wr*(sn*.7+vet*.5)*(1.-tri*.5));",
+    "alb=mix(alb,vec3(.66,.69,.73),wr*(sn*.7+vet*.5+.35)*(1.-tri*.5));", // la roca se cubre de nieve en parte: menos manchas negras
     "diffuseColor.rgb=min(alb*mix(.94,1.05,rr(P*.45)),vec3(.74));",
     "diffuseColor.rgb+=vec3(.5,.6,.7)*step(.9965,hh(floor(P*38.)))*wn*.25;", // destellos de cristal de hielo
     "gSn=wn; vec2 nn=leeN(nN,P,.23)*wn+leeN(nR,P,.14)*wr+leeN(nH,P,.18)*wh;",
@@ -313,8 +331,9 @@
       if (i % 256 === 0) yield;
       var x = p.getX(i), z = p.getZ(i), dm = costaD(x, z), seg = segCosta, ny = nm.getY(i), dl = -dm;
       var nr = ruido(x * 0.8 + 3, z * 0.8), wG = seg >= 1 && seg <= 5 ? 1 : 0;
-      var roca = suave(0.78, 0.45, ny + (nr - 0.5) * 0.12) * (dl > -1.5 ? 1 : 0.6); // roca solo en caras casi verticales; lo demás, nieve
-      var hielo = Math.max(1 - suave(-0.5, 3.5, Math.abs(dm) + (nr - 0.5) * 2), wG * suave(0, 5, dl) * (1 - suave(10, 22, dl)));
+      var roca = suave(0.66, 0.36, ny + (nr - 0.5) * 0.12) * (dl > -1.5 ? 1 : 0.6); // roca solo en aristas empinadas; el resto del monte, nieve
+      // hielo solo en la orilla: el pie del glaciar en tierra es nieve (antes una lona azul de 22 m)
+      var hielo = Math.max(1 - suave(-0.5, 3.5, Math.abs(dm) + (nr - 0.5) * 2), wG * suave(0, 3, dl) * (1 - suave(4, 9, dl)));
       var camino = 1 - suave(1.2, 2.4, aSenda(x, z) + (nr - 0.5) * 0.8);
       var nieve = Math.max(0.05, 1 - roca * 0.9);
       peso[i * 4] = nieve * (1 - hielo) * (1 - camino * 0.4); peso[i * 4 + 1] = roca * (1 - hielo); peso[i * 4 + 2] = hielo; peso[i * 4 + 3] = camino * (1 - hielo * 0.5);
@@ -355,11 +374,14 @@
     var tierra = new THREE.Mesh(geo, GT.vestir(THREE, new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 0.5 }), {
       id: "c163lejos", vCab: "varying vec3 vNW;", vCue: "vNW=normalize(mat3(modelMatrix)*normal);", cab: "varying vec3 vNW;",
       // normal por píxel: relieve fino con gradiente de ruido, más marcado en laderas (la malla lejana tiene 3-4 m de paso)
-      normal: "{ vec2 q=vMundo.xz*.9; float e=.15; float h0=rr(q); vec2 gq=vec2(rr(q+vec2(e,0.))-h0,rr(q+vec2(0.,e))-h0)/e; float st=1.-smoothstep(.75,.95,normalize(vNW).y); vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz); nw=normalize(nw+vec3(gq.x,0.,gq.y)*(.04+.12*st)); normal=normalize((viewMatrix*vec4(nw,0.)).xyz); }",
+      normal: "{ vec2 q=vMundo.xz*.9; float e=.15; float h0=rr(q); vec2 gq=vec2(rr(q+vec2(e,0.))-h0,rr(q+vec2(0.,e))-h0)/e; float st=1.-smoothstep(.75,.95,normalize(vNW).y); vec3 nw=normalize((vec4(normal,0.)*viewMatrix).xyz); nw=normalize(nw+vec3(gq.x,0.,gq.y)*(.03+.06*st)); normal=normalize((viewMatrix*vec4(nw,0.)).xyz); }",
       // misma regla que el suelo: nieve por pendiente y ruido a cualquier altura; roca oscura solo en caras empinadas
       color: "float nv=normalize(vNW).y; float rn=rr(vMundo.xz*.03)*.5+rr(vMundo.xz*.2)*.5;" +
-        "float sn=smoothstep(.3,.55,nv+(rn-.5)*.5); vec3 roca=vec3(.075,.07,.07)*mix(.75,1.3,rn);" +
-        "diffuseColor.rgb=mix(roca,vec3(.66,.70,.75)*mix(.94,1.02,rn),sn);"
+        // nieve en todo el monte (mismo albedo que el suelo cercano para que no haya corte); roca solo en aristas muy empinadas
+        "float sn=smoothstep(.26,.46,nv+(rn-.5)*.35); vec3 roca=vec3(.17,.16,.16)*mix(.8,1.2,rn);" +
+        "diffuseColor.rgb=mix(roca,vec3(.74,.77,.80)*mix(.95,1.02,rn),sn);",
+        // las caras que miran al sol de frente y al lado en sombra se leían grises: relleno de cielo solo lejos (sin corte con el suelo)
+        antes: "{ float lf=smoothstep(240.,640.,length(vMundo-cameraPosition)); outgoingLight+=diffuseColor.rgb*vec3(.34,.37,.42)*lf; }"
     }));
     tierra.name = "frio_lejania"; estado.grupo.add(tierra);
     var mar = new THREE.Mesh(yield* anillos(THREE, null, LADO - 4, 3200, 200, true), estado.matAgua); mar.renderOrder = 1; mar.onBeforeRender = estado.reflejar; mar.name = "frio_mar_lejos";
@@ -377,21 +399,18 @@
     "  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 o=vec2(hh(i+g),hh(i+g+17.)); o=.5+.35*sin(uT*.05+6.2831*o); vec2 q=g+o-f; float d=dot(q,q); vec2 c=i+g+o;",
     "    if(d<d1){ d2=d1; c2=c1; d1=d; c1=c; h1=hh(i+g+3.1); } else if(d<d2){ d2=d; c2=c; } }",
     "  return vec4(sqrt(d2)-sqrt(d1),h1,normalize(c2-c1+1e-5)); }",
-    // una sola capa: cada celda es placa si su hash cae bajo la densidad; el margen de agua varía por placa (1 a 9 m)
-    // placa opaca; canto oscuro solo en el lado de la sombra; halo turquesa suave por fuera, sin línea
-    "vec4 placas(vec2 p, float dens, vec2 sol){",
-    "  vec4 v=placa(p*.15); float e=v.x, h=v.y; vec2 n=v.zw;",
-    "  float gap=.05+.30*fract(h*7.3)+(rr(p*.9)-.5)*.08;",
+    // una capa de placas: cada celda es placa si su hash cae bajo la densidad; gmax da el margen de agua (tamaños variados).
+    // Sin halo ni contorno de color: el borde es el de la placa, con una franja oscura suave solo en la sombra
+    "vec4 capa(vec2 p, float esc, float dens, vec2 sol, float gmax){",
+    "  vec4 v=placa(p*esc); float e=v.x, h=v.y; vec2 n=v.zw;",
+    "  float gap=gmax*fract(h*7.3)+.03+(rr(p*.9)-.5)*.06;",
     "  float hay=step(h,dens);",
-    "  float aa=max(fwidth(e),.003), t=e-gap;",
+    "  float aa=max(fwidth(e)*1.6,.015), t=e-gap;",
     "  float a=smoothstep(-aa,aa,t)*hay;",
-    "  float hal=exp(-max(-t,0.)*5.)*hay*(1.-a);",
-    "  float rim=(1.-smoothstep(0.,.06,t))*a*(1.-smoothstep(-.12,.12,dot(n,sol)));",
     "  vec3 nieve=mix(vec3(.80,.87,.95),vec3(.97,.98,1.),smoothstep(.35,.8,rr(p*2.3)));",
     "  nieve=mix(nieve,vec3(.60,.74,.88),.30*smoothstep(.5,.9,rr(p*.6+h*3.)))*(.95+.05*rr(p*13.));",
-    "  vec3 c=mix(vec3(.14,.55,.58),nieve,a);",
-    "  c=mix(c,vec3(.010,.030,.050),rim*.85);",
-    "  return vec4(c,clamp(a+hal*.35,0.,1.)); }",
+    "  nieve=mix(nieve,vec3(.16,.30,.42),(1.-smoothstep(-.12,.12,dot(n,sol)))*(1.-smoothstep(0.,.10,t))*.55);",
+    "  return vec4(nieve,a); }",
     "void main(){",
     "  if(vProf<=0.) discard;",
     "  vec3 V=cameraPosition-vW; float D=length(V); V/=D; vec2 p=vW.xz;",
@@ -408,9 +427,15 @@
     "  float fd=1.-smoothstep(160.,520.,D);",
     // cobertura: casi nula en mar abierto; se agrupa junto a la orilla y al glaciar con una máscara de ruido grande
     "  float gl=1.-smoothstep(80.,200.,length(p-vec2(-170.,-160.)));",
-    "  float parche=smoothstep(.10,.50,rr(p*.012+vec2(5.,9.)));",
-    "  vec4 p1=placas(p,(.04+.85*max(orilla,gl))*parche,normalize(uSolDir.xz+vec2(1e-5))); p1.a*=fd*ff;",
-    "  col=mix(col,p1.rgb,clamp(p1.a,0.,1.));",
+    // estrecho frente a la ciudad: segunda zona con hielo flotante
+    "  float est=.7*(1.-smoothstep(60.,190.,length(p-vec2(-30.,-165.))));",
+    "  float parche=smoothstep(.02,.45,rr(p*.012+vec2(5.,9.)));",
+    "  float dz=(.04+.85*max(max(orilla,gl),est))*parche;",
+    "  if(dz>.003){",
+    "    vec2 sol2=normalize(uSolDir.xz+vec2(1e-5));",
+    "    vec4 p2=capa(p+vec2(31.7,-12.3),.42,dz*.9,sol2,.28); p2.a*=fd*ff; col=mix(col,p2.rgb,clamp(p2.a,0.,1.));",
+    "    vec4 p1=capa(p,.14,dz,sol2,.36); p1.a*=fd*ff; col=mix(col,p1.rgb,clamp(p1.a,0.,1.));",
+    "  }",
     "  col=mix(col,vec3(.12,.24,.36),smoothstep(200.,1300.,D));",
     "  float a=smoothstep(0.,.06,vProf);",
     "  gl_FragColor=vec4(col,a);",
@@ -533,9 +558,12 @@
     });
     estado.grupo.add(g); estado.edificios.push(g); return g;
   }
+  /** modelos que se repiten en la ciudad: van en InstancedMesh (construirCiudadLotes), no como grupos sueltos */
+  var INSTANCIADOS = { torre_b: 1, torre_c: 1, bloque_a: 1, bloque_b: 1, bloque_habitacional: 1, barrio: 1 };
   function* ciudad(THREE, M, GLB, estado) {
     var R = GT.azar(4242), i;
     EDIF.forEach(function (e, k) {
+      if (INSTANCIADOS[e.m]) return;
       if (e.m === "plataforma") { ponerModelo(THREE, M, GLB, estado, e.m, e.x, altura(e.x, e.z) + 0.02, e.z, 0); return; }
       // altura() ya eleva cada sitio a su plataforma (el peñasco de pen incluido)
       ponerModelo(THREE, M, GLB, estado, e.m, e.x, altura(e.x, e.z) + 0.02, e.z, e.rot);
@@ -564,7 +592,123 @@
     var vx = VENT.x, vz = VENT.z, yv = altura(vx, vz) + 58, vapor = bruma(THREE, [vx, yv, vz, vx + 0.5, yv, vz - 0.5, vx - 0.5, yv + 1, vz + 0.5, vx, yv - 1, vz + 0.3, vx + 1, yv + 0.5, vz - 0.4, vx - 1, yv, vz + 0.8, vx + 0.2, yv - 0.5, vz + 0.1, vx - 0.2, yv + 0.5, vz - 0.1], 18, 0xe8eef3, 33);
     vapor.name = "frio_vapor"; estado.grupo.add(vapor);
     estado.bruma = vapor;
+    muelle(THREE, M, estado);
     return true;
+  }
+
+  /** repetidos de la ciudad: InstancedMesh por pieza con la malla completa (sin LOD); repartir() elige cuáles dibujar */
+  function mallaCiudad(THREE, M, partes, cupo) {
+    var im0 = null;
+    return partes.map(function (pt) {
+      var im = new THREE.InstancedMesh(pt.geo, mat(M, pt.mat), cupo);
+      if (im0) im.instanceMatrix = im0.instanceMatrix; else im0 = im;
+      im.count = 0; im.frustumCulled = false; im.name = "c163_lote_" + pt.nombre;
+      return im;
+    });
+  }
+  function construirCiudadLotes(THREE, M, GLB, estado) {
+    var lotes = [], g = estado.grupo, mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), grupos = {};
+    EDIF.forEach(function (d) { if (INSTANCIADOS[d.m] && GLB[d.m]) (grupos[d.m] || (grupos[d.m] = [])).push(d); });
+    Object.keys(grupos).forEach(function (t) {
+      var lista = grupos[t], partes = GLB[t], mArr = [], cArr = [], n = lista.length;
+      lista.forEach(function (d) {
+        e.set(0, d.rot || 0, 0); q.setFromEuler(e); p.set(d.x, altura(d.x, d.z) + 0.02, d.z); s.setScalar(d.esc || 1);
+        mt.compose(p, q, s); mArr.push(mt.clone()); cArr.push(new THREE.Color(1, 1, 1));
+      });
+      var lote = { tipo: t, cupo: n, casillas: GT.encasillar({ m: mArr, c: cArr }, 24), vivas: [], roca: false, menuda: false, guarda: 60, alcance: 420 };
+      lote.niveles = [{ d: Infinity, im: mallaCiudad(THREE, M, partes, n) }];
+      lote.niveles[0].im.forEach(function (im) { im.receiveShadow = true; g.add(im); });
+      // sombra: las mismas piezas; moverSombra() llena las casillas cercanas al sol y onBeforeShadow fija el número
+      lote.sombra = mallaCiudad(THREE, M, partes, n);
+      lote.sombra.forEach(function (im, j) {
+        im.castShadow = !/^(vidrio|luz)/.test(partes[j].mat); im.receiveShadow = true;
+        im.onBeforeShadow = function () { im.count = lote.nSombra || 0; }; im.onAfterShadow = function () { im.count = 0; }; g.add(im);
+      });
+      lotes.push(lote);
+    });
+    return lotes;
+  }
+  /** muelle: borde de hormigón de 1,5 m sobre el agua pegado a la orilla real (no a la polilínea) y pantalanes */
+  function muelle(THREE, M, estado) {
+    var TOP = AGUA + 1.5, BOT = AGUA - 3, PL = AGUA + 1.25, pos = [], nor = [], ao = [], uv = [], S = [], i, k, c;
+    // orilla suave: Catmull-Rom sobre la polilínea del sur del mar (del glaciar a la punta de la ciudad)
+    var C = GT.curva(COSTA.slice(6, 17), false, 16);
+    C.forEach(function (c0) {
+      // se pega al cero de costaD: el ruido de la costa aparta la línea real hasta ±2,5 m
+      var n = normalMar(c0[0], c0[1]), lo = -6, hi = 6;
+      if (costaD(c0[0] + n.x * lo, c0[1] + n.z * lo) < 0 && costaD(c0[0] + n.x * hi, c0[1] + n.z * hi) > 0) {
+        for (k = 0; k < 14; k++) { var mid = (lo + hi) / 2; if (costaD(c0[0] + n.x * mid, c0[1] + n.z * mid) < 0) lo = mid; else hi = mid; }
+        S.push({ x: c0[0] + n.x * (lo + hi) / 2, z: c0[1] + n.z * (lo + hi) / 2, nx: n.x, nz: n.z, rio: rioM(c0[0], c0[1]) });
+      }
+    });
+    // contorno suave: promedio de 5 puntos y normal recalculada por la tangente (los codos de la costa no dejan picos)
+    for (var pas = 0; pas < 2; pas++) {
+      var T0 = S.map(function (p) { return { x: p.x, z: p.z, rio: p.rio }; });
+      for (i = 0; i < S.length; i++) {
+        var a0 = T0[Math.max(0, i - 2)], a1 = T0[Math.min(S.length - 1, i + 2)];
+        S[i].x = (a0.x + a1.x + T0[i].x * 2) / 4; S[i].z = (a0.z + a1.z + T0[i].z * 2) / 4;
+      }
+    }
+    for (i = 0; i < S.length; i++) {
+      var ta = S[Math.max(0, i - 1)], tb = S[Math.min(S.length - 1, i + 1)], tl = Math.hypot(tb.x - ta.x, tb.z - ta.z) || 1;
+      var nx0 = -(tb.z - ta.z) / tl, nz0 = (tb.x - ta.x) / tl;
+      if (costaD(S[i].x + nx0 * 2, S[i].z + nz0 * 2) < 0) { nx0 = -nx0; nz0 = -nz0; } // hacia el mar
+      S[i].nx = nx0; S[i].nz = nz0;
+    }
+    function tri(a, b, c3, want, ambiente) { // el orden de los vértices sigue a la normal pedida: la cara de fuera es la que se ve
+      var ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c3[0] - a[0], vy = c3[1] - a[1], vz = c3[2] - a[2];
+      var cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+      if (cx * want[0] + cy * want[1] + cz * want[2] < 0) { var t = b; b = c3; c3 = t; }
+      var pared = Math.abs(want[1]) < 0.5; // UV en metros/4: (x+z, y) en paredes y (x, z) en cubiertas
+      [a, b, c3].forEach(function (p) {
+        pos.push(p[0], p[1], p[2]); nor.push(want[0], want[1], want[2]); ao.push(ambiente, 0, 0);
+        uv.push(pared ? (p[0] + p[2]) / 4 : p[0] / 4, pared ? p[1] / 4 : p[2] / 4);
+      });
+    }
+    function quad(a, b, c3, d, want, ambiente) { tri(a, b, c3, want, ambiente); tri(a, c3, d, want, ambiente); }
+    var tramos = [];
+    // tramos continuos: se corta donde desemboca el río, para que el cauce siga abierto
+    var cur = [];
+    for (i = 0; i < S.length; i++) {
+      if (S[i].rio > -4) { if (cur.length > 1) tramos.push(cur); cur = []; continue; }
+      cur.push(S[i]);
+    }
+    if (cur.length > 1) tramos.push(cur);
+    tramos.forEach(function (T) {
+      for (i = 0; i < T.length - 1; i++) {
+        var A = T[i], B = T[i + 1];
+        // cara superior: del borde de tierra (1,2 m) al del mar (1 m)
+        var aL = [A.x - A.nx * 1.2, TOP, A.z - A.nz * 1.2], aS = [A.x + A.nx * 1.0, TOP, A.z + A.nz * 1.0];
+        var bL = [B.x - B.nx * 1.2, TOP, B.z - B.nz * 1.2], bS = [B.x + B.nx * 1.0, TOP, B.z + B.nz * 1.0];
+        quad(aL, bL, bS, aS, [0, 1, 0], 0.95);
+        // cara del mar: hasta el fondo; la AO baja la hace parecer apoyada en el agua
+        quad(aS, bS, [bS[0], BOT, bS[2]], [aS[0], BOT, aS[2]], [A.nx, 0, A.nz], 0.7);
+        // cara de tierra: solo se ve donde el terreno queda por debajo de la cubierta
+        quad(bL, aL, [aL[0], BOT, aL[2]], [bL[0], BOT, bL[2]], [-A.nx, 0, -A.nz], 0.6);
+      }
+    });
+    // pantalanes: 8 como mucho, repartidos a lo largo de la orilla y fuera de la desembocadura del río
+    var npan = 0, paso = Math.max(1, Math.floor(S.length / 9));
+    for (i = 0; i < S.length && npan < 8; i += paso) {
+      var P0 = S[i]; if (P0.rio > -6) continue;
+      var Lq = 9, W = 1.2, ex = P0.nx * Lq, ez = P0.nz * Lq, tx = -P0.nz * W, tz = P0.nx * W; // t: dirección del ancho
+      var q1 = [P0.x - tx, PL, P0.z - tz], q2 = [P0.x + tx, PL, P0.z + tz], q3 = [P0.x + ex + tx, PL, P0.z + ez + tz], q4 = [P0.x + ex - tx, PL, P0.z + ez - tz];
+      quad(q1, q2, q3, q4, [0, 1, 0], 0.95);
+      // costados (-t y +t) y testero (hacia el mar); el lado de tierra queda dentro del muro
+      var fondo = function (p) { return [p[0], AGUA - 0.5, p[2]]; };
+      quad(q1, q4, fondo(q4), fondo(q1), [-tx / W, 0, -tz / W], 0.6);
+      quad(q2, q3, fondo(q3), fondo(q2), [tx / W, 0, tz / W], 0.6);
+      quad(q4, q3, fondo(q3), fondo(q4), [P0.nx, 0, P0.nz], 0.6);
+      npan++;
+    }
+    if (!pos.length) return;
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute("aAO", new THREE.Float32BufferAttribute(ao, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    var m = new THREE.Mesh(geo, M.hormigon); m.receiveShadow = true; m.name = "frio_muelle";
+    estado.grupo.add(m);
   }
 
   // ---------- naturaleza: siembra, casillas y LOD ----------
@@ -588,7 +732,8 @@
     function pon(t, x, z, h, s) { (L[t] || (L[t] = [])).push({ x: x, y: h, z: z, s: s, ry: R() * 6.283 }); }
     var i, x, z, dm, h;
     // bosquecillos de abetos (centro y radio): tierra firme, fuera de edificios, caminos y del campo de visión central
-    var BOSQUES = [[-55, 96, 16], [42, 104, 16], [150, 92, 20], [166, 44, 16], [-98, 22, 16], [92, 128, 14]];
+    // [30,122] a la derecha de la vista objetivo; [-40,12] detrás de las cúpulas, en la orilla sur del estrecho
+    var BOSQUES = [[-55, 96, 16], [42, 104, 16], [150, 92, 20], [166, 44, 16], [-98, 22, 16], [92, 128, 14], [30, 122, 10], [-40, 12, 7]];
     for (var b = 0; b < BOSQUES.length; b++) {
       var cuenta = 0;
       for (i = 0; i < 4000 && cuenta < 40; i++) {
@@ -699,18 +844,31 @@
 
   // ---------- cielo: crepúsculo polar, aurora, gigante anillado y lunas ----------
   var CIELO_FRAG = [
-    "uniform float uT, uPlaneta; uniform vec3 uSolDir; varying vec3 vD;",
+    "uniform float uT, uPlaneta, uLunas; uniform vec3 uSolDir; uniform sampler2D tNube, tLuna; varying vec3 vD;",
     GT.RUIDO_GLSL,
     "float fbm(vec2 p){ float a=0.,w=.5; for(int i=0;i<4;i++){ a+=w*rr(p); p=p*2.03+vec2(17.1,9.3); w*=.5; } return a/.9375; }",
     "float hsh(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }",
-    // luna o planeta visto como disco: color y cobertura; sombreado desde el sol, cráteres con ruido
+    // luna o planeta visto como disco: terminador nítido desde el sol; la cara en sombra se funde con el cielo.
+    // La luna grande usa la textura horneada (cráteres y mares); las pequeñas siguen por celdas
+    "vec4 lunaFoto(vec3 d, vec3 C, float R){ float f=step(0.,dot(d,C)); vec3 e1=normalize(cross(C,vec3(0.,1.,0.))), e2=-normalize(cross(C,e1));",
+    "  vec2 p=vec2(dot(d,e1),dot(d,e2))/R; float rp=length(p); if(rp>1.02||f<.5) return vec4(0.);",
+    "  float m=1.-smoothstep(.96,1.,rp);",
+    "  vec3 n=p.x*e1+p.y*e2-sqrt(max(1.-min(rp*rp,1.),0.))*C; float sh=smoothstep(-.12,.22,dot(n,normalize(uSolDir)));",
+    "  vec3 alb=textureLod(tLuna,p*.5+.5,0.).rgb;",
+    "  vec3 lc=alb*(.14+.95*sh);",
+    "  lc=mix(lc,vec3(.36,.52,.68),smoothstep(.75,1.,rp)*.45*(1.-.5*sh));",
+    "  return vec4(lc,m*mix(.45,1.,sh)); }",
     "vec4 luna(vec3 d, vec3 C, float R, float s){ float f=step(0.,dot(d,C)); vec3 e1=normalize(cross(C,vec3(0.,1.,0.))), e2=-normalize(cross(C,e1));",
-    "  vec2 p=vec2(dot(d,e1),dot(d,e2))/R; float rp=length(p); float m=(1.-smoothstep(.96,1.,rp))*f;",
-    "  vec3 n=p.x*e1+p.y*e2-sqrt(max(1.-min(rp*rp,1.),0.))*C; float sh=smoothstep(-.7,.6,dot(n,normalize(uSolDir)));",
-    // cráteres sutiles; la parte en sombra pierde opacidad para fundirse con el cielo que hay detrás
-    "  float cr=(smoothstep(.58,.72,rr(p*7.+s))*.45+smoothstep(.7,.8,rr(p*19.+s*3.))*.25)*(.4+.6*sh);",
-    "  vec3 lc=vec3(.62,.62,.64)*(.30+.85*sh)*(1.-cr); lc=mix(lc,vec3(.36,.52,.68),smoothstep(.75,1.,rp)*.45);",
-    "  return vec4(lc,m*mix(.25,1.,smoothstep(.0,.5,sh))); }",
+    "  vec2 p=vec2(dot(d,e1),dot(d,e2))/R; float rp=length(p); if(rp>1.02||f<.5) return vec4(0.);",
+    "  float m=1.-smoothstep(.96,1.,rp);",
+    "  vec3 n=p.x*e1+p.y*e2-sqrt(max(1.-min(rp*rp,1.),0.))*C; float sh=smoothstep(-.12,.22,dot(n,normalize(uSolDir)));",
+    "  vec2 gc=p*9.+s, ci=floor(gc), cf=gc-ci; float cr=0., bo=0.;",
+    "  for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 o=vec2(float(i),float(j)); float ha=hh(ci+o+.3); if(ha>.55) continue;",
+    "    vec2 dv=o+vec2(hh(ci+o+5.1),hh(ci+o+9.7))*.8+.1-cf; float r=.22+.2*ha; float dd=length(dv);",
+    "    cr+=(1.-smoothstep(0.,r,dd))*.5; bo+=smoothstep(r*.75,r,dd)*(1.-smoothstep(r,r*1.3,dd))*.6; }",
+    "  vec3 lc=vec3(.66,.66,.68)*(.14+.95*sh)*(1.-min(cr,.8)*(.6+.4*sh))+vec3(.30,.30,.30)*bo*sh;",
+    "  lc=mix(lc,vec3(.36,.52,.68),smoothstep(.75,1.,rp)*.45*(1.-.5*sh));",
+    "  return vec4(lc,m*mix(.45,1.,sh)); }",
     "void main(){",
     "  vec3 d=normalize(vD); float y=d.y; vec3 sol=normalize(uSolDir); float cs=max(dot(d,sol),0.);",
     // gradiente en lineal (el pase de salida lo convierte): horizonte, medio y alto
@@ -725,58 +883,80 @@
     "  float cur=smoothstep(.34,.80,fbm(vec2(an*3.+uT*.02,y*2.)))*(.7+.3*rr(vec2(an*5.,y*3.-uT*.05)));",
     "  vec3 ac=mix(vec3(.047,.72,.43),vec3(.25,.20,1.0),smoothstep(.3,.55,y+.2*rr(vec2(an*2.,uT*.03))));",
     "  col+=ac*cur*zona*vy*.32;",
-    // banco de cúmulos en el horizonte (y .01 a .20): blancos arriba, gris azulado abajo, más densos a los lados
-    "  vec2 pc2=d.xz/max(y+.12,.05)*1.4+vec2(uT*.010,uT*.004);",
-    "  float n0=fbm(pc2*1.1);",
-    "  float lados=.75+.45*smoothstep(.2,1.,abs(an));",
-    "  float franja=smoothstep(.01,.04,y)*(1.-smoothstep(.16,.22,y));",
-    "  float cu=smoothstep(.36,.58,n0*lados)*franja;",
-    "  float alt=smoothstep(.03,.18,y);",
-    "  vec3 nube=mix(vec3(.42,.48,.60),vec3(.97,.97,.99),alt*(.6+.4*rr(pc2*3.)))*(.75+.35*cs);",
-    "  col=mix(col,nube,cu*.95);",
     // cirros finos y blancos, más arriba; van detrás del gigante
     "  float ci=smoothstep(.62,.88,fbm(vec2(an*2.2,y*14.)+vec2(uT*.02,0.)))*smoothstep(.12,.35,y)*(1.-smoothstep(.5,.75,y))*.30;",
     "  col=mix(col,vec3(.96,.97,1.),ci);",
-    // gigante anillado: centro en G, radio .30 rad, bandas ocres y crema con turbulencia, terminador hacia abajo-izquierda
+    // gigante anillado: centro en G, radio .30 rad. Bandas finas inclinadas como los anillos, remolinos hacia el limbo,
+    // mancha oval marrón con anillos concéntricos abajo a la derecha y velo azul solo en el tercio inferior
     "  vec3 G=normalize(vec3(-.28,.36,-.89));",
     "  vec3 e1=normalize(cross(G,vec3(0.,1.,0.))), e2=-normalize(cross(G,e1));",
     "  vec2 q=vec2(dot(d,e1),dot(d,e2))/.30; float rq=length(q);",
     "  float vis=step(0.,dot(d,G))*uPlaneta;",
     "  vec3 nP=q.x*e1+q.y*e2-sqrt(max(1.-min(rq*rq,1.),0.))*G;",
     "  float lit=smoothstep(-.35,.75,dot(nP,sol));",
-    // deformación de dominio: la franja se curva con dos fbm
+    // deformación de dominio: las bandas se curvan con dos fbm
     "  vec2 qw=q+.45*(vec2(fbm(q*2.3+vec2(3.1,1.7)),fbm(q*2.3+vec2(8.3,2.8)))-.5);",
-    "  float band=.5+.5*sin(qw.y*15.+rr(qw*vec2(2.5,5.))*3.5);",
+    // misma rotación que los anillos; el limbo añade remolinos (sin ruido extra: solo un rr)
+    "  vec2 qt=vec2(qw.x*.94+qw.y*.34,-qw.x*.34+qw.y*.94);",
+    "  float borde=smoothstep(.45,1.,rq);",
+    "  float ondas=qt.y*34.+rr(qt*vec2(3.,8.))*3.+borde*sin(atan(q.y,q.x)*5.+qt.y*6.)*2.5;",
+    "  float band=.5+.5*sin(ondas);",
     "  vec3 pc=mix(vec3(.42,.25,.12),vec3(.68,.58,.40),band);",
-    "  pc=mix(pc,vec3(.78,.72,.60),smoothstep(.6,.9,fbm(qw*3.))*.5);",
-    // remolino ovalado marrón claro
-    "  float ov=1.-smoothstep(.75,1.,length((qw-vec2(.25,-.28))/vec2(.13,.06)));",
-    "  pc=mix(pc,vec3(.80,.66,.48),ov*.7);",
+    "  pc=mix(pc,vec3(.52,.36,.22),(.5+.5*sin(ondas*2.7+1.3))*.25);",
+    // mancha oval marrón anaranjada con anillos concéntricos; los anillos se funden cuando son más finos que el píxel
+    "  float se=length((q-vec2(.42,-.34))/vec2(.25,.15));",
+    "  float anM=.5+.5*sin(se*22.); anM=mix(.5,anM,1.-smoothstep(.2,.5,fwidth(se)*22.));",
+    // borde difuminado y mezclado con las bandas (un borde duro la hacía parecer un óvalo pegado)
+    "  vec3 mancha=mix(vec3(.34,.15,.06),vec3(.66,.36,.18),anM*.8+.1)*(.8+.4*band);",
+    "  pc=mix(pc,mancha,(1.-smoothstep(.35,1.15,se))*.8);",
     "  pc*=(.22+.95*lit);",
-    // velo azul atmosférico: en el lado en sombra y en la parte baja, se funde con el cielo
-    "  float velo=clamp((1.-lit)*.25+smoothstep(-.3,-.95,qw.y)*.35,0.,.5);",
+    // velo azul atmosférico solo en el tercio inferior del disco
+    "  float velo=smoothstep(-.18,-.62,q.y)*.42;",
     "  pc=mix(pc,vec3(.16,.33,.50),velo);",
     "  float disco=(1.-smoothstep(.97,1.,rq))*vis;",
-    // anillos: muchos surcos finos y suaves, opacidad .6, crema grisáceo
+    // anillos: bandas suaves de distinta anchura y opacidad, crema, con una división oscura (Cassini).
+    // Los surcos finos se funden con fwidth para que no hagan muaré al alejarse
     "  vec2 qr=vec2(q.x*.94+q.y*.34,-q.x*.34+q.y*.94); float rg=length(vec2(qr.x,qr.y*3.4));",
-    "  float surco=.6+.4*sin(rg*150.)*(.5+.5*rr(vec2(rg*9.,0.)));",
-    "  float anillo=smoothstep(1.28,1.33,rg)*(1.-smoothstep(1.92,1.98,rg))*surco*.6*vis;",
-    "  vec3 anC=vec3(.70,.66,.58)*(.45+.55*lit);",
+    // varias cintas finas de densidad variable (no cuatro bloques): surcos suaves y translúcidos; la división se mantiene
+    "  float w=fwidth(rg)+.003;",
+    "  float dentro=smoothstep(1.22-w,1.26+w,rg)*(1.-smoothstep(2.0-w,2.04+w,rg));",
+    "  float tramo=.55+.45*sin(rg*13.+1.3)*sin(rg*5.1);",
+    "  float surco=.5+.5*sin(rg*74.); surco=mix(.5,surco,1.-smoothstep(.2,.45,fwidth(rg)*74.));",
+    "  float cs2=smoothstep(1.72-w,1.72+w,rg)*(1.-smoothstep(1.76-w,1.76+w,rg));",
+    "  float anillo=clamp((dentro*(.10+.26*tramo)*(.45+.55*surco)+cs2*.22)*vis,0.,.5);",
+    // la división de Cassini se aclara: un negro puro se leía como un trazo de alambre
+    "  vec3 anC=mix(vec3(.86,.80,.66),vec3(.42,.36,.28),cs2)*(.45+.55*lit);",
     "  col=mix(col,anC,anillo*step(qr.y,0.));",
     "  col=mix(col,pc,disco);",
     "  col=mix(col,anC*(.85+.15*lit),anillo*step(0.,qr.y));",
-    // lunas: una grande arriba a la derecha con terminador y velo azul; dos pequeñas lejanas
-    "  vec4 l1=luna(d,normalize(vec3(.52,.42,-.74)),.085,1.7); col=mix(col,l1.rgb,l1.a);",
-    "  vec4 l2=luna(d,normalize(vec3(-.62,.33,-.71)),.018,4.2); col=mix(col,l2.rgb,l2.a);",
-    "  vec4 l3=luna(d,normalize(vec3(.30,.55,-.78)),.022,6.1); col=mix(col,l3.rgb,l3.a);",
+    // nubes fotográficas (banda 360 x 0..45 grados con alfa). Van delante del gigante y los anillos solo en su parte
+    // baja: sobre el disco alto del gigante la alfa se corta para que el planeta quede delante. El azimut se gira con
+    // el desplazamiento .294 para que el montón alto quede a la izquierda (tapa los anillos) y otro a la derecha
+    "  float vN=asin(clamp(y,-1.,1.))/.7853982;",
+    "  vec4 nb=textureLod(tNube,vec2(an*.1591549+.294,clamp(vN,.001,.999)),0.);",
+    "  float lumN=dot(nb.rgb,vec3(.333));",
+    "  float lt=clamp(smoothstep(.40,.92,lumN)+.15*cs,0.,1.);",
+    "  vec3 nC=mix(vec3(.46,.55,.68),vec3(1.,.93,.82),lt)*(.9+.1*lumN);",
+    "  nC=mix(nC,col,(1.-smoothstep(0.,.12,y))*.45);",
+    "  float na=nb.a*smoothstep(-.01,.06,y)*(1.-smoothstep(.5,.9,vN));",
+    "  na*=1.-disco*smoothstep(.2,.28,y);",
+    "  col=mix(col,nC,na*.92);",
+    // lunas: una grande arriba a la derecha con terminador; textura lunar horneada; dos pequeñas lejanas
+    // a 13 grados de altura: con el cabeceo de la cámara de la pose objetivo, una luna más alta queda cortada arriba
+    "  vec4 l1=lunaFoto(d,normalize(vec3(.53,.225,-.817)),.095); col=mix(col,l1.rgb,l1.a);",
+    "  vec4 l2=luna(d,normalize(vec3(-.62,.33,-.71)),.018,4.2); col=mix(col,l2.rgb,l2.a*uLunas);",
+    "  vec4 l3=luna(d,normalize(vec3(.30,.55,-.78)),.022,6.1); col=mix(col,l3.rgb,l3.a*uLunas);",
     // estrellas solo muy tenues y por encima de y .6 (de día no deben verse grandes)
     "  float st=step(.9992,hsh(floor(d*200.)))*smoothstep(.6,.95,y)*.12; col+=st;",
     "  gl_FragColor=vec4(col,1.);",
     "}"
   ].join("\n");
   function crearCielo(THREE, sol) {
+    // la banda de nubes da la vuelta en azimut: sin mipmaps evitamos la costura de atan en el filtrado (la imagen
+    // se amplía en pantalla, así que no hace falta mip). Antes de llegar la textura, three samplea negro transparente
+    var nubes = textura(THREE, "nubes"); nubes.generateMipmaps = false; nubes.minFilter = THREE.LinearFilter;
     return new THREE.ShaderMaterial({
-      uniforms: { uT: U.uT, uSolDir: { value: sol }, uPlaneta: { value: 1 } },
+      uniforms: { uT: U.uT, uSolDir: { value: sol }, uPlaneta: { value: 1 }, uLunas: { value: 1 }, tNube: { value: nubes }, tLuna: { value: textura(THREE, "luna") } },
       vertexShader: "varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
       fragmentShader: CIELO_FRAG, side: THREE.BackSide, depthWrite: false, fog: false
     });
@@ -788,6 +968,8 @@
     var sol = new THREE.Vector3(0.55, 0.48, 0.62).normalize();
     U.uSolDir.value = sol.clone(); U.uSolCol.value = new THREE.Color(1.0, 0.90, 0.78);
     var cielo = crearCielo(THREE, sol);
+    // la luna pequeña blanca moteada del cielo (l2 y l3 del shader) no encaja aquí: se apaga solo en este planeta
+    cielo.uniforms.uLunas.value = 0;
     c.skyMesh.material.dispose(); c.skyMesh.material = cielo; c.skyStars.visible = false; estado.cielo = cielo;
     c.scene.fog = new THREE.FogExp2(new THREE.Color(0.36, 0.52, 0.62), 0.0015); // mismo azul que el horizonte del cielo
     estado.escena = c.scene; estado.camara = c.camera; estado.vigente = c.vigente; estado.renderer = c.renderer; estado.composer = c.composer;
@@ -803,6 +985,9 @@
     c.worldRoot.children.forEach(function (o) { // sin relámpagos ni anillos de horizonte ajenos al planeta
       if (o.isLine) o.material.visible = false; else if (o.isPointLight && o.color.getHex() === 0x818cf8) o.visible = false;
       else if (o.isMesh && o.geometry && o.geometry.type === "RingGeometry" && !o.material.transparent) o.visible = false;
+      // la bola amarilla (planeta hermano) y la luna moteada que universo.js pone en el cielo de todos los planetas:
+      // aquí no encajan. Se ocultan solo en este planeta; clearWorld() las elimina al salir y se recrean al entrar en otro
+      else if (o.isMesh && o.geometry && o.geometry.type === "SphereGeometry" && o !== c.skyMesh && o.material.fog === false && o.position.length() < 400) o.visible = false;
     });
     c.surfMesh.visible = false;
     // reflejos del entorno: el mismo cielo, una vez (se deja en scene.environment; universo.js lo restaura al salir)
@@ -841,7 +1026,7 @@
       nieveVuela(THREE, estado); estado.avance = 0.5;
       var L = await GT.porTramos(sembrar(), vivo); estado.avance = 0.7;
       Object.keys(L).forEach(function (t) { L[t].forEach(function (v) { var k = Math.floor(v.x / 10) + "," + Math.floor(v.z / 10); (ARBOLES[k] || (ARBOLES[k] = [])).push({ x: v.x, y: v.y, z: v.z, s: v.s }); }); });
-      estado.lotes = construirLotes(THREE, estado.M, GLB, estado, L); estado.avance = 0.8;
+      estado.lotes = construirLotes(THREE, estado.M, GLB, estado, L).concat(construirCiudadLotes(THREE, estado.M, GLB, estado)); estado.avance = 0.8;
       estado.agua.userData.ocultar.push(estado.particulas, estado.bruma);
       for (var t = 0; t < 40; t++) { // espera breve a las texturas; lo que falte se ve sin ella
         var pend = Object.keys(texturas).filter(function (k) { return !(texturas[k].image && texturas[k].image.width); });
@@ -858,7 +1043,7 @@
   /** precarga de modelos y texturas mientras el jugador aún está en el espacio */
   function precargar(THREE) {
     cargarModelos(THREE);
-    ["nieve", "nieve_n", "roca", "roca_n", "hielo", "hielo_n"].forEach(function (n) { textura(THREE, n, { dato: /_n$/.test(n) }); });
+    ["nieve", "nieve_n", "roca", "roca_n", "hielo", "hielo_n", "nubes", "luna"].forEach(function (n) { textura(THREE, n, { dato: /_n$/.test(n) }); });
   }
 
   window.Gliese163D = {

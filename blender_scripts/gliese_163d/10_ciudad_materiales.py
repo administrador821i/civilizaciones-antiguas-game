@@ -8,7 +8,7 @@ TEX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '
 TEX = {'panel', 'hormigon', 'metal', 'metal_osc', 'nieve', 'roca', 'hielo', 'corteza', 'jardin', 'fachada'}
 COLOR_PLANO = {  # respaldo cuando no hay textura
     'conifera': (.10, .24, .14), 'escarcha': (.80, .86, .92), 'vidrio': (.55, .75, .90),
-    'ventana': (1.0, .72, .38), 'luz': (1.0, .80, .52), 'luz_azul': (.35, .65, 1.0)}
+    'ventana': (1.0, .72, .38), 'luz': (1.0, .80, .52), 'luz_azul': (.35, .65, 1.0), 'naranja': (.92, .47, .14)}
 EMI = {'ventana': (1.0, .66, .35, 1.6), 'luz': (1.0, .80, .52, 9.0), 'luz_azul': (.35, .65, 1.0, 9.0)}
 
 

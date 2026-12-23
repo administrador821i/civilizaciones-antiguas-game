@@ -9,6 +9,7 @@ import os, sys, math, random, importlib.util
 HERE = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location('ciudad_lib', os.path.join(HERE, '10_ciudad_lib.py'))
 L = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(L)
+L.UV_MODO = 'constante'   # escala de textura igual en muros y cubiertas (la proyección por eje estiraba las bases)
 TAU = math.tau; PI = math.pi
 
 
@@ -157,27 +158,56 @@ def _prisma_cerrado(P, m, poli, y0, y1):
         _cara(P, m, (c0[0], y0, c0[1]), (poli[k][0], y0, poli[k][1]), (poli[k + 1][0], y0, poli[k + 1][1]), ref)
 
 
+def _malla_con_huecos(P, m, filas, ref, salta):
+    """como _malla_cerrada, pero sin las celdas (i, j) para las que salta(i, j) es verdadero (huecos pasantes)"""
+    for i in range(len(filas) - 1):
+        for j in range(len(filas[0]) - 1):
+            if salta(i, j): continue
+            a, b, c, d = filas[i][j], filas[i][j + 1], filas[i + 1][j + 1], filas[i + 1][j]
+            _cara(P, m, a, b, c, ref); _cara(P, m, a, c, d, ref)
+
+
 def vela_torre(nombre, H, R0, npet, lean, twist, alpha0, p_taper, n_t=40, n_s=8, facetas=False,
-               bulbo=.07, flare=.5, grosor=.5, n_nuc=16, a0=.4):
+               bulbo=.07, flare=.5, grosor=.5, n_nuc=16, a0=.4, nucleo=.5, ondas=None, corte=0.0,
+               corte_ang=.8, contra=0, hueco=None, lineas=0.0):
     """Torre de `npet` velas blancas (panel) de radio R0 en la base que se cierran en punta a H, con un núcleo de
-    cristal (fachada) visible solo en las franjas entre velas. Cada vela es un sólido cerrado: cara exterior,
-    cara interior, cantos y base. lean: desplazamiento de la punta en X (m); twist: giro total (rad)."""
+    cristal (fachada) visible entre velas. Cada vela es un sólido cerrado: cara exterior, cara interior, cantos y base.
+    lean: desplazamiento de la punta en X (m); twist: giro total (rad); nucleo: radio del cristal / radio de la vela;
+    ondas(t): factor de anchura (estrechamiento y ensanche); corte: caída (m) de la punta truncada en diagonal;
+    contra: contrafuertes en arco desde el suelo; hueco=(t0, t1, semiancho): ventana pasante en las velas;
+    lineas: separación (m) de las líneas de planta en el cristal."""
     P = L.Pieza(nombre)
     Rb = R0 if facetas else R0 / (1 + bulbo)       # el borde exterior de la vela toca el radio de huella R0
-    def prof(t): return (1 - t) ** p_taper * (1 + flare * math.exp(-t / .08)) / (1 + flare)   # pie abierto, punta fina
+    tip = .08 if corte > 0 else 0.0                # con corte la punta conserva un radio mínimo y se trunca
+    rt = max(.5, tip * Rb)                         # radio de la punta: el corte baja de H a H - corte entre sus lados
+    def prof(t):
+        f = (1 - t) ** p_taper * (1 + flare * math.exp(-t / .08)) / (1 + flare)   # pie abierto, punta fina
+        if ondas: f *= ondas(t)
+        return max(f, 0.0) + tip * t ** 6
     def eje(t): return lean * t * t
+    def tope(x, z):
+        # plano de corte diagonal: baja de H a H - corte de un lado de la punta al otro
+        if not corte: return H
+        u = max(-1.0, min(1.0, ((x - lean) * math.cos(corte_ang) + z * math.sin(corte_ang)) / rt))   # medido desde la punta
+        return H - corte * (.5 + .5 * u)
     def fac(s): return 1 - bulbo * (1 - abs(s)) if facetas else 1 + bulbo * (1 - s * s)
     def alfa(t): return alpha0 * (1 - t) ** .25
     def grueso(t): return grosor * (1 - t) ** .6
     T = [i / n_t for i in range(n_t + 1)]; S = [-1 + 2 * j / n_s for j in range(n_s + 1)]
+    def hueco_en(i, j):
+        if not hueco: return False
+        t0, t1, sh = hueco
+        return t0 <= T[i] <= t1 and abs(S[j]) <= sh and abs(S[j + 1]) <= sh
+
     for k in range(npet):
         ak = a0 + k * TAU / npet
 
-        def punto(t, s, dentro=False):
+        def punto(t, s, dentro=False, ak=ak):
             r = Rb * prof(t) * fac(s)
             if dentro: r = max(r - grueso(t), .35 * r)
             ang = ak + twist * t + s * alfa(t)
-            return (eje(t) + math.cos(ang) * r, H * t, math.sin(ang) * r)
+            x, z = eje(t) + math.cos(ang) * r, math.sin(ang) * r
+            return (x, min(H * t, tope(x, z)), z)
 
         def ref_vela(y, ak=ak):
             t = y / H; r0 = Rb * prof(t) * fac(0); rin = max(r0 - grueso(t), .35 * r0); ang = ak + twist * t
@@ -185,33 +215,68 @@ def vela_torre(nombre, H, R0, npet, lean, twist, alpha0, p_taper, n_t=40, n_s=8,
 
         ext = [[punto(t, s) for s in S] for t in T]
         ints = [[punto(t, s, True) for s in S] for t in T]
-        _malla_cerrada(P, 'panel', ext, ref_vela)
-        _malla_cerrada(P, 'panel', ints, ref_vela)
+        _malla_con_huecos(P, 'panel', ext, ref_vela, hueco_en)
+        _malla_con_huecos(P, 'panel', ints, ref_vela, hueco_en)
         for j in (0, len(S) - 1):                  # cantos
             _malla_cerrada(P, 'panel', [[ext[i][j], ints[i][j]] for i in range(len(T))], ref_vela)
         _malla_cerrada(P, 'panel', [ext[0], ints[0]], ref_vela)   # base
-    # núcleo de cristal: cono que se cierra en la punta, visible entre velas
-    nuc = [[(eje(t) + math.cos(m_ / n_nuc * TAU) * .5 * Rb * prof(t), H * t, math.sin(m_ / n_nuc * TAU) * .5 * Rb * prof(t))
-            for m_ in range(n_nuc + 1)] for t in T]
+        _malla_cerrada(P, 'panel', [ext[-1], ints[-1]], ref_vela)  # punta (cierra el corte diagonal)
+
+    # contrafuertes en arco: salen del suelo a ~1.5 R y se funden en la vela hacia t = .3; entre ellos se ve el cristal
+    for q in range(contra):
+        ang_c = a0 + (q + .5) * TAU / contra
+        ya = H * .30; ptos = []
+        for i in range(21):
+            u = i / 20; rho = Rb * (1.5 + (prof(.3) * fac(0) - 1.5) * math.sin(u * math.pi / 2))
+            ptos.append((math.cos(ang_c) * rho, ya * (1 - math.cos(u * math.pi / 2)), math.sin(ang_c) * rho))
+        P.tubo('panel', ptos, lambda t: .8 - .4 * t, n=6)
+
+    # núcleo de cristal (fachada): cono o prisma que se cierra en la punta, visible entre velas
+    def pt_nuc(t, m_):
+        ang = a0 + twist * t + m_ / n_nuc * TAU; r = nucleo * Rb * prof(t)
+        x, z = eje(t) + math.cos(ang) * r, math.sin(ang) * r
+        return (x, min(H * t, tope(x, z)), z)
+    nuc = [[pt_nuc(t, m_) for m_ in range(n_nuc + 1)] for t in T]
     _malla_cerrada(P, 'fachada', nuc, lambda y: (eje(y / H), y, 0.0))
-    P.disco('fachada', (0.0, 0.0, 0.0), .5 * Rb, n=n_nuc, up=False)
+    ext_c = nuc[-1]; cen_top = (sum(p[0] for p in ext_c[:-1]) / n_nuc, sum(p[1] for p in ext_c[:-1]) / n_nuc,
+                                sum(p[2] for p in ext_c[:-1]) / n_nuc)
+    for m_ in range(n_nuc):                        # tapa superior del núcleo
+        _cara(P, 'fachada', cen_top, ext_c[m_], ext_c[m_ + 1], (cen_top[0], cen_top[1] - 1.0, cen_top[2]))
+    P.disco('fachada', (0.0, 0.0, 0.0), nucleo * Rb, n=n_nuc, up=False)
+    # líneas de planta finas sobre el cristal: dan escala a la torre
+    if lineas:
+        for k in range(1, int(H * .95 / lineas) + 1):
+            yf = k * lineas; tf = yf / H
+            anillo = [pt_nuc(tf, m_) for m_ in range(n_nuc)]
+            if min(p[1] for p in anillo) < yf - .01: continue     # bajo el corte: sin línea
+            P.tubo_cerrado('metal', anillo, .035, n=3)
     return P
 
 
+def _ondas_torre_a(t):
+    # estrechamiento hacia t = .42 y ensanche hacia t = .64 (cuerpo de la lámina)
+    return 1 - .16 * math.exp(-((t - .42) / .09) ** 2) + .10 * math.exp(-((t - .64) / .12) ** 2)
+
+
 def torre_a():
-    # vela mayor: tres velas de 54 grados de semiancho, base abierta, punta a 5 m del eje
-    return vela_torre('torre_a', 96.0, 14.0, 3, 5.0, .5, .95, .7, n_t=40, n_s=8, bulbo=.07, flare=.9, grosor=.5, n_nuc=16, a0=.4)
+    # tres velas con base abierta, contrafuertes en arco en el suelo, cintura y ensanche, punta truncada en diagonal
+    return vela_torre('torre_a', 96.0, 14.0, 3, 5.0, .5, ALFA_A, .7, n_t=40, n_s=8, bulbo=.07, flare=.9, grosor=.5,
+                      n_nuc=16, a0=.4, nucleo=.55, ondas=_ondas_torre_a, corte=8.0, contra=4, lineas=4.0)
 
 
 def torre_b():
-    # vela doble inclinada: dos velas opuestas que se inclinan 9 m hacia la punta
-    return vela_torre('torre_b', 74.0, 11.0, 2, 9.0, -.6, 1.47, .8, n_t=40, n_s=8, bulbo=.07, flare=.8, grosor=.45, n_nuc=16, a0=.2)
+    # vela doble inclinada con una ventana pasante a media altura; punta truncada en diagonal
+    return vela_torre('torre_b', 74.0, 11.0, 2, 9.0, -.6, ALFA_B, .8, n_t=40, n_s=8, bulbo=.07, flare=.8, grosor=.45,
+                      n_nuc=16, a0=.2, nucleo=.5, corte=5.0, hueco=(.40, .50, .40), lineas=4.0)
 
 
 def torre_c():
-    # aguja facetada: cuatro cantos blancos con caras de cristal entre ellos, más esbelta y de punta aguda
-    return vela_torre('torre_c', 58.0, 10.0, 4, 3.0, .3, .66, 1.6, n_t=34, n_s=4, facetas=True, bulbo=.12, flare=.3,
-                      grosor=.35, n_nuc=8, a0=.0)
+    # prisma facetado de cristal: cuatro cantos blancos finos, caras de cristal entre ellos y corte diagonal arriba
+    return vela_torre('torre_c', 58.0, 10.0, 4, 3.0, .3, ALFA_C, 1.6, n_t=34, n_s=4, facetas=True, bulbo=.12, flare=.3,
+                      grosor=.35, n_nuc=16, a0=.0, nucleo=.6, corte=6.0, lineas=4.0)   # 16 caras y no 4: con caras planas cada faceta salía casi negra
+
+
+ALFA_A, ALFA_B, ALFA_C = .58, .92, .16     # semiancho angular de las velas (rad) en la base; se ajusta con la fracción de cristal
 
 
 # ---------------- bloques escalonados ----------------
@@ -250,83 +315,102 @@ def bloque_escalonado(nombre, tramos, seed):
     return P
 
 
-def bloque_bandas(nombre, H, rx, rz, rr, plantas, techo):
-    """Edificio bajo de planta redondeada: zócalo de hormigón de 1 m, cristal retranqueado 0.5 m y una franja
-    blanca (panel) en cada forjado que sobresale 0.35 m. Azotea con jardín ('jardin') o con maquinaria ('maquinas')."""
+def desplaza_contorno(poli, d):
+    """contorno poligonal abierto (x, z) desplazado d m hacia fuera (d < 0 hacia dentro); esquinas en inglete"""
+    n = len(poli)
+    area = sum(poli[i][0] * poli[(i + 1) % n][1] - poli[(i + 1) % n][0] * poli[i][1] for i in range(n))
+    s = 1.0 if area > 0 else -1.0                          # sentido antihorario: la normal exterior es (dz, -dx)
+    def normal(p, q):
+        dx, dz = q[0] - p[0], q[1] - p[1]; l = math.hypot(dx, dz)
+        return (dz / l * s, -dx / l * s)
+    out = []
+    for i in range(n):
+        a, b, c = poli[i - 1], poli[i], poli[(i + 1) % n]
+        n1, n2 = normal(a, b), normal(b, c)
+        mx, mz = n1[0] + n2[0], n1[1] + n2[1]; lm = math.hypot(mx, mz)
+        k = d / (n1[0] * mx / lm + n1[1] * mz / lm)        # longitud del inglete
+        out.append((b[0] + mx / lm * k, b[1] + mz / lm * k))
+    return out
+
+
+# planta en L: rectángulo de 2A x 2B con el cuadrante +x +z recortado
+def _planta_L(A, B):
+    return [(-A, -B), (A, -B), (A, 0.0), (0.0, 0.0), (0.0, B), (-A, B)]
+
+
+def bloque_bandas(nombre, H, perfil, plantas, techo, franja=.9):
+    """Edificio bajo: zócalo de hormigón de 1.6 m que sobresale 0.5 m del cristal, cristal azul verdoso retranqueado
+    0.5 m y franjas blancas (panel) de `franja` m en cada forjado, que sobresalen 0.35 m. perfil(d): contorno abierto
+    (x, z) desplazado d m. Azotea ajardinada sobre tierra oscura ('jardin' sobre 'corteza': las zonas sin hojas
+    muestran tierra, no nieve)."""
     P = L.Pieza(nombre)
     def C(y, off):
-        return [(x, y, z) for x, z in contorno_cerrado(P.rect_redondeado(rx + off, rz + off, max(.3, rr + off), seg=3))]
+        return [(x, y, z) for x, z in contorno_cerrado(perfil(off))]
     H_cuerpo = H - (1.8 if techo != 'jardin' else 0.0)      # las unidades de aire van dentro de la altura del SPEC
-    yb = 1.0; yt = H_cuerpo - 1.2; fh = (yt - yb) / plantas
-    _prisma_cerrado(P, 'hormigon', P.rect_redondeado(rx + .4, rz + .4, rr + .4, seg=3), 0.0, yb)
-    for k in range(1, plantas + 1):            # franjas blancas en los forjados
-        ya = yb + k * fh; yl = ya + .45; ref = (0.0, ya + .225, 0.0)
+    yb = 1.6; yt = H_cuerpo - 1.2; fh = (yt - yb) / plantas
+    _prisma_cerrado(P, 'hormigon', perfil(.5), 0.0, yb)     # zócalo
+    for k in range(1, plantas + 1):                         # franjas blancas en los forjados
+        ya = yb + k * fh; yl = ya + franja; ref = (0.0, ya + franja / 2, 0.0)
         _malla_cerrada(P, 'panel', [C(ya, .35), C(yl, .35)], ref)     # canto exterior
         _malla_cerrada(P, 'panel', [C(yl, .35), C(yl, -.5)], ref)     # cara superior
         _malla_cerrada(P, 'panel', [C(ya, -.5), C(ya, .35)], ref)     # cara inferior
-    for k in range(plantas):                   # cristal retranqueado entre franjas
-        ya = yb if k == 0 else yb + k * fh + .45; yz = yb + (k + 1) * fh
+    for k in range(plantas):                                # cristal retranqueado entre franjas
+        ya = yb if k == 0 else yb + k * fh + franja; yz = yb + (k + 1) * fh
         _malla_cerrada(P, 'fachada', [C(ya, -.5), C(yz, -.5)], (0.0, (ya + yz) / 2, 0.0))
     # antepecho y azotea
     _malla_cerrada(P, 'panel', [C(yt + .45, 0), C(H_cuerpo, 0)], (0.0, (yt + H_cuerpo) / 2, 0.0))
-    cima = [(x, H_cuerpo, z) for x, _, z in C(H_cuerpo, 0)]
-    for k in range(len(cima) - 1):
-        _cara(P, 'panel', (0.0, H_cuerpo, 0.0), cima[k], cima[k + 1], (0.0, H_cuerpo - 1.0, 0.0))
+    cima = contorno_cerrado(perfil(0))
+    for k in range(1, len(cima) - 2):                       # abanico desde el primer vértice (planta convexa o en L)
+        _cara(P, 'panel', (cima[0][0], H_cuerpo, cima[0][1]), (cima[k][0], H_cuerpo, cima[k][1]),
+              (cima[k + 1][0], H_cuerpo, cima[k + 1][1]), (0.0, H_cuerpo - 1.0, 0.0))
     if techo == 'jardin':
-        verde = [(x, H_cuerpo + .05, z) for x, _, z in C(H_cuerpo, -1.2)]
-        for k in range(len(verde) - 1):
-            _cara(P, 'jardin', (0.0, H_cuerpo + .05, 0.0), verde[k], verde[k + 1], (0.0, H_cuerpo, 0.0))
-    else:
-        P.caja('metal', (rx * .45, H_cuerpo + .9, -rz * .3), (2.2, 1.6, 1.6))      # climatizador
-        P.caja('metal', (-rx * .35, H_cuerpo + .6, rz * .35), (1.4, 1.2, 1.4))
-        P.cilindro('metal', (-rx * .1, H_cuerpo, -rz * .5), .6, 1.2, n=10)          # chimenea de ventilación
+        tierra = [(x, H_cuerpo + .02, z) for x, z in perfil(-1.2)]
+        for k in range(1, len(tierra) - 1):
+            _cara(P, 'hormigon', tierra[0], tierra[k], tierra[k + 1], (0.0, H_cuerpo, 0.0))   # 4 materiales: el suelo bajo el jardín no se ve
+            _cara(P, 'jardin', (tierra[0][0], H_cuerpo + .12, tierra[0][2]), (tierra[k][0], H_cuerpo + .12, tierra[k][2]),
+                  (tierra[k + 1][0], H_cuerpo + .12, tierra[k + 1][2]), (0.0, H_cuerpo, 0.0))
     return P
 
 
 def bloque_a():
-    return bloque_bandas('bloque_a', 24.0, 6.6, 5.2, 2.2, 6, 'jardin')
+    # planta redondeada (estadio de 13.2 x 10.4 m), seis plantas y azotea verde
+    return bloque_bandas('bloque_a', 24.0, lambda d: L.Pieza.rect_redondeado(None, 6.6 + d, 5.2 + d, max(.3, 2.2 + d), 3),
+                         6, 'jardin')
 
 
 def bloque_b():
-    return bloque_bandas('bloque_b', 16.0, 5.8, 4.6, 2.0, 4, 'maquinas')
+    # planta en L de 12.4 x 10 m, cuatro plantas y azotea verde
+    return bloque_bandas('bloque_b', 16.0, lambda d: desplaza_contorno(_planta_L(6.2, 5.0), d), 4, 'jardin')
 
 
 # ---------------- torre de control (ref_control) ----------------
 
 def torre_control():
-    P = L.Pieza('torre_control'); n = 36
-    # pie acampanado con 8 contrafuertes
-    P.lathe('hormigon', [(7.0, -1.5), (7.0, .4), (5.4, 1.4), (4.2, 3.5), (3.5, 6.0)], n=n)
-    for k in range(8):
-        a = k / 8 * TAU + .2; pts = []
-        for i in range(21):
-            u = i / 20; r = 3.6 + (6.6 - 3.6) * (1 - u) ** 2
-            pts.append((math.cos(a) * r, 10.0 * u ** 1.3 + .2, math.sin(a) * r))
-        P.tubo('panel', pts, lambda t: .42 - .14 * t, n=5)
-    # fuste estriado r 3.5
-    filas = []
-    for i in range(41):
-        y = 6.0 + (30.0 - 6.0) * i / 40
-        R = 3.5
-        filas.append([(math.cos(j / n * TAU) * R * (1 + .055 * math.cos(12 * j / n * TAU)), y, math.sin(j / n * TAU) * R * (1 + .055 * math.cos(12 * j / n * TAU))) for j in range(n + 1)])
-    P.grid('panel', filas)
-    # cabeza de tres niveles: r 7 -> 8.5, ventanal corrido y techo plano
-    loft_perfiles(P, 'panel', [(30.0, superelipse(7.0, 7.0, p=2, n=48)), (32.8, superelipse(7.0, 7.0, p=2, n=48))])
-    # ventanal corrido en tres niveles: cristal de la cabeza y bandas de ventana pequeñas
-    loft_perfiles(P, 'vidrio', [(30.9, superelipse(7.25, 7.25, p=2, n=48)), (31.9, superelipse(7.25, 7.25, p=2, n=48))])
-    loft_perfiles(P, 'vidrio', [(32.8, superelipse(7.3, 7.3, p=2, n=48)), (35.4, superelipse(7.3, 7.3, p=2, n=48))])
-    for j in range(24):
-        a = j / 24 * TAU; P.caja('ventana', (math.cos(a) * 7.35, 33.6, math.sin(a) * 7.35), (.6, .9, .1), -a)
-
-    loft_perfiles(P, 'panel', [(35.4, superelipse(8.5, 8.5, p=2, n=48)), (36.6, superelipse(8.5, 8.5, p=2, n=48))])
-    P.disco('panel', (0, 36.6, 0), 8.5, n=48, up=True)
-    loft_perfiles(P, 'vidrio', [(36.6, superelipse(8.2, 8.2, p=2, n=48)), (37.6, superelipse(8.2, 8.2, p=2, n=48))])
-    P.disco('panel', (0, 37.6, 0), 8.2, n=48, up=True)
-    # antenas y radar
-    P.tubo('metal', [(0, 37.6, 0), (0, 42.0, 0)], lambda t: .14 * (1 - t) + .05, n=6)
-    P.tubo('metal', [(2.2, 37.6, 1.0), (2.2, 40.5, 1.0)], .06, n=5)
-    P.tubo('metal', [(-1.8, 37.6, -1.6), (-1.8, 39.6, -1.6)], .06, n=5)
-    P.lathe('metal', [(1.6, 38.0), (2.5, 39.6), (1.6, 39.9)], n=20, cx=-3.5, cz=3.0)
+    """Torre de control (ref_control, torre de la derecha de objetivo.png): pie que se abre en trompeta, fuste estriado
+    (12 acanaladuras), cabeza de disco con una banda de cristal alrededor y cúpula blanca. Altura 42 m."""
+    P = L.Pieza('torre_control'); n = 48
+    # plataforma de hormigón y pie acampanado: radio 6.2 m en el suelo, 3.6 m a 14 m de altura
+    P.lathe('hormigon', [(7.4, -1.5), (7.4, .6), (6.9, .9)], n=n)
+    P.disco('hormigon', (0, .9, 0), 6.9, n=n, up=True)
+    def r_fuste(y): return 3.6 + 2.6 * math.exp(-max(0.0, y - .9) / 5.0)
+    prof = [(r_fuste(y), y) for y in (.9, 2.0, 3.5, 5.5, 8.0, 11.0, 14.0, 18.0, 24.0, 30.0)]
+    P.lathe('panel', prof, n=n, rf=lambda a: 1 + .045 * math.cos(12 * a))      # fuste estriado
+    # anillo de cristal entre el fuste y la cabeza
+    P.lathe('fachada', [(3.75, 30.2), (3.75, 33.0)], n=n, rf=lambda a: 1 + .045 * math.cos(12 * a))
+    for y in (30.9, 31.6, 32.3):                                                  # juntas de planta en el cristal
+        P.lathe('metal', [(3.8, y), (3.85, y), (3.85, y + .08), (3.8, y + .08)], n=n)
+    # cabeza en disco: faldón, banda de cristal y tejado
+    loft_perfiles(P, 'panel', [(30.0, superelipse(6.2, 6.2, p=2, n=48)), (31.0, superelipse(7.3, 7.3, p=2, n=48))])
+    loft_perfiles(P, 'fachada', [(31.0, superelipse(7.3, 7.3, p=2, n=48)), (33.2, superelipse(7.3, 7.3, p=2, n=48))])
+    loft_perfiles(P, 'panel', [(33.2, superelipse(8.2, 8.2, p=2, n=48)), (34.0, superelipse(8.2, 8.2, p=2, n=48))])
+    P.disco('panel', (0, 34.0, 0), 8.2, n=48, up=True)
+    loft_perfiles(P, 'panel', [(34.0, superelipse(5.0, 5.0, p=2, n=48)), (35.0, superelipse(3.4, 3.4, p=2, n=48))])
+    P.disco('panel', (0, 35.0, 0), 3.4, n=32, up=True)
+    # antena y radar
+    P.tubo('metal', [(0, 35.0, 0), (0, 42.0, 0)], lambda t: .14 * (1 - t) + .05, n=6)
+    P.tubo('metal', [(2.2, 35.0, 1.0), (2.2, 38.0, 1.0)], .06, n=5)
+    P.tubo('metal', [(-1.8, 35.0, -1.6), (-1.8, 37.0, -1.6)], .06, n=5)
+    P.lathe('metal', [(1.6, 36.0), (2.5, 37.6), (1.6, 37.9)], n=20, cx=-3.5, cz=3.0)
     P.monton_nieve((4.0, 0.0, -5.0), 2.6, 2.0, .9, n=8)
     return P
 
@@ -334,49 +418,46 @@ def torre_control():
 # ---------------- módulos polares sobre pilotes ----------------
 
 def modulo(nombre, Lg, An, pilotes, seed):
+    """Módulo polar cerrado: cuerpo blanco redondeado de 3 m (de 1.1 a 4.1 m: la franja de unión de la pasarela),
+    techo con nieve, banda cálida discreta, ventanas, patas grises de 1.1 m con zapata y escalera en +Z."""
     P = L.Pieza(nombre); rnd = random.Random(seed)
-    yb, yt = 3.0, 6.0
-    C = lambda a, b: contorno_cerrado(P.rect_redondeado(a, b, .7, seg=3))
-    # prisma con aristas achaflanadas y bisel (contorno interior en los remates)
-    loft_perfiles(P, 'panel', [(yb, C(Lg / 2 - .12, An / 2 - .12)), (yb + .12, C(Lg / 2, An / 2)),
-                              (yt - .12, C(Lg / 2, An / 2)), (yt, C(Lg / 2 - .12, An / 2 - .12))])
-    # marco saliente de la fachada corta
-    for sx in (-1, 1):
-        P.caja('panel', (sx * (Lg / 2 + .08), (yb + yt) / 2, 0), (.16, yt - yb - .4, An * .72))
-    # gran ventanal cálido en los extremos
-    for sx in (-1, 1):
-        P.quad('ventana', (sx * (Lg / 2 + .02), yb + .8, -An * .32), (sx * (Lg / 2 + .02), yb + .8, An * .32),
-               (sx * (Lg / 2 + .02), yt - .8, An * .32), (sx * (Lg / 2 + .02), yt - .8, -An * .32))
-    # lados largos: banda de ventanas cálidas grandes con parteluces de panel cada 2 m
+    yb, yt = 1.1, 4.1
+    R = lambda a, b, off=0.0, r=.7: P.rect_redondeado(a + off, b + off, r, seg=3)
+    P.prisma('panel', R(Lg / 2, An / 2), yb, yt)                              # cuerpo cerrado con tapas
+    # línea naranja fina alrededor del cuerpo, bajo el alero
+    P.prisma('naranja', R(Lg / 2, An / 2, .02), 3.5, 3.56)
+
+    def vano(m, x0, x1, y0, y1, z):
+        """rectángulo plano en un costado (z constante); la normal sale hacia fuera según el signo de z"""
+        pts = [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+        P.quad(m, *(pts if z > 0 else pts[::-1]))
+    # seis ventanas pequeñas con marco oscuro por costado; solo dos encendidas, el resto a oscuras
+    k = 6; ENCENDIDAS = (1, 4)
     for sz in (-1, 1):
-        P.quad('ventana', (-Lg / 2 + 1.0, yb + .9, sz * (An / 2 + .02)), (Lg / 2 - 1.0, yb + .9, sz * (An / 2 + .02)),
-               (Lg / 2 - 1.0, yt - .9, sz * (An / 2 + .02)), (-Lg / 2 + 1.0, yt - .9, sz * (An / 2 + .02)))
-        k = int(Lg / 2.0)
-        for i in range(k + 1):
-            x = -Lg / 2 + 1.0 + i * (Lg - 2.0) / k
-            P.caja('panel', (x, (yb + yt) / 2, sz * (An / 2 + .07)), (.18, yt - yb - 1.8, .16))
-    # franja azul marino bajo el alero, por encima de las ventanas
-    loft_perfiles(P, 'metal_osc', [(5.3, C(Lg / 2 + .03, An / 2 + .03)), (5.55, C(Lg / 2 + .03, An / 2 + .03))])
-    # equipos de techo y pretil
-    loft_perfiles(P, 'panel', [(yt, C(Lg / 2 - .1, An / 2 - .1)), (yt + .3, C(Lg / 2 - .1, An / 2 - .1))])
-    P.caja('metal', (Lg * .22, yt + .9, -An * .18), (1.8, 1.1, 1.4))  # climatizador
-    P.cilindro('metal', (-Lg * .18, yt + .3, An * .2), .25, 1.2, n=8)
-    P.monton_nieve((0.0, yt + .3, 0.0), 2.4, 1.6, .25, n=8)
-    # seis pilotes telescópicos: dos diámetros, collarín y zapata
+        for i in range(k):
+            x = -Lg / 2 + 1.6 + i * (Lg - 3.2) / (k - 1)
+            vano('metal_osc', x - .6, x + .6, 1.85, 3.25, sz * (An / 2 + .02))                  # marco oscuro
+            vano('ventana' if i in ENCENDIDAS else 'metal_osc', x - .4, x + .4, 2.05, 3.05, sz * (An / 2 + .035))
+    # techo blanco con nieve encima y equipos
+    P.prisma('panel', R(Lg / 2 + .2, An / 2 + .2, 0.0, .8), yt, yt + .25)
+    P.prisma('nieve', R(Lg / 2 + .05, An / 2 + .05, 0.0, .75), yt + .25, yt + .45)
+    for k in range(5):
+        P.monton_nieve((-Lg * .32 + k * Lg * .16, yt + .45, rnd.uniform(-An * .2, An * .2)), .9, .7, .25, n=8)
+    P.caja('metal', (Lg * .2, yt + .9, -An * .18), (1.8, .9, 1.4))            # climatizador
+    P.cilindro('metal', (-Lg * .18, yt + .45, An * .2), .25, 1.0, n=8)       # chimenea
+    # pilotes grises de 1.1 m con zapata de hormigón
     for k in range(pilotes):
-        x = -Lg / 2 + 1.6 + k * (Lg - 3.2) / (pilotes - 1); z = (An / 2 - 1.1) if k % 2 == 0 else (-An / 2 + 1.1)
-        P.cilindro('metal', (x, -1.2, z), .3, 2.6, n=10, tapa=False)
-        P.cilindro('metal', (x, 1.4, z), .2, yb - 1.4, n=8, tapa=False)
-        P.lathe('metal_osc', [(.36, 1.36), (.36, 1.5), (.25, 1.5), (.25, 1.36)], n=10, cx=x, cz=z)
-        P.lathe('hormigon', [(.85, -1.5), (.85, -1.2), (.45, -1.1), (0, -1.1)], n=12, cx=x, cz=z)
-    # escalera con barandilla en +Z
-    zb = An / 2 + .9
-    for i in range(11):
-        y = .25 + i * .25; P.caja('metal', (0, y, zb + i * .25 * .8), (2.0, .08, .26))
+        x = -Lg / 2 + 1.6 + k * (Lg - 3.2) / (pilotes - 1); z = (An / 2 - 1.0) if k % 2 == 0 else (-An / 2 + 1.0)
+        P.lathe('hormigon', [(.55, 0.0), (.55, .22), (.4, .25), (0.0, .25)], n=10, cx=x, cz=z)
+        P.cilindro('metal', (x, .2, z), .16, yb - .15, n=8, tapa=False)
+    # escalera de cuatro peldaños en +Z, con barandilla
+    zb = An / 2 + .2
+    for i in range(4):
+        h = yb * (i + 1) / 4; z = zb + (3 - i) * .35
+        P.caja('hormigon', (0, h / 2, z), (2.0, h, .35))
     for sx in (-1, 1):
-        P.tubo('metal', [(sx * 1.05, 0.0, zb), (sx * 1.05, yb, zb)], .05, n=5)
-        P.tubo('metal', [(sx * 1.05, yb + .9, zb + .9), (sx * 1.05, yb + .9, zb - .3)], .04, n=4)
-    P.tubo('metal', [(-1.05, yb + .9, zb - .2), (1.05, yb + .9, zb - .2)], .04, n=4)
+        P.tubo('metal', [(sx * 1.0, .0, zb + 1.2), (sx * 1.0, yb + .9, zb + .2)], .04, n=4)
+    P.tubo('metal', [(-1.0, yb + .9, zb + .2), (1.0, yb + .9, zb + .2)], .04, n=4)
     return P
 
 
@@ -391,24 +472,27 @@ def modulo_b():
 # ---------------- pasarela tubular aislada ----------------
 
 def pasarela():
+    """Tubo cerrado blanco de 10 m entre módulos. Su eje está a 2.6 m, la misma franja de unión que el cuerpo del
+    módulo (1.1 a 4.1 m), y se apoya en tres patas de 1.1 m con zapata."""
     P = L.Pieza('pasarela'); n = 18
-    yc, r = 4.5, 1.5
-    # tubo cilíndrico aislado de 10 m con costillas cada 1 m y ventanillas
-    P.tubo('panel', [(-5.0, yc, 0), (5.0, yc, 0)], r, n=n, tapa=True)
-    for i in range(11):
+    yc, r = 2.6, 1.5
+    P.tubo('panel', [(-5.0, yc, 0), (5.0, yc, 0)], r, n=n)                   # tubo de 10 m
+    for x in (-5.0, 5.0):                                                    # tapas de los extremos (plano YZ)
+        ring = [(x, yc + math.cos(k / n * TAU) * r, math.sin(k / n * TAU) * r) for k in range(n)]
+        for k in range(n):
+            P.tri('panel', (x, yc, 0.0), ring[k], ring[(k + 1) % n])
+    for i in range(11):                                                      # anillos de unión cada metro
         x = -5 + i
         P.tubo('metal', [(x - .04, yc, 0), (x + .04, yc, 0)], r + .06, n=n)
-    for i in range(10):
+    for i in range(10):                                                      # ventanas cálidas a ambos lados
         xc = -4.5 + i
-        for sz in (1, -1):   # ventanillas a ambos lados del tubo
+        for sz in (1, -1):
             zf = sz * (r + .02)
             P.quad('ventana', (xc - .22, yc - .25, zf), (xc + .22, yc - .25, zf), (xc + .22, yc + .25, zf), (xc - .22, yc + .25, zf))
-    # horquillas en los extremos y en el centro
-    for x in (-4.2, 0.0, 4.2):
-        P.tubo('metal', [(x, 0.0, -.9), (x, yc - r + .05, 0)], .11, n=5)
-        P.tubo('metal', [(x, 0.0, .9), (x, yc - r + .05, 0)], .11, n=5)
-        P.lathe('hormigon', [(.7, -1.5), (.7, -1.2), (.4, -1.1), (0, -1.1)], n=10, cx=x, cz=0)
-    P.monton_nieve((-2.0, yc + r * .7, 0), .7, .6, .2, n=8)
+    for x in (-4.0, 0.0, 4.0):                                               # patas cortas con zapata
+        P.lathe('hormigon', [(.5, 0.0), (.5, .2), (.3, .25), (0.0, .25)], n=10, cx=x, cz=0)
+        P.cilindro('metal', (x, .2, 0.0), .18, yc - r - .2 + .05, n=8, tapa=False)
+    P.monton_nieve((-2.0, yc + r, 0), .7, .6, .2, n=8)
     return P
 
 

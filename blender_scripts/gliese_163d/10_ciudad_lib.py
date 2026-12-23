@@ -9,18 +9,20 @@ Cada pieza se acumula por material (nombres exactos del contrato) y se exporta a
 - Un objeto (malla) por material y por modelo.
 Método de 02_arquitectura.py (gliese_trozo), adaptado a material por malla y a COLOR_0.B.
 """
-import bpy, math, random, json, os, sys
+import bpy, bmesh, math, random, json, os, sys
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 MATS = ['nieve', 'roca', 'hielo', 'panel', 'metal', 'metal_osc', 'hormigon', 'vidrio',
-        'ventana', 'luz', 'luz_azul', 'jardin', 'conifera', 'corteza', 'escarcha', 'fachada']
+        'ventana', 'luz', 'luz_azul', 'jardin', 'conifera', 'corteza', 'escarcha', 'fachada', 'naranja']
 # 1 repetición de fachada = 6 m (torres, bloques y barrio)
 UVM = {'fachada': 1 / 6, 'nieve': .25, 'roca': .12, 'hielo': .10, 'panel': .20, 'metal': .5, 'metal_osc': .5,
        'hormigon': .25, 'jardin': .3, 'conifera': .3, 'corteza': .5, 'escarcha': .3}
 VEG = ('jardin', 'conifera', 'escarcha')
 TAU = math.tau
+# 'caja' (proyección por eje dominante) o 'constante' (escala de textura igual en muros y cubiertas)
+UV_MODO = 'constante'   # las piezas de la ciudad usan la misma escala en muros y cubiertas
 
 
 def ico(sub):
@@ -217,6 +219,14 @@ def _limpia():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+def _uv_constante(p, n, sc):
+    """cubiertas casi horizontales: planar XY; muros y pendientes: distancia horizontal y altura (Z de Blender)"""
+    if abs(n[2]) >= .9: return (p[0] * sc, p[1] * sc)
+    l = math.hypot(n[0], n[1]) or 1.0
+    hx, hy = -n[1] / l, n[0] / l
+    return ((p[0] * hx + p[1] * hy) * sc, p[2] * sc)
+
+
 def exporta(pieza, out_dir, rayos=24, semilla=3):
     """Escribe out_dir/<name>.glb con materiales por nombre, UV de caja y COLOR_0 (AO, flex, nieve)."""
     _limpia()
@@ -242,7 +252,10 @@ def exporta(pieza, out_dir, rayos=24, semilla=3):
                 idx.append(vid[key])
             if len(set(idx)) == 3: faces.append(idx)
         me = bpy.data.meshes.new(mn); me.from_pydata(co, [], faces); me.update()
-        # normales por vértice (área ponderada) y UV de caja
+        # el orden de los triángulos no es coherente (lathe, grid y tubo salen hacia dentro): se recalculan
+        # las normales hacia fuera; sin esto las cubiertas y el cristal se ven negros y los muros invertidos
+        bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:]); bm.to_mesh(me); bm.free()
+        # normales por vértice (área ponderada) y UV
         N = np.zeros((len(co), 3))
         uv = me.uv_layers.new(name='UVMap')
         sc = UVM.get(mn, .25)
@@ -250,9 +263,15 @@ def exporta(pieza, out_dir, rayos=24, semilla=3):
             n = poly.normal; ax = max(range(3), key=lambda i: abs(n[i])); a_, b_ = [i for i in range(3) if i != ax]
             for li, vi in zip(range(poly.loop_start, poly.loop_start + poly.loop_total), poly.vertices):
                 c_ = me.vertices[vi].co
-                uv.data[li].uv = (c_[a_] * sc, c_[b_] * sc)
+                if UV_MODO != 'constante':
+                    uv.data[li].uv = (c_[a_] * sc, c_[b_] * sc)
                 N[vi] += np.array(n) * poly.area
         ln = np.linalg.norm(N, axis=1); ln[ln == 0] = 1; N /= ln[:, None]
+        if UV_MODO == 'constante':
+            # UV según la normal media del vértice: las caras que lo comparten coinciden y el exportador no duplica vértices
+            for poly in me.polygons:
+                for li, vi in zip(range(poly.loop_start, poly.loop_start + poly.loop_total), poly.vertices):
+                    uv.data[li].uv = _uv_constante(me.vertices[vi].co, N[vi], sc)
         colores = np.zeros((len(co), 4)); colores[:, 3] = 1
         for vi, (p, n) in enumerate(zip(co, N)):
             ao = 1.0; hit = 0.0
@@ -273,9 +292,11 @@ def exporta(pieza, out_dir, rayos=24, semilla=3):
                 flex = min(1, max(0, p[2] / pieza.flexmax)) ** 1.2
             else:
                 flex = 0.0
+            # la nieve de tejados y montones no se oscurece por los equipos cercanos (salía negra en el juego)
+            if mn == 'nieve': ao = max(ao, .7)
             colores[vi, :3] = (ao, flex, nieve)
         # nota: en Blender Z es la altura (n[2] = y de SPEC)
-        if mn == 'jardin': colores[:, 0] *= .55   # verde oscuro y denso: la oclusión del jardín oscurece el atlas
+        if mn == 'jardin': colores[:, 0] *= .9    # el jardín debe verse verde vivo: la oclusión no lo apaga (antes .55)
         c = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
         c.data.foreach_set('color', colores.astype('f4').ravel())
         for p in me.polygons: p.use_smooth = mn not in ('vidrio', 'ventana', 'luz', 'luz_azul')

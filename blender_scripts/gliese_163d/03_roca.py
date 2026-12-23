@@ -26,60 +26,80 @@ def roca(nombre, asset, altura, tris):
     L.construir(nombre, [o], {'roca': .12}, tris + 100, nieve=nieve_roca, ao_kw=dict(radio=2.5, rayos=32, suelo=.15))
     return L.verificar(nombre)
 
-def acantilado():
-    """Acantilado estratificado de 30 x 27.3 m: capas de 1.2-3 m con repisas que sobresalen, grietas verticales
-    y nieve solo en las caras superiores de cada repisa. Campo de profundidad sobre rejilla (no macizo liso):
-    el frente lleva la forma, la cara trasera es plana y se cierra con los laterales."""
-    import random
-    import bmesh                                          # solo disponible con bpy cargado
-    L.escena_nueva()
-    ANCHO, ALTO, PROF = 30.0, 27.3, 8.0
-    NX, NY = 50, 45                                       # rejilla frontal: 0.6 m x 0.6 m, ~4500 tris
-    rng = random.Random(7)
-    lim = [0.0]
-    while lim[-1] < ALTO: lim.append(lim[-1] + rng.uniform(1.2, 3.0))
-    lim[-1] = ALTO
-    prot = [rng.uniform(0.3, 1.6) for _ in range(len(lim) - 1)]   # cuanto sobresale cada capa
+def nieve_penasco(p, n):
+    """Nieve en lo que mira al cielo, más arriba del pie; el borde se rompe con ruido para no ser una capa lisa."""
+    arriba = L.suave(-.05, .35, n.y)                      # repisas y crestas casi horizontales también cuentan
+    alto = L.suave(0.0, 1.5, p.y)
+    return arriba * alto * (.8 + .3 * noise.noise(Vector((p.x * .45, p.y * .45, p.z * .45))))
 
-    def frente(x, y):
-        y = min(y, ALTO - 1e-6)                                      # la fila superior cae justo en el limite
-        i = next(k for k in range(len(lim) - 1) if lim[k + 1] > y)
-        t = (y - lim[i]) / (lim[i + 1] - lim[i])
-        z = prot[i] * (0.25 + 0.75 * t * t)                          # cada capa se abulta hacia arriba y corta en la repisa
-        z += 0.22 * noise.noise(Vector((x * 0.6, y * 1.1, 1.7)))     # relieve irregular de la cara
-        z += 0.10 * noise.noise(Vector((x * 2.2, y * 2.6, 5.3)))     # desconchones finos
-        g = abs(noise.noise(Vector((x * 1.4, 4.3, y * 0.05))))       # grietas casi verticales
-        if g < 0.08: z -= 0.9 * (1 - g / 0.08)
+def acantilado():
+    """Peñasco de cresta de unos 33 x 28 m. Malla estructurada (sin voxel: el remallado dejaba triángulos
+    astillados): la cresta es el perfil de picos y collados sobre x; la cara frontal tiene repisas que se retiran
+    hacia arriba, así cada repisa queda mirando al cielo y recibe nieve; laterales en talud hasta el suelo;
+    trasera y base cerradas. Cada pieza se orienta hacia su normal esperada (hacia fuera).
+    Antes salía negro porque la mitad de las caras tenían la normal hacia dentro y el AO medio era bajo."""
+    import math
+    import numpy as np
+    L.escena_nueva()
+    CRESTA = [(-14.0, 7.0), (-11.0, 16.0), (-8.0, 13.0), (-5.0, 22.0), (-2.0, 15.0), (1.0, 24.0),
+              (4.0, 14.0), (7.0, 20.0), (10.0, 12.0), (13.0, 8.0)]
+    NX, NY, KZ, KZT = 50, 24, 4, 4                        # ~0.56 m por columna y ~1.1 m por fila: 4 filas por repisa
+    ZB = -10.0                                            # cara trasera: la meseta de arriba es ancha y queda casi plana
+    xs = [-14.0 + 28.0 * i / NX for i in range(NX + 1)]   # ancho de cresta 28 m; la base se ensancha hasta ~36 m
+
+    def cresta(x):                                        # picos y collados con curva suave (no pirámides) y temblor fino
+        for (xa, ha), (xb, hb) in zip(CRESTA[:-1], CRESTA[1:]):
+            if xa <= x <= xb:
+                w = (1 - math.cos(math.pi * (x - xa) / (xb - xa))) / 2
+                return ha + (hb - ha) * w + 1.0 * noise.noise(Vector((x * .9, 1.3, 0.0)))
+        return CRESTA[0][1] if x < 0 else CRESTA[-1][1]
+    T = [max(6.0, cresta(x)) for x in xs]
+    TB = [.75 * t for t in T]                             # la trasera baja en talud: la cresta no queda como una mesa
+
+    def frente_z(x, y):
+        f = (y / 4.2 + .25 * noise.noise(Vector((x * .15, y * .05, 2.2)))) % 1.0
+        z = 1.0 + 2.4 * (1 - f)                           # cada capa: talud que se retira hacia arriba (mira al cielo) y labio que sobresale
+        z += .45 * noise.noise(Vector((x * .22, y * .08, 5.1)))
+        z -= .9 * max(0.0, 1 - abs(noise.noise(Vector((x * .45, 4.3, y * .05)))) / .10)   # grietas verticales
+        z += .12 * noise.noise(Vector((x * 1.1, y * 1.1, 3.3)))                           # grano fino
         return z
 
-    xs = [-ANCHO / 2 + i * ANCHO / NX for i in range(NX + 1)]
-    ys = [j * ALTO / NY for j in range(NY + 1)]
-    verts = [(x, y, frente(x, y)) for x in xs for y in ys]
-    idx = lambda i, j: i * (NY + 1) + j
-    caras = []
-    for i in range(NX):
-        for j in range(NY):
-            caras.append([idx(i, j), idx(i + 1, j), idx(i + 1, j + 1), idx(i, j + 1)])
-    # borde en orden: columna izquierda, fila superior, columna derecha, fila inferior
-    bucle = [idx(0, j) for j in range(NY + 1)] + [idx(i, NY) for i in range(1, NX + 1)] \
-        + [idx(NX, j) for j in range(NY - 1, -1, -1)] + [idx(i, 0) for i in range(NX - 1, 0, -1)]
-    n = len(bucle)
-    base = len(verts)
-    verts += [(verts[b][0], verts[b][1], -PROF) for b in bucle]   # cara trasera plana
-    for k in range(n):
-        a, b = bucle[k], bucle[(k + 1) % n]
-        caras.append([a, b, base + (k + 1) % n, base + k])
-    caras.append([base + k for k in range(n)][::-1])               # trasera (ngon, plano)
-    o = L.malla_glTF('acantilado_roca', verts, caras, 'roca')
-    me = o.data
-    bm = bmesh.new(); bm.from_mesh(me)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
-    bm.to_mesh(me); bm.free()
-    for p in me.polygons: p.use_smooth = True
+    def ensanche(i, j): return xs[i] * (1 + .3 * (1 - j / NY))     # la base se ensancha: los flancos quedan en talud y miran arriba
+    def pf(i, j): y = T[i] * j / NY; x = ensanche(i, j); return (x, y, frente_z(x, y))
+    def pb(i, j): y = TB[i] * j / NY; x = ensanche(i, j); return (x, y, ZB + .35 * noise.noise(Vector((x * .3, y * .2, 7.0))))
+    def lerp(a, b, t): return tuple(a[c] + (b[c] - a[c]) * t for c in range(3))
+
+    piezas = []   # (cuadriláteros, normal esperada hacia fuera)
+    piezas.append(([[pf(i, j), pf(i + 1, j), pf(i + 1, j + 1), pf(i, j + 1)] for i in range(NX) for j in range(NY)], (0, 0, 1)))
+    piezas.append(([[pb(i, j), pb(i + 1, j), pb(i + 1, j + 1), pb(i, j + 1)] for i in range(NX) for j in range(NY)], (0, 0, -1)))
+    c = lambda i, k: lerp(pf(i, NY), pb(i, NY), k / KZT)
+    piezas.append(([[c(i, k), c(i + 1, k), c(i + 1, k + 1), c(i, k + 1)] for i in range(NX) for k in range(KZT)], (0, 1, 0)))
+    b = lambda i, k: lerp(pf(i, 0), pb(i, 0), k / KZ)
+    piezas.append(([[b(i, k), b(i + 1, k), b(i + 1, k + 1), b(i, k + 1)] for i in range(NX) for k in range(KZ)], (0, -1, 0)))
+    for i, sg in ((0, -1), (NX, 1)):                      # laterales en talud, de la cresta al suelo
+        s = lambda j, k, i=i: lerp(pf(i, j), pb(i, j), k / KZ)
+        piezas.append(([[s(j, k), s(j + 1, k), s(j + 1, k + 1), s(j, k + 1)] for j in range(NY) for k in range(KZ)],
+                       (sg, 0, 0)))
+
+    V, F = [], []
+    indice = {}
+    def vid(p):
+        key = tuple(round(v, 5) for v in p)
+        if key not in indice: indice[key] = len(V); V.append(key)
+        return indice[key]
+    for quads, esperada in piezas:
+        s = np.zeros(3)
+        for q in quads: s += np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0]))
+        if np.dot(s, esperada) < 0: quads = [q[::-1] for q in quads]         # cada pieza hacia fuera
+        for q in quads:
+            a, bb, cc, d = (vid(p) for p in q)
+            F.append((a, bb, cc)); F.append((a, cc, d))
+    o = L.malla_glTF('acantilado_roca', V, F, 'roca')
+    for p in o.data.polygons: p.use_smooth = True
     L.centrar_base(o)
-    L.construir('acantilado_roca', [o], {'roca': .12}, 9600, nieve=lambda p, n: L.suave(.5, .95, n.y) * .9,
-                ao_kw=dict(radio=6.0, rayos=28, suelo=.2))
+    L.construir('acantilado_roca', [o], {'roca': .12}, 6400, nieve=nieve_penasco, ao_kw=dict(radio=6.0, rayos=28, suelo=.3))
     return L.verificar('acantilado_roca')
+
 
 if __name__ == '__main__':
     for n in (sys.argv[1:] or ['roca_a', 'roca_b', 'roca_c', 'roca_d', 'acantilado_roca']):
