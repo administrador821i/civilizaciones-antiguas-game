@@ -214,14 +214,14 @@
         if (fase === "cruce") {
           var k = tecla(), lado = k("a", "arrowleft") - k("d", "arrowright"); giro += (lado * 0.5 - giro) * Math.min(1, dt * 2.5); guino = lim(guino - lado * dt * 0.12, -0.3, 0.3);
           if (++cuadro === 3) { var r = c.construir(); W = r.mundo; nave = r.nave; raiz = r.raiz; humo = crearHumo(THREE); raiz.add(humo.malla); eu.set(0, yaw, 0); ponerNave(); camara(0.016); S.surfPos.copy(pos); return; } // el planeta se monta por tramos detrás del cruce
-          var listo = W && (W.listo() || W.fallo()); p = Math.min(p + dt / CRUCE_MIN, listo ? 1 : 0.86);
+          var listo = W && (W.listo() || W.fallo()); p = Math.min(p + dt / CRUCE_MIN * (listo || p < 0.86 ? 1 : 0.15), listo ? 1 : 0.97); // sigue bajando mientras se monta, sin quedarse quieta
           if (W) { cam.position.copy(camP); cam.lookAt(mira); }
           var km = 0.3 + 118 * Math.pow(1 - Math.min(p, 0.97) / 0.97, 2.6);
           dom.vrHud.innerHTML = (p < 0.12 ? "APROXIMACIÓN A " : p < 0.60 ? "ENTRADA EN LA ATMÓSFERA · " : "ATRAVESANDO LAS NUBES · ") + "<b>" + c.nombre.toUpperCase() + "</b> · ALTURA " + (km >= 10 ? Math.round(km) : km.toFixed(1)) + " km" + (p >= 0.86 && !listo ? " · buscando un claro " + Math.round(100 * (W && W.avance ? W.avance() : 0)) + " %" : "");
-          velar(suave(0.94, 1, p)); if (p >= 1 && listo) entrar();
+          if (p >= 1 && listo) entrar(); // sin fundido: la bajada sigue sin corte
           return;
         }
-        if (velo > 0) { velo = Math.max(0, velo - dt / 2.2); velar(velo * velo); }
+        if (velo > 0) velo = Math.max(0, velo - dt / 2.2);
         if (fase === "vuelo") volar(dt);
         else if (fase === "posada") {
           a.set(-Math.sin(yaw), 0, -Math.cos(yaw)); var delante = -(a.x * normal.x + a.z * normal.z) / normal.y, de = (Math.cos(yaw) * normal.x - Math.sin(yaw) * normal.z) / normal.y, s = Math.min(1, dt * 5);
