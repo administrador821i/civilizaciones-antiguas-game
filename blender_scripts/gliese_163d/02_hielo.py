@@ -71,7 +71,7 @@ def unir_piezas(piezas):
             F.append((a, b, c)); F.append((a, c, d))
     return V, F
 
-def muro_glaciar(nombre, seed, tris=6400):
+def muro_glaciar(nombre, seed, tris=2600):
     """Pared de glaciar: 63 m de ancho (x), de y=-6 a unos 36 m, 25 m de fondo (z), frente hacia +z y origen en el centro del frente.
     Caras planas de fractura (celdas de Voronoi alargadas, cada una con su plano), entrantes y salientes, pie más
     adelantado que la cornisa, grietas que serpentean y una tapa de placas de nieve rotas junto al borde."""
