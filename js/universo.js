@@ -1334,17 +1334,19 @@
     });
 
     if (parkedMode) {
+      g.userData.tren = [];
       [[0, -1.35], [-0.95, 0.92], [0.95, 0.92]].forEach(function (lp) {
         var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.78, 8), titanMat);
         leg.position.set(lp[0], -0.48, lp[1]); g.add(leg);
         var foot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.08, 10), goldMat);
         foot.position.set(lp[0], -0.84, lp[1]); g.add(foot);
+        g.userData.tren.push(leg, foot);
       });
       var padRing = new THREE.Mesh(
         new THREE.RingGeometry(2.45, 2.68, 44),
         new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0.78 })
       );
-      padRing.rotation.x = -Math.PI / 2; padRing.position.y = -0.86; g.add(padRing);
+      padRing.rotation.x = -Math.PI / 2; padRing.position.y = -0.86; g.add(padRing); g.userData.anillo = padRing;
     }
 
     var shipLight = new THREE.PointLight(0x38bdf8, 2.8, 18, 1.5);
@@ -1513,6 +1515,7 @@
   var renderer = null, camera = null, scene = null;
   var composer = null, bloomPass = null, pmremGen = null, envTexSpace = null, envTexUtopia = null;
   var worldRoot = null, spaceShip = null, shipDocked = null;
+  var vuelo = null; // llegada pilotada (vuelo_planeta.js) en los planetas que la tienen
   var animData = {
     starShaders: [],
     planetShaders: [],
@@ -1628,6 +1631,7 @@
       "#uni-prox kbd{background:#5eead4;color:#04201a;padding:2px 7px;border-radius:6px;font-weight:900;}",
       "#uni-reticle{position:absolute;left:50%;top:50%;width:42px;height:42px;transform:translate(-50%,-50%);border:1.5px solid rgba(94,234,212,0.55);border-radius:50%;pointer-events:none;z-index:6;display:none;}",
       "#uni-reticle.show{display:block;}",
+      ".uni-volando #uni-reticle,.uni-volando #pg-hud,.uni-volando #pg-banner{display:none!important;}", // la nave tiene su propio panel
       "#uni-reticle::before,#uni-reticle::after{content:'';position:absolute;background:rgba(94,234,212,0.75);}",
       "#uni-reticle::before{left:50%;top:-7px;width:2px;height:10px;transform:translateX(-50%);}",
       "#uni-reticle::after{top:50%;left:-7px;height:2px;width:10px;transform:translateY(-50%);}",
@@ -2224,7 +2228,15 @@
     scene.fog = null;
     scene.background = new THREE.Color(0x000103);
     if (envTexSpace) scene.environment = envTexSpace;
+    if (composer) composer.passes.slice().forEach(function (q) { if (q.quitar) q.quitar(); }); // pases propios de un planeta
     if (composer) [composer.renderTarget1, composer.renderTarget2].forEach(function (r) { if (r.samples) { r.samples = 0; r.dispose(); } });
+    if (composer) composer.passes.forEach(function (q) { // un planeta puede haber añadido suavizado de bordes a la salida
+      var m = q.material; if (m && m.userData.original) { m.fragmentShader = m.userData.original; delete m.userData.original; delete m.uniforms.uPx; delete m.uniforms.tAm; delete m.uniforms.uAm; m.needsUpdate = true; }
+    });
+    if (renderer) { // un planeta puede haber bajado la resolución para ganar fluidez
+      var pr = Math.min(window.devicePixelRatio || 1, 1.5);
+      if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); if (composer) composer.setPixelRatio(pr); }
+    }
     dom.canvas.style.filter = ""; // un planeta puede haber puesto el suyo (ajustarEscena)
     if (renderer) renderer.toneMappingExposure = 0.88;
     if (bloomPass) { bloomPass.strength = 0.06; bloomPass.radius = 0.24; bloomPass.threshold = 1.48; }
@@ -2385,6 +2397,7 @@
     if (renderer) renderer.toneMappingExposure = 0.74;
     if (bloomPass) { bloomPass.strength = 0.03; bloomPass.threshold = 1.65; }
     var sys = getSelectedSystem();
+    if (window.GlieseTrozo && sys.planets.some(function (p) { return p.id === "gliese-667-c-c"; })) setTimeout(function () { window.GlieseTrozo.precargar(THREE); }, 1200);
     var gal = getSelectedGalaxy();
     worldRoot.add(createStarfield(3000, 520, 2400, 1.55));
 
@@ -2841,7 +2854,7 @@
   }
 
   function toggleSurfFlightMode(forceVal) {
-    if (state.scale !== "surface") return;
+    if (state.scale !== "surface" || vuelo) return;
     var pCur = getSelectedPlanet();
     if (pCur && pCur.gasGiant) return;
     state.surfFlightMode = (forceVal != null) ? !!forceVal : !state.surfFlightMode;
@@ -3241,7 +3254,7 @@
       addTag("HORIZONTE-I EN CRUCERO DE NUBES<small>[ESPACIO/Q] SUMERGIRSE EN CAPAS DE PRESIÓN · [E] ÓRBITA</small>", "gold", shipDocked, 3.8, function () { setScale("system"); });
       state.surfPos.set(0, 4.0, 14);
     } else {
-      var SEG = 152;
+      var SEG = isGliese ? 2 : 152; // Gliese trae su propio suelo: este queda oculto
       var geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); geo.rotateX(-Math.PI / 2);
       var pa = geo.attributes.position, cols = new Float32Array(pa.count * 3);
       var cOcean = isProxima
@@ -3442,7 +3455,7 @@
         shipDocked.position.set(0, sy + 1.8, 0);
       }
       worldRoot.add(shipDocked);
-      addTag("NAVE HORIZONTE-I<small>ACÉRCATE Y PULSA [E] PARA DESPEGAR</small>", "gold", shipDocked, 3.6, function () { setScale("system"); });
+      if (!vuelo) addTag("NAVE HORIZONTE-I<small>ACÉRCATE Y PULSA [E] PARA DESPEGAR</small>", "gold", shipDocked, 3.6, function () { setScale("system"); });
       if (isGliese) {
         state.surfPos.set(8.0, sy + 2.0, 64.0);
       } else if (isProxima) {
@@ -3505,13 +3518,14 @@
           // Un planeta puede traer su propia luz y cielo (hoy solo el trozo de prueba de Gliese 667 C c)
           if (civGrp.userData && typeof civGrp.userData.ajustarEscena === "function" && surfMesh) {
             civGrp.userData.ajustarEscena({
-              scene: scene, renderer: renderer, composer: composer, bloomPass: bloomPass, worldRoot: worldRoot,
+              scene: scene, camera: camera, renderer: renderer, composer: composer, bloomPass: bloomPass, worldRoot: worldRoot,
               skyMesh: skyMesh, skyStars: skyStars, sun: sunL1, sunDir: d1, hemi: hemiL, surfMesh: surfMesh,
               vigente: function () { return civGrp.parent === worldRoot; }
             });
           }
           if (civGrp.userData && typeof civGrp.userData.update === "function") {
             animData.civUpdate = civGrp.userData.update;
+            animData.mundo = civGrp.userData;
           }
           if (civGrp.userData && typeof civGrp.userData.getWalkHeight === "function") {
             animData.getWalkHeight = civGrp.userData.getWalkHeight;
@@ -3598,8 +3612,33 @@
     }
   }
 
+  function esPilotable(p) { return !!(p && window.VueloPlaneta && window.VueloPlaneta.PLANETAS[p.id]); }
+  function cerrarVuelo() { if (vuelo) { vuelo.cerrar(); vuelo = null; } }
+
+  /** cruce de la atmósfera y vuelo hasta el suelo a los mandos del jugador */
+  function iniciarVuelo(planet) {
+    cerrarVuelo();
+    state.galaxyId = planet.galaxyId || state.galaxyId; state.systemId = planet.systemId || state.systemId; state.planetId = planet.id;
+    state.cutawayMode = false; state.scrollThrust = 0; state.shipSpeed = 0; state.nearbyAction = null;
+    if (dom.catDrawer) dom.catDrawer.classList.add("closed");
+    if (dom.entryPlasma) dom.entryPlasma.classList.remove("vacuum");
+    playEntryAudio(false, false);
+    vuelo = window.VueloPlaneta.iniciar({
+      THREE: THREE, id: planet.id, nombre: planet.name, state: state, camera: camera, renderer: renderer, dom: dom, entorno: scene.environment,
+      teclas: function () { return keys; }, crearNave: createSpaceShipMesh, aviso: showMomentary,
+      construir: function () {
+        setScale("surface", { silent: true, vuelo: true });
+        shipDocked.userData.anillo.visible = false;
+        return { mundo: animData.mundo, nave: shipDocked, raiz: worldRoot };
+      },
+      golpe: function () { playEntryAudio(false, false); },
+      orbita: function () { startAtmosphericTakeoff(); }, pisar: function () { notifyState(); }
+    });
+  }
+
   function startAtmosphericEntry(planet) {
-    if (!planet || state.entrySeq || state.warpActive) return;
+    if (!planet || state.entrySeq || state.warpActive || (vuelo && vuelo.cruzando())) return;
+    if (esPilotable(planet)) { iniciarVuelo(planet); return; }
     state.planetId = planet.id;
     state.cutawayMode = false;
     state.scrollThrust = 0;
@@ -3640,7 +3679,8 @@
   }
 
   function startAtmosphericTakeoff() {
-    if (state.scale !== "surface" || state.entrySeq || state.warpActive) return;
+    if (state.scale !== "surface" || state.entrySeq || state.warpActive || (vuelo && vuelo.cruzando())) return;
+    var desde = vuelo ? { x: camera.position.x, z: camera.position.z } : { x: 0, z: 16 }; cerrarVuelo();
     var p = getSelectedPlanet();
     var sky = STAR_SKY[(p && p.starType) || "G"] || STAR_SKY.G;
     if (dom.entryMist) dom.entryMist.style.background = (p && p.noAtm) ? "#050914" : ("#" + new THREE.Color(sky.top).getHexString());
@@ -3653,12 +3693,14 @@
       t: 0,
       dur: 2.6,
       switched: false,
-      startY: camera.position.y
+      startY: camera.position.y, desde: desde
     };
   }
 
   function setScale(newScale, opts) {
     if (newScale === "surface" && !getSelectedPlanet()) newScale = "system";
+    if (newScale === "surface" && !(opts && (opts.vuelo || opts.aPie)) && esPilotable(getSelectedPlanet())) { iniciarVuelo(getSelectedPlanet()); return; }
+    if (!(opts && opts.vuelo)) cerrarVuelo();
     if (newScale !== "system") state.cutawayMode = false;
     state.scale = newScale;
     state.autoEnterCooldown = 3.2;
@@ -3672,7 +3714,7 @@
     var curP = getSelectedPlanet();
     state.surfFlightMode = (newScale === "surface" && curP && curP.id === "proxima-centauri-b");
     if (dom.btnFlight) {
-      dom.btnFlight.style.display = (newScale === "surface" && curP && !curP.gasGiant) ? "inline-flex" : "none";
+      dom.btnFlight.style.display = (newScale === "surface" && curP && !curP.gasGiant && !vuelo) ? "inline-flex" : "none";
       dom.btnFlight.textContent = state.surfFlightMode ? "🥾 Aterrizar" : "🚀 Volar";
       dom.btnFlight.classList.toggle("active", state.surfFlightMode);
     }
@@ -3996,7 +4038,11 @@
     }
 
     state.nearbyAction = null;
-    if (state.entrySeq) {
+    if (vuelo) vuelo.update(dt);
+    if (vuelo && vuelo.mandaNave()) {
+      state.nearbyAction = vuelo.accion();
+      dom.telSpd.textContent = "Pilotando"; dom.telLoc.textContent = getSelectedPlanet().name;
+    } else if (state.entrySeq) {
       var eq = state.entrySeq;
       eq.t = Math.min(1, eq.t + dt / eq.dur);
       if (eq.mode === "enter") {
@@ -4101,8 +4147,8 @@
           var v1 = ut / 0.62;
           var ev = v1 * v1;
           var liftY = eq.startY + ev * 150;
-          camera.position.set(Math.sin(elapsed * 48) * ev * 0.25, liftY, 16 - ev * 10);
-          camera.lookAt(0, liftY + 40, -18);
+          camera.position.set(eq.desde.x + Math.sin(elapsed * 48) * ev * 0.25, liftY, eq.desde.z - ev * 10);
+          camera.lookAt(eq.desde.x, liftY + 40, eq.desde.z - 34);
           camera.fov = 58 + ev * 22; camera.updateProjectionMatrix();
           if (shipDocked) shipDocked.position.y = liftY + 2.5;
           if (dom.entryMist) dom.entryMist.style.opacity = Math.max(0, (v1 - 0.55) / 0.45).toFixed(2);
@@ -4216,7 +4262,8 @@
       );
       dom.telLoc.textContent = pCur ? pCur.name : "Superficie";
 
-      if (shipDocked && Math.hypot(state.surfPos.x - shipDocked.position.x, state.surfPos.z - shipDocked.position.z) < 11 && !state.surfFlightMode) {
+      if (vuelo) state.nearbyAction = vuelo.accion();
+      else if (shipDocked && Math.hypot(state.surfPos.x - shipDocked.position.x, state.surfPos.z - shipDocked.position.z) < 11 && !state.surfFlightMode) {
         state.nearbyAction = { type: "takeoff", text: "Abordar «Horizonte-I» y despegar a órbita", btn: "🚀 Despegar" };
       }
       if (window.PlanetGameplay && typeof window.PlanetGameplay.update === "function") {
@@ -4390,7 +4437,7 @@
       dom.telSpd.textContent = state.cutawayMode ? "🔬 Escáner Corte 3D" : "Cámara Orbital";
       dom.telLoc.textContent = state.scale === "localgroup" ? "Grupo Local" : (state.scale === "galaxy" ? getSelectedGalaxy().shortName : getSelectedSystem().name);
     }
-    if (!state.entrySeq && (!state.pilotMode || state.scale === "surface")) {
+    if (!state.entrySeq && !(vuelo && vuelo.mandaNave()) && (!state.pilotMode || state.scale === "surface")) {
       var baseFovNow = getBaseUniverseFov(false);
       if (Math.abs(camera.fov - baseFovNow) > 0.15) {
         camera.fov += (baseFovNow - camera.fov) * Math.min(1, dt * 6);
@@ -4417,7 +4464,7 @@
       L.obj.getWorldPosition(_tmpV);
       _tmpV.y += L.dy;
       _tmpV.project(camera);
-      if (_tmpV.z > 1 || _tmpV.z < -1) {
+      if (_tmpV.z > 1 || _tmpV.z < -1 || (vuelo && vuelo.mandaNave())) {
         L.el.style.display = "none";
       } else {
         L.el.style.display = "block";
@@ -4426,7 +4473,8 @@
       }
     }
 
-    if (composer) composer.render();
+    if (vuelo && vuelo.cruzando()) vuelo.render(renderer);
+    else if (composer) composer.render();
     else renderer.render(scene, camera);
   }
 
@@ -4477,7 +4525,7 @@
       }
     }
     setPilotMode(opts.pilotMode != null ? opts.pilotMode : true);
-    setScale(opts.scale || (opts.mode === "surface" ? "surface" : "system"));
+    setScale(opts.scale || (opts.mode === "surface" ? "surface" : "system"), { aPie: opts.aPie });
     handleResize();
     lastNow = performance.now();
     if (!rafId) animate();
@@ -4486,6 +4534,7 @@
   function closeUniverse() {
     state.open = false;
     state.entrySeq = null;
+    cerrarVuelo();
     keys = {};
     if (dom.entryFx) dom.entryFx.classList.remove("show");
     if (window.PlanetGameplay && typeof window.PlanetGameplay.cleanup === "function") {
