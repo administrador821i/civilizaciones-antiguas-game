@@ -1258,9 +1258,8 @@
       var bosque = await porTramos(crearBosque(THREE, estado.altura, await retratarArboles(THREE, estado, paso), lotes), vivo); G.add(bosque); estado.agua.userData.ocultar.push(bosque, nubes);
       var piezas = []; estado.escena.traverseVisible(function (o) { if ((o.isMesh || o.isPoints) && o.layers.mask === 1) piezas.push(o); }); // también la nave, la fauna y el cielo
       var vistos = {}, unas = piezas.filter(function (o) { var q = o.material.uuid + !!o.isInstancedMesh + !!o.instanceColor + o.receiveShadow; return vistos[q] ? false : (vistos[q] = true); });
-      for (i = 0; i < unas.length; i++) { // compilación en paralelo donde el navegador la ofrece
-        if (!vivo()) return; var previo = R.getRenderTarget(); R.setRenderTarget(RT); unas[i].userData.espera = R.compileAsync(unas[i], estado.camara, estado.escena); R.setRenderTarget(previo); await espera(); }
-      for (i = 0; i < unas.length; i++) { await unas[i].userData.espera; delete unas[i].userData.espera; estado.avance = 0.8 + 0.1 * i / unas.length; }
+      for (i = 0; i < unas.length; i++) { // de uno en uno: todos a la vez llenan el procesador y la imagen va a tirones
+        if (!vivo()) return; var previo = R.getRenderTarget(); R.setRenderTarget(RT); var hecho = R.compileAsync(unas[i], estado.camara, estado.escena); R.setRenderTarget(previo); await hecho; await espera(); estado.avance = 0.8 + 0.1 * i / unas.length; }
       if (estado.ambiente) await estado.ambiente.compilar(R); var salida = estado.composer && estado.composer.passes.filter(function (q) { return q.isOutputPass; })[0];
       if (salida) { var es2 = new THREE.Scene(); es2.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), salida.material)); await R.compileAsync(es2, estado.camara); }
       if (!vivo()) return;
