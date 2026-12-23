@@ -1212,10 +1212,7 @@
         var ojo = new THREE.PerspectiveCamera(90, 1, 0.1, 1200), caras = [[1, 0, 1, 0, 0], [0, -1, 0, 1, 0], [1, 0, 0, 0, 1], [1, 0, -1, 0, 0], [0, 1, 0, -1, 0], [1, 0, 0, 0, -1]], lado = pm._cubeSize;
         for (var k = 0; k < 6; k++) { await espera(); var q = caras[k]; // [up y, up z, mirada]
            ojo.up.set(0, q[0], q[1]); ojo.lookAt(q[2], q[3], q[4]); rt.viewport.set(k % 3 * lado, k > 2 ? lado : 0, lado, lado); pinta(function () { R.setRenderTarget(rt); R.render(es, ojo); }); }
-        for (var n = 1; n < pm._lodMeshes.length; n++) { // los dos primeros, los más grandes, además por trozos
-          var geo = pm._lodMeshes[n].geometry, tot = geo.attributes.position.count, tr = n === 1 ? tot / 12 : n === 2 ? tot / 3 : tot;
-          for (var v = 0; v < tot; v += tr) { await espera(); geo.setDrawRange(v, tr); pinta(function () { pm._applyGGXFilter(rt, n - 1, n); }); }
-        }
+        for (var n = 1; n < pm._lodMeshes.length; n++) { await espera(); pinta(function () { pm._applyGGXFilter(rt, n - 1, n); }); }
         rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
       }
       if (c.vigente()) c.scene.environment = rt.texture; pm.dispose(); esfera.geometry.dispose(); return true;
@@ -1241,7 +1238,7 @@
       for (var gl = R.getContext(), va = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), z = 0; z < 240; z++) { gl.flush(); await new Promise(function (si) { requestAnimationFrame(si); }); if (gl.getSyncParameter(va, gl.SYNC_STATUS) === gl.SIGNALED) break; }
       gl.deleteSync(va);
     }
-    function paso() { estado.avance += 0.001; return espera(); }
+    function paso() { estado.avance += 0.002; return espera(); }
     try {
       var modelos = cargarModelos(THREE); modelos.catch(function () {});
       var M = estado.M = materiales(THREE), nubes = estado.nubes = crearNubes(THREE);
