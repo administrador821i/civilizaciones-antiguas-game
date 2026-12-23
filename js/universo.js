@@ -3610,6 +3610,10 @@
         shipDocked.userData.anillo.visible = false;
         return { mundo: animData.mundo, nave: shipDocked, raiz: worldRoot };
       },
+      espacio: function () {
+        var m = state.scale === "system" && animData.planetMeshes[planet.id]; if (!m) return null;
+        return { pos: m.getWorldPosition(new THREE.Vector3()), radio: animData.planetEntries[planet.id].pr, nave: spaceShip };
+      },
       golpe: function () { playEntryAudio(false, false); },
       orbita: function () { startAtmosphericTakeoff(); }, pisar: function () { notifyState(); }
     });
@@ -4452,10 +4456,11 @@
       }
     }
 
-    if (vuelo && vuelo.cruzando()) vuelo.render(renderer);
-    else if (composer) composer.render();
-    else renderer.render(scene, camera);
+    if (vuelo && vuelo.cruzando()) vuelo.render(renderer, pintarEscena);
+    else pintarEscena();
   }
+
+  function pintarEscena() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
   /* ==================== API PÚBLICA window.GameUniverse ==================== */
   function notifyState() {
