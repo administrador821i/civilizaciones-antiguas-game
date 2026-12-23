@@ -1,23 +1,17 @@
 {
   "schema": "open-design.design-manifest.v1",
   "title": "b5af14a9-9a42-4250-81ce-211e4c00f0e3",
-  "entryFile": "Mundos-Habitables.html",
+  "entryFile": "Tierra-Civilizaciones-Antiguas-3D.html",
   "sourceFiles": {
     "all": [
       "js/config.js",
       "js/gmaps3d.js",
       "js/graficos.js",
       "js/historia.js",
-      "Mundos-Habitables.html",
-      "Tierra-Civilizaciones-Antiguas-3D.html",
-      "Zeta-Reticuli-3D-_1_.html",
-      "Zeta-Reticuli-3D.html"
+      "Tierra-Civilizaciones-Antiguas-3D.html"
     ],
     "html": [
-      "Mundos-Habitables.html",
-      "Tierra-Civilizaciones-Antiguas-3D.html",
-      "Zeta-Reticuli-3D-_1_.html",
-      "Zeta-Reticuli-3D.html"
+      "Tierra-Civilizaciones-Antiguas-3D.html"
     ],
     "css": [],
     "scriptsAndComponents": [
@@ -30,22 +24,7 @@
   },
   "screens": [
     {
-      "file": "Mundos-Habitables.html",
-      "role": "screen",
-      "implementationNote": "Preserve visual hierarchy, responsive behavior, and interactive states from this screen."
-    },
-    {
       "file": "Tierra-Civilizaciones-Antiguas-3D.html",
-      "role": "screen",
-      "implementationNote": "Preserve visual hierarchy, responsive behavior, and interactive states from this screen."
-    },
-    {
-      "file": "Zeta-Reticuli-3D-_1_.html",
-      "role": "screen",
-      "implementationNote": "Preserve visual hierarchy, responsive behavior, and interactive states from this screen."
-    },
-    {
-      "file": "Zeta-Reticuli-3D.html",
       "role": "screen",
       "implementationNote": "Preserve visual hierarchy, responsive behavior, and interactive states from this screen."
     }
@@ -81,7 +60,7 @@
   },
   "tokens": {
     "source": [
-      "Mundos-Habitables.html"
+      "Tierra-Civilizaciones-Antiguas-3D.html"
     ],
     "required": [
       "background",

@@ -2373,7 +2373,7 @@
       animData.pickables.push(hitS);
       worldRoot.add(marker);
 
-      var keySys = (s.id === "sol" || s.id === "zeta-reticuli" || s.id === "kepler-47" || s.id === "gliese-667-c" || s.id === "proxima-centauri" || s.id === "trappist-1" || s.id === "k2-18" || s.id === "kepler-442" || s.id === "kepler-452" || s.id === "barnard" || s.id === "tau-ceti" || s.id === "epsilon-eridani" || !s.confirmed);
+      var keySys = (s.id === "sol" || s.id === "kepler-47" || s.id === "gliese-667-c" || s.id === "proxima-centauri" || s.id === "trappist-1" || s.id === "k2-18" || s.id === "kepler-442" || s.id === "kepler-452" || s.id === "barnard" || s.id === "tau-ceti" || s.id === "epsilon-eridani" || !s.confirmed);
       if (keySys || s.id === state.systemId) {
         addTag(s.name + '<small>' + fmtDist(s.dist) + ' · ' + s.planets.length + ' plan.</small>', s.id === "sol" ? "gold" : (s.habitableCount > 0 ? "hz" : ""), marker, 2.4, function () {
           warpJump({ systemId: s.id, scale: "system" });
@@ -2449,7 +2449,7 @@
     }
 
     // Cálculo físico coherente con amplia separación orbital para explorar cada planeta sin confusiones
-    var minOrbitR = sys.binaryMode === "black_hole" ? 44 : (sys.binaryMode === "close" ? 36 : (sys.binaryMode === "wide_pair" ? 50 : 26));
+    var minOrbitR = sys.binaryMode === "black_hole" ? 44 : (sys.binaryMode === "close" ? 36 : 26);
     var orbitRadii = [];
     if (sys.id === "sol") {
       orbitRadii = [26, 48, 74, 102, 152, 198, 242, 286];
@@ -2485,27 +2485,6 @@
       var l2 = new THREE.PointLight(s2.lightColor, 2.2, 0, 0); s2.mesh.add(l2);
       closePivot.add(s1.mesh); closePivot.add(s2.mesh);
       animData.pivots.push({ obj: closePivot, speed: 0.45 });
-    } else if (sys.binaryMode === "wide_pair" && stars.length >= 2) {
-      // Binaria amplia simétrica sin planetas internos (Zeta Reticuli ζ¹ & ζ²)
-      var widePivot = new THREE.Group();
-      worldRoot.add(widePivot);
-      var z1 = makeStarBody(stars[0], true);
-      var z2 = makeStarBody(stars[1], true);
-      z1.mesh.position.set(-22, 0, 0); z2.mesh.position.set(22, 0, 0);
-      z1.mesh.add(new THREE.PointLight(z1.lightColor, 3.0, 0, 0));
-      z2.mesh.add(new THREE.PointLight(z2.lightColor, 3.2, 0, 0));
-      widePivot.add(z1.mesh); widePivot.add(z2.mesh);
-      animData.pivots.push({ obj: widePivot, speed: 0.08 });
-
-      if (sys.hasDebrisDisk) {
-        var dN = 2200, dPos = new Float32Array(dN * 3);
-        for (var di = 0; di < dN; di++) {
-          var da = Math.random() * Math.PI * 2, dr = 9 + Math.random() * 14;
-          dPos[di * 3] = Math.cos(da) * dr; dPos[di * 3 + 1] = (Math.random() - 0.5) * 0.9; dPos[di * 3 + 2] = Math.sin(da) * dr;
-        }
-        var dGeo = new THREE.BufferGeometry(); dGeo.setAttribute("position", new THREE.BufferAttribute(dPos, 3));
-        z2.mesh.add(new THREE.Points(dGeo, new THREE.PointsMaterial({ size: 0.42, map: getDotTex(), color: 0xe6cda0, transparent: true, opacity: 0.72, depthWrite: false })));
-      }
     } else {
       // Estrella principal en el centro (0,0,0) con todos sus planetas orbitándola
       var pStar = makeStarBody(stars[0], true);
