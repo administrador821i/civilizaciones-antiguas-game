@@ -7,7 +7,7 @@ Este paquete contiene todos los módulos, scripts de Blender, shaders GLSL, hoja
 
 El bucle central conecta dos escalas:
 1. **Escala Orbital (`assets/planetas_draco/*.glb`):** Un Reloj Cósmico interactivo controla las órbitas planetarias. Al alinear astros (conjunciones/oposiciones geocéntricas y elevaciones sobre el horizonte local), se desbloquean eras históricas y tecnologías.
-2. **Escala Terrestre y Éxodo (`tierra.glb`, `gmaps3d.js`, `Mundos-Habitables.html`):** La superficie terrestre inicia cubierta por una niebla cartográfica tipo pergamino (*Terra Incognita*). El jugador envía expediciones geodésicas, gestiona recursos (`sustento`, `piedra`, `astronomia`, `estabilidad`), resuelve crisis paleoclimáticas y finalmente lanza naves arca hacia `marte.glb`, `venus.glb` o `luna.glb`.
+2. **Escala Terrestre y Éxodo (`tierra.glb`, `gmaps3d.js`):** La superficie terrestre inicia cubierta por una niebla cartográfica tipo pergamino (*Terra Incognita*). El jugador envía expediciones geodésicas, gestiona recursos (`sustento`, `piedra`, `astronomia`, `estabilidad`), resuelve crisis paleoclimáticas y finalmente lanza naves arca hacia `marte.glb`, `venus.glb` o `luna.glb`.
 
 ---
 
@@ -52,7 +52,6 @@ civilizaciones-antiguas-game/
 - El vuelo de cámara es el del globo (`GameAPI.globo.volar`) y lleva el Sol a la ciudad de destino. El giro de la Tierra no depende del Reloj Cósmico.
 - Las órbitas se alejan ×3 (`ESCALA_ORBITAS`) para que Venus y Marte no atraviesen la Tierra. Los ángulos no cambian.
 - La compresión de los planetas llega al 80-93 %, por encima del 70-85 % previsto, porque las texturas pasan a WebP.
-- `js/colonias_exodo.js` dibuja en `Mundos-Habitables.html` las colonias de la partida.
 
 ---
 
@@ -71,7 +70,6 @@ civilizaciones-antiguas-game/
 1. Copiar las carpetas `js/` y `ui/` dentro del proyecto respetando las rutas relativas (`../three.min.js`).
 2. En `index.html` y `Tierra-Civilizaciones-Antiguas-3D.html`, incorporar el `<script type="importmap">` definido en `plantillas/integracion_index.html` para resolver `three` y `three/addons/`.
 3. Fusionar las constantes de `js/config_extension.js` dentro de `js/config.js` (o importarlas directamente).
-4. En `Mundos-Habitables.html`, leer `localStorage.getItem('civilizaciones_exodo_v1')` al inicializar la escena para instanciar automáticamente las colonias y cúpulas construidas durante la partida.
 
 ### Fase 3: Reglas Matemáticas y Convenciones 3D (No Modificar sin Verificar)
 - **Sistema de Coordenadas Esféricas:** Todas las funciones `latLonAMatriz` y `latLonAUV` asumen `tierra.glb` centrado en el origen local de su grupo con radio nominal `10` unidades, eje polar en `+Y`, meridiano `0°` alineado con el mapeo UV equirectangular estándar (`u = (lon + 180) / 360`, `v = (lat + 90) / 180`).

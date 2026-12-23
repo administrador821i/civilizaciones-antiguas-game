@@ -59,7 +59,7 @@
       hasConfirmed: true,
       blackHole: "Sagitario A* (4,3 millones M☉)",
       skyPartner: "andromeda",
-      desc: "Nuestra galaxia espiral barrada de 105.000 años luz. Alberga el Sistema Solar en el Brazo de Orión, los sistemas vecinos (Próxima, Barnard, Zeta Reticuli, Epsilon Eridani, Tau Ceti) y los mundos habitables confirmados del catálogo NASA."
+      desc: "Nuestra galaxia espiral barrada de 105.000 años luz. Alberga el Sistema Solar en el Brazo de Orión, los sistemas vecinos (Próxima, Barnard, Epsilon Eridani, Tau Ceti) y los mundos habitables confirmados del catálogo NASA."
     },
     {
       id: "andromeda",
@@ -547,33 +547,6 @@
       sp.star = sys.star; sp.systemId = sys.id; sp.galaxyId = sys.galaxyId; sp.dist = 0; sp.starType = "G";
       sys.planets.push(makePlanetObj(sp));
     });
-    SYSTEMS.push(sys);
-    systemById[sys.id] = sys;
-    systemByStar[sys.star] = sys;
-  })();
-
-  // B) ZETA RETICULI (SISTEMA BINARIO ζ¹ & ζ² + DISCO DE ESCOMBROS REAL)
-  (function addZetaReticuli() {
-    var sys = {
-      id: "zeta-reticuli",
-      name: "Zeta Reticuli (Binario)",
-      star: "ζ¹ y ζ² Reticuli",
-      galaxyId: "milkyway",
-      sector: "Vecindario Solar (< 50 al)",
-      dist: 39.3,
-      starType: "G",
-      spectral: "Binaria G3 V + G2 V",
-      binaryMode: "wide_pair",
-      stars: [
-        { name: "ζ¹ Reticuli", type: "G", spectral: "Enana amarilla G3 V (0,91 R☉)", relRadius: 0.91, role: "binary_1", skySize: 0.55, skyPos: [-0.3, 0.35, -0.88] },
-        { name: "ζ² Reticuli", type: "G", spectral: "Enana amarilla G2 V (0,99 R☉)", relRadius: 0.99, role: "binary_2", skySize: 0.60, skyPos: [0.3, 0.38, -0.87] }
-      ],
-      hasDebrisDisk: true,
-      confirmed: true,
-      galPos: [36.5, 2.2, 26.8],
-      desc: "Dos soles casi gemelos al nuestro orbitando un baricentro común a 39,3 años luz (~3.750 UA de separación). Estado científico real: 0 planetas confirmados; posee un disco de escombros confirmado alrededor de ζ².",
-      planets: []
-    };
     SYSTEMS.push(sys);
     systemById[sys.id] = sys;
     systemByStar[sys.star] = sys;
