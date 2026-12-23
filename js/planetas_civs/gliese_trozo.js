@@ -1201,10 +1201,15 @@
       var es = new THREE.Scene(), pm = new THREE.PMREMGenerator(c.renderer), esfera = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), cielo);
       es.add(esfera); esfera.updateMatrixWorld();
       if (pm._allocateTargets) { // sus programas, compilados aparte para no parar la imagen
-        pm._setSize(128); var tmp = pm._allocateTargets(), es2 = new THREE.Scene(); if (pm._ggxMaterial) es2.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pm._ggxMaterial));
+        pm._setSize(256); var tmp = pm._allocateTargets(), es2 = new THREE.Scene(); if (pm._ggxMaterial) es2.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), pm._ggxMaterial));
         for (var x of [es, es2]) { var pr = c.renderer.getRenderTarget(); c.renderer.setRenderTarget(tmp); var hecho = c.renderer.compileAsync(x, c.camera); c.renderer.setRenderTarget(pr); await hecho; await espera(); } tmp.dispose();
       }
-      cielo.uniforms.uEnv.value = 1; var rt = pm.fromScene(es, 0, 0.1, 1200, { size: 128 }); cielo.uniforms.uEnv.value = 0;
+      cielo.uniforms.uEnv.value = 1; var rt, R = c.renderer, porPasos = pm._applyGGXFilter && pm._applyPMREM && pm._lodMeshes; if (porPasos) pm._applyPMREM = function () {};
+      rt = pm.fromScene(es, 0, 0.1, 1200); cielo.uniforms.uEnv.value = 0;
+      if (porPasos) { // cada nivel de desenfoque en su fotograma: los ocho juntos paraban la imagen un segundo
+        for (var n = 1; n < pm._lodMeshes.length; n++) { await espera(); var ant = R.getRenderTarget(), lim = R.autoClear; R.autoClear = false; pm._applyGGXFilter(rt, n - 1, n); R.autoClear = lim; R.setRenderTarget(ant); }
+        rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
+      }
       if (c.vigente()) c.scene.environment = rt.texture; pm.dispose(); esfera.geometry.dispose(); return true;
     };
     if (c.composer) crearAmbiente(THREE, estado);
@@ -1228,7 +1233,7 @@
       for (var gl = R.getContext(), va = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), z = 0; z < 240; z++) { gl.flush(); await new Promise(function (si) { requestAnimationFrame(si); }); if (gl.getSyncParameter(va, gl.SYNC_STATUS) === gl.SIGNALED) break; }
       gl.deleteSync(va);
     }
-    function paso() { estado.avance += 0.003; return espera(); }
+    function paso() { estado.avance += 0.002; return espera(); }
     try {
       var modelos = cargarModelos(THREE); modelos.catch(function () {});
       var M = estado.M = materiales(THREE), nubes = estado.nubes = crearNubes(THREE);
