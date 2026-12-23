@@ -20,7 +20,7 @@
       // ciudad vista desde el espacio: a (centro de la ciudad, unitario), n0/nf (ángulo de la nadir hacia atrás/llegada), escala = radio en unidades de escena
       // tilt: la cámara cabecea con la altura para que el horizonte quede en el tercio alto (inc = ángulo del horizonte + tilt)
       // zoom: tamaño de la ciudad por tramos (p → factor). Se aplica sobre su centro; el sombreador de la placa y las nubes usan el mismo tamaño
-      ciudad: { a: [0.20, 0.96, -0.20], n0: 0.22, nf: 0.05, hf: 0.03, desp: 0.68, tilt: 0.17, escala: 9, duracion: 14, K: 0.03, zoom: [[0.05, 1.8], [0.2, 1.8], [0.35, 1.75], [0.5, 1.5], [0.65, 1.3], [0.72, 1.25], [0.95, 1.25]] }
+      ciudad: { a: [0.20, 0.96, -0.20], n0: 0.22, nf: 0.05, hf: 0.03, desp: 0.68, tilt: 0.17, escala: 9, duracion: 14, K: 0.03, zoom: [[0.05, 1.8], [0.2, 1.8], [0.35, 1.75], [0.5, 1.5], [0.65, 1.55], [0.72, 1.45], [0.95, 1.45]] }
     }
   };
   var CRUCERO = 38, TURBO = 85, ROCE = 1.95; // m/s, m/s y altura del tren bajo el centro de la nave
@@ -30,7 +30,7 @@
   function suave(a, b, x) { var t = lim((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
   // la normal de la placa forma 67,5 grados con la dirección hacia la cámara: la placa se ve 22,5 grados sobre su plano
   var INCL_CIUDAD = 67.5 * Math.PI / 180;
-  var NUBE_MEDIA = "#b4c0c4"; // color medio de la nube: funde el paso al mundo (0,8 s)
+  var NUBE_MEDIA = "#bdc1c4"; // color medio de la nube: funde el paso al mundo (0,8 s)
   function envolver(x) { return x - 2 * Math.PI * Math.round(x / (2 * Math.PI)); }
   function zoomCiudad(Z, p) { // tramos lineales de [p, factor]
     for (var i = 1; i < Z.length; i++) if (p <= Z[i][0]) { var a = Z[i - 1], b = Z[i]; return a[1] + (b[1] - a[1]) * lim((p - a[0]) / (b[0] - a[0]), 0, 1); }
@@ -154,14 +154,16 @@
     // una capa a radio Rk: la cobertura cv sube o baja el umbral; R densidad, G luz con sombras, B oclusión
     "vec4 capa(vec3 n, vec3 d, float Rk, float tt, float cv, float Z, float vel){",
     // a la izquierda más muestras por radio: la nube sale nítida donde da el sol de amanecer
-    "  Z*=1.+1.2*smoothstep(0.,-.4,dot(d,er));",
-    "  vec2 g=vec2(dot(n,uB),dot(n,uT)); float rc=length(g)/uK;", // distancia al centro de la placa, en radios de placa
+    "  vec2 g=vec2(dot(n,uB),dot(n,uT)); float Rr=1.+uh, bq=Rr*dot(d,eu), qs=max(bq*bq-(Rr*Rr-1.),0.); vec3 ns=normalize(Rr*eu+d*(-bq-sqrt(qs))); float rc=length(vec2(dot(ns,uB),dot(ns,uT)))/uK;", // distancia al centro de la placa, en radios de placa
     "  vec3 m=mar(g+vec2(t*vel,-t*vel*.6),Z); float th=.56-.34*cv, a=smoothstep(th,th+.22,m.r);",
     // claro del tamaño de la placa: la nube la rodea y tapa su borde en jirones (el ruido de la nube rompe el borde)
     "  a*=mix(1.,mix(.06,1.,smoothstep(.96,1.12,rc+(m.r-.5)*.5)),hu);",
+    // de 1,6 km en adelante la nube es un manto blanco sin huecos: jirones suaves, nunca agujeros oscuros
+    "  a=mix(a,smoothstep(.2,.7,m.r+.25),smoothstep(.74,.86,p));",
     "  if(a<.002) return vec4(0.);",
     // amanecer crema y rosado en la luz de la izquierda; azul petróleo a la derecha; blanco al final
-    "  float iz=smoothstep(.15,-.15,dot(d,er));",
+    // corte crema/petróleo ancho y roto por la nube (no línea vertical)
+    "  float iz=smoothstep(.7,-.7,dot(d,er)+(m.r-.5)*.9);",
     "  vec3 cI=mix(mix(vec3(.36,.26,.32),vec3(.86,.56,.56),smoothstep(0.,.55,m.g)),vec3(1.,.88,.76),smoothstep(.55,1.,m.g));",
     "  vec3 cD=mix(mix(vec3(.08,.18,.23),vec3(.16,.37,.43),smoothstep(0.,.55,m.g)),vec3(.30,.52,.56),smoothstep(.55,1.,m.g));",
     "  vec3 cl=mix(cD,cI,iz)*(.55+.45*m.b);",
