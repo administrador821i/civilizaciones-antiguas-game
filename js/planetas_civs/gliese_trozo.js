@@ -207,7 +207,7 @@
     uT: { value: 0 }, uAlto: { value: 700 }, uNie: { value: 0.0034 }, uNubes: { value: 1 }, uPen: { value: 1 }, uSolDir: { value: null }, uSolCol: { value: null }, uAgua: { value: AGUA }
   };
   // lo que asoma sobre el horizonte se funde con el azul del cielo que tiene detrás, no con la bruma clara del suelo
-  var NIEBLA = "#ifdef USE_FOG\n { float nf=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth); vec3 dv=normalize(vMundo-cameraPosition); float so=max(dot(dv,uSolDir),0.); gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,mix(vec3(.16,.33,.45),fogColor,so*so),smoothstep(-.03,.16,dv.y)),nf); }\n#endif";
+  var NIEBLA = "#ifdef USE_FOG\n { float nf=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth); vec3 dv=normalize(vMundo-cameraPosition); float so=max(dot(dv,uSolDir),0.); gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,mix(vec3(.16,.33,.45),fogColor,max(so*so,max(smoothstep(.0042,.0075,fogDensity),1.-smoothstep(.03,.12,fogColor.b)))),smoothstep(-.03,.16,dv.y)),nf); }\n#endif";
   var RUIDO_GLSL = [
     "float hh(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }",
     "float rr(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y); }"
@@ -1322,7 +1322,7 @@
       if (estado.composer) [estado.composer.renderTarget1, estado.composer.renderTarget2].forEach(function (r) { r.samples = 0; r.dispose(); });
       estado.cadaSombra = 600; // casi todo es fijo: basta con refrescarla de vez en cuando
       estado.agua.userData.cada = 2;
-    } else if (estado.nivel === 2) { U.uPen.value = 0; if (estado.ambienteU) estado.ambienteU.uAO.value = 0; estado.agua.userData.cada = 3; estado.agua.userData.rt.setSize(640, 360); estado.alcance = 0.7; }
+    } else if (estado.nivel === 2) { U.uPen.value = 0; if (estado.ambienteU) estado.ambienteU.uAO.value = 0; estado.agua.userData.cada = 3; if (estado.agua.userData.rt.width > 640) estado.agua.userData.rt.setSize(640, 360); estado.alcance = 0.7; }
     else { if (estado.ambiente) estado.ambiente.apagar = true; var pr = estado.renderer.getPixelRatio() * 0.75; estado.renderer.setPixelRatio(pr); if (estado.composer) estado.composer.setPixelRatio(pr);
       if (estado.bloom) estado.bloom.setSize(estado.renderer.domElement.width / 2, estado.renderer.domElement.height / 2); }
     suavizar(estado, true);
@@ -1380,6 +1380,12 @@
           if (camara && estado.lotes) { camara.updateMatrixWorld(); sembrarCerca(estado, camara); repartir(estado, camara); if (estado.sombra) moverSombra(estado, camara); }
         }
       };
+    },
+    /** utilidades genéricas que reutiliza gliese_163d_mundo.js (no dependen de la geografía de Gliese 667) */
+    util: {
+      azar: azar, suave: suave, mezcla: mezcla, h2: h2, ruido: ruido, aSegmento: aSegmento, curva: curva, ejes: ejes, rejilla: rejilla, porTramos: porTramos,
+      vestir: vestir, U: U, RUIDO_GLSL: RUIDO_GLSL, AGUA_GLSL: AGUA_GLSL, NIEBLA: NIEBLA, agrupar: agrupar, encasillar: encasillar,
+      moverSombra: moverSombra, repartir: repartir, crearAmbiente: crearAmbiente, suavizar: suavizar, aligerar: aligerar
     }
   };
 })();
