@@ -83,7 +83,7 @@ if "nubes" in PASOS:
     # Columnas de humo de los volcanes: nacen en el cráter, se abren y las inclina el viento
     for nom, h, r0, viento in (("BLK_Volcano_Hero", 1500, 150, .45), ("BLK_Volcano_Left", 1200, 120, .40),
                                ("BLK_Volcano_Far", 900, 110, .45)):
-        v = bpy.data.objects[nom]
+        v = bpy.data.objects.get(nom) or bpy.data.objects[nom.replace("BLK_", "TER_")]   # fase 1 o fase 2
         pts = [v.matrix_world @ p.co for p in v.data.vertices]; top = max(p.z for p in pts)
         crat = [p for p in pts if p.z > top - 60]; c = sum(crat, Vector()) / len(crat)
         R = r0 + .40 * h + 60; dx = viento * h
@@ -100,7 +100,7 @@ if "nubes" in PASOS:
 
     # Las nubes no oscurecen el terreno: KEY las ignora y un sol gemelo, solo para volumen, les da su propia sombra
     KEY.visible_volume_scatter = False
-    kn = bpy.data.objects.new("KEY_Nubes", KEY.data.copy()); kn.data.energy *= 1.0; kn.rotation_euler = KEY.rotation_euler
+    kn = bpy.data.objects.new("KEY_Nubes", KEY.data.copy()); kn.data.energy *= .6; kn.rotation_euler = KEY.rotation_euler
     kn.data.color = (1, .27, .12); COL.objects.link(kn)
     kn.visible_diffuse = kn.visible_glossy = kn.visible_transmission = False
     vols = [o for o in COL.objects if o.name.startswith("VOL_")]
