@@ -74,7 +74,8 @@ def normal_de_altura(h, fuerza):
 def guardar(nombre, col, h, nxy, rug):
     rgba = np.dstack([col.clip(0, 1), h.clip(0, 1)])
     Image.fromarray((rgba * 255 + .5).astype(np.uint8), 'RGBA').save(f'{OUT}/{nombre}.webp', quality=88, method=6, exact=True)
-    rgb = np.dstack([nxy * .5 + .5, rug.clip(0, 1)])
+    if nxy.min() < 0: nxy = nxy * .5 + .5   # los mapas de Poly Haven ya vienen en 0..1: codificarlos otra vez inclinaba todas las normales 32 grados
+    rgb = np.dstack([nxy, rug.clip(0, 1)])
     Image.fromarray((rgb * 255 + .5).astype(np.uint8), 'RGB').save(f'{OUT}/{nombre}_n.webp', quality=90, method=6)
     print(f'{nombre}: media color {col.mean(axis=(0, 1)).round(3)}, rugosidad media {rug.mean():.2f}')
 

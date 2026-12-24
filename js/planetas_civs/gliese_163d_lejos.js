@@ -201,10 +201,10 @@
         if (i % 16 === 15) yield;
         x = t.ix * T + R() * T; z = t.iz * T + R() * T; h = altFn(x, z);
         if (h > AGUA + 75) continue;
-        gx = (altFn(x + 2, z) - altFn(x - 2, z)) / 4; gz = (altFn(x, z + 2) - altFn(x, z - 2)) / 4; sl = Math.hypot(gx, gz);
+        if (h < AGUA - 3) sl = 0; else { gx = (altFn(x + 2, z) - altFn(x - 2, z)) / 4; gz = (altFn(x, z + 2) - altFn(x, z - 2)) / 4; sl = Math.hypot(gx, gz); } // el fondo es casi llano
         r = R(); ry = R() * 6.2832;
         if (h < AGUA - 3) { if (sl < 0.5 && r < 0.07) poner(R() < 0.5 ? "iceberg_a" : "iceberg_b", x, AGUA - 0.4, z, ry, 0.6 + R() * 1.2, [1, 1, 1]); continue; }
-        if (h > AGUA + 1 && sl < 0.35 && ruido(x * 0.008 + 3, z * 0.008 + 5) > 0.56 && r < 0.7) {
+        if (h > AGUA + 3 && sl < 0.35 && ruido(x * 0.008 + 3, z * 0.008 + 5) > 0.56 && r < 0.7) {
           var k = 0.84 + R() * 0.26; poner(R() < 0.5 ? "abeto_a" : "abeto_b", x, h - 0.05, z, ry, 0.8 + R() * 0.6, [k * 0.95, k, k * 1.02]); continue;
         }
         if (sl < 0.12 && r < 0.02) { poner("meseta", x, h - 0.4, z, ry, 1.5 + R() * 2.5, [1, 1, 1]); continue; }
@@ -216,12 +216,13 @@
       });
     }
 
-    /** generador de una casilla: geometría por turnos y luego su vegetación */
+    var siembras = [];
+    /** generador de una casilla: geometría por turnos; deja su vegetación en cola */
     function* generar(t) {
       yield* geometriaCasilla(t.nv, t.ix, t.iz, altFn, t.pos, t.nor);
       t.geo.attributes.position.needsUpdate = true; t.geo.attributes.normal.needsUpdate = true;
       t.geo.computeBoundingSphere();
-      if (t.nv.veg && lotesVeg) yield* sembrar(t);
+      if (t.nv.veg && lotesVeg) siembras.push(sembrar(t)); // primero todo el relieve; los árboles van después
     }
 
     /** cada cuadro: decide qué casillas se ven, genera las que faltan (delante primero) y reparte la vegetación */
@@ -251,13 +252,14 @@
         if (!t.gen) t.gen = generar(t);
         if (t.gen.next().done) { t.gen = null; t.listo = true; pend.shift(); }
       }
+      while (!pend.length && siembras.length && performance.now() - t0 < PRESUPUESTO_MS) if (siembras[0].next().done) siembras.shift();
       inst.pendCerca = cerca; // casillas que faltaban dentro del radio al empezar el cuadro
       inst.msGen = performance.now() - t0; // para medir el coste por cuadro (depuración)
       if (estV) GT.repartir(estV, cam);
       inst.msTotal = performance.now() - tIni;
     }
 
-    var inst = { preparar: preparar, actualizar: actualizar, casillas: tiles.length, msGen: 0, msTotal: 0, pendientes: function () { return tiles.filter(function (t) { return !t.listo; }).length; }, visibles: function () { return tiles.filter(function (t) { return t.vis; }).length; } };
+    var inst = { preparar: preparar, actualizar: actualizar, casillas: tiles.length, msGen: 0, msTotal: 0, pendientes: function () { return tiles.filter(function (t) { return !t.listo; }).length + siembras.length; }, visibles: function () { return tiles.filter(function (t) { return t.vis; }).length; } };
     window.Gliese163DLejos.instancia = inst;
     return inst;
   }

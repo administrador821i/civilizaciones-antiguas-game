@@ -1,8 +1,5 @@
-"""Cúpulas geodésicas de Gliese 163 d (segunda vuelta): cupula_grande (r 14) y cupula (r 11).
-Red hexagonal (dual de la icosfera subdiv 3: une centroides de triángulos vecinos) con nervios de 0.18 m blancos
-y paneles de vidrio. Casquete rebajado (alto = 0.62 R). Base escalonada de tres anillos con ventanas corridas y
-6 brazos-rampa que sobresalen 5 m. Interior: colina de terreno verde, árboles de copa volumétrica (tarjetas `jardin`),
-sendero y esclusa en +Z. Nieve acumulada abajo.
+"""Cúpulas de Gliese 163 d según la lámina: cupula_grande (r 14) y cupula (r 11). Casquete de vidrio liso con una red de
+hexágonos grandes y finos, aro blanco, terraza con galería, seis brazos en cuña con jardín y loma verde con arroyo dentro.
 Uso: blender -b --python 10_ciudad_cupulas.py -- [carpeta_salida] [cupula_grande cupula]"""
 import os, sys, math, random, importlib.util
 
@@ -14,7 +11,7 @@ _spec2 = importlib.util.spec_from_file_location('ciudad_edif', os.path.join(HERE
 E = importlib.util.module_from_spec(_spec2); _spec2.loader.exec_module(E)
 
 Y0 = 2.5          # altura del suelo del jardín (SPEC: base de 2.5 m)
-ALT = .62         # casquete rebajado: alto = 0.62 R
+ALT = .66         # casquete rebajado: alto = 0.66 R
 TAU = math.tau
 
 
@@ -37,187 +34,74 @@ def esclusa(P, R):
         P.caja('luz', (xf + .1, Y0 + 2.7, -1.6 + k * 1.6), (.15, .18, .35))
 
 
-def cupula(nombre, R, arboles, arbustos, seed):
-    rnd = random.Random(seed)
-    P = L.Pieza(nombre, flexmax=20.0)
-    V, F = L.ico(3)
+def colina(R, r):
+    """altura del jardín sobre el suelo: loma central (la misma fórmula siembra los árboles en gliese_163d_mundo.js)"""
+    return .30 + .30 * R * max(0.0, 1 - (r / (R * .95)) ** 2)
 
-    def pos(v):
-        return (R * v[0], Y0 + R * ALT * v[1], R * v[2])
 
-    def cent(f):
-        return tuple(sum(V[i][k] for i in f) / 3 for k in range(3))
-
-    def unit(v):
-        l = math.sqrt(sum(c * c for c in v)); return tuple(c / l for c in v)
-
-    kept = {i for i, f in enumerate(F) if cent(f)[1] > .02}
-    C = {i: unit(cent(F[i])) for i in kept}
-
-    # --- nervios de la red hexagonal: un tubo por cada arista compartida entre dos celdas ---
-    aristas = {}
-    for i in kept:
-        a, b, c = F[i]
-        for e in ((a, b), (b, c), (c, a)):
-            aristas.setdefault((min(e), max(e)), []).append(i)
-    for (a, b), fs in aristas.items():
-        if len(fs) == 2 and all(f in kept for f in fs):
-            P.tubo('panel', [pos(C[fs[0]]), pos(C[fs[1]])], .09 * (R / 14) ** .3, n=4)
-
-    # --- paneles de vidrio: un hexágono (o pentágono) por vértice con todas sus caras dentro ---
-    incid = {}
-    for i in kept:
-        for v in F[i]: incid.setdefault(v, []).append(i)
-    grado = {}
-    for f in F:
-        for v in f: grado[v] = grado.get(v, 0) + 1
-    for v, fs in incid.items():
-        if len(fs) != grado[v]: continue          # celda incompleta: borde de la cúpula
-        vv = V[v]
-        if vv[1] < .25: continue
-        # orden angular alrededor del vértice
-        ax = unit(vv)
-        aux = (0, 1, 0) if abs(ax[1]) < .9 else (1, 0, 0)
-        e1 = unit((ax[1] * aux[2] - ax[2] * aux[1], ax[2] * aux[0] - ax[0] * aux[2], ax[0] * aux[1] - ax[1] * aux[0]))
-        e2 = (ax[1] * e1[2] - ax[2] * e1[1], ax[2] * e1[0] - ax[0] * e1[2], ax[0] * e1[1] - ax[1] * e1[0])
-        fs = sorted(fs, key=lambda i: math.atan2(sum(C[i][k] * e2[k] for k in range(3)), sum(C[i][k] * e1[k] for k in range(3))))
-        cen = pos(ax)
-        for k in range(len(fs)):
-            p, q = pos(C[fs[k]]), pos(C[fs[(k + 1) % len(fs)]])
-            P.tri('vidrio', cen, p, q)
-
-    # --- base escalonada: tres anillos (hormigón, panel con ventanas corridas, hormigón) ---
-    E.loft_perfiles(P, 'hormigon', [(-1.5, E.superelipse(R + 3.4, R + 3.4, p=2, n=64)), (.6, E.superelipse(R + 3.4, R + 3.4, p=2, n=64))])
-    E.loft_perfiles(P, 'panel', [(.6, E.superelipse(R + 2.1, R + 2.1, p=2, n=64)), (1.7, E.superelipse(R + 2.1, R + 2.1, p=2, n=64))])
-    E.loft_perfiles(P, 'fachada', [(.95, E.superelipse(R + 2.14, R + 2.14, p=2, n=64)), (1.45, E.superelipse(R + 2.14, R + 2.14, p=2, n=64))])
-    E.loft_perfiles(P, 'panel', [(1.7, E.superelipse(R + .9, R + .9, p=2, n=64)), (Y0, E.superelipse(R + .9, R + .9, p=2, n=64))])
-    E.loft_perfiles(P, 'fachada', [(1.95, E.superelipse(R + .94, R + .94, p=2, n=64)), (2.35, E.superelipse(R + .94, R + .94, p=2, n=64))])
-    P.lathe('panel', [(R - .25, Y0), (R - .25, Y0 + .2), (R + .25, Y0 + .2), (R + .25, Y0)], n=96)     # marco blanco
-    for k in range(12):
-        a = k / 12 * TAU
-        P.caja('luz', (math.cos(a) * (R + 1.0), 2.55, math.sin(a) * (R + 1.0)), (.22, .12, .22), -a)
-
-    # --- seis brazos-rampa radiales que sobresalen 5 m, en ángulos sin tocar la esclusa (+Z) ---
+def cupula(nombre, R, seed):
+    rnd = random.Random(seed); P = L.Pieza(nombre, flexmax=20.0); V, F = L.ico(2)
+    def unit(v): l = math.sqrt(sum(c * c for c in v)); return tuple(c / l for c in v)
+    def pos(v, k=1.0): return (R * k * v[0], Y0 + R * ALT * k * v[1], R * k * v[2])
+    # --- red de hexágonos grandes: dual de la icosfera, girada para que ningún pentágono quede en la cumbre ---
+    ca, sa = math.cos(.42), math.sin(.42)
+    V = [(x, y * ca - z * sa, y * sa + z * ca) for x, y, z in V]
+    C = [unit(tuple(sum(V[i][k] for i in f) / 3 for k in range(3))) for f in F]; ar = {}
+    for i, f in enumerate(F):
+        for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])): ar.setdefault((min(a, b), max(a, b)), []).append(i)
+    for a, b in ar.values():
+        p, q = C[a], C[b]
+        if p[1] < q[1]: p, q = q, p
+        if p[1] <= .01: continue
+        if q[1] < .01: u = (p[1] - .01) / (p[1] - q[1]); q = unit(tuple(p[k] + (q[k] - p[k]) * u for k in range(3)))   # se corta en el aro
+        P.tubo('panel', [pos(unit(tuple(p[k] + (q[k] - p[k]) * t for k in range(3))), 1.002) for t in (0, .5, 1)], .062 * (R / 14) ** .3, n=3)
+    # --- vidrio: casquete liso, con el reflejo continuo de una sola pieza ---
+    P.lathe('vidrio', [(R * math.cos(t), Y0 + R * ALT * math.sin(t)) for t in [math.pi / 2 * i / 18 for i in range(18)]] + [(.01, Y0 + R * ALT)], n=64)
+    # --- base: aro, terraza con galería hundida y columnas, y zócalo al agua ---
+    P.lathe('panel', [(R - .35, Y0 - .1), (R - .30, Y0 + .30), (R + .25, Y0 + .34), (R + .55, Y0 + .05), (R + 1.7, Y0 - .10), (R + 1.8, Y0 - .55), (R + .9, Y0 - .65)], n=96)
+    P.lathe('fachada', [(R + .95, .95), (R + .95, Y0 - .6)], n=96)
+    P.lathe('hormigon', [(R + .9, 1.0), (R + 2.5, .95), (R + 2.6, .45), (R + 1.9, .35)], n=96)
+    P.lathe('fachada', [(R + 1.95, -.5), (R + 1.95, .4)], n=96)
+    P.lathe('hormigon', [(R + 3.1, -1.5), (R + 3.1, -.45), (R + 1.9, -.4)], n=96)
+    for k in range(48):
+        a = (k + .5) / 48 * TAU; P.caja('panel', (math.cos(a) * (R + 1.35), 1.45, math.sin(a) * (R + 1.35)), (.5, 1.1, .16), -a)
+        if k % 2: P.caja('hormigon', (math.cos(a) * (R + 2.3), -.05, math.sin(a) * (R + 2.3)), (.5, 1.0, .3), -a)
+    for k in range(20):                                                            # jardineras de la terraza
+        a = (k + .2) / 20 * TAU; d, t = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a)); r = R + 1.75; w = 1.0
+        P.quad('jardin', *[(d[0] * r + t[0] * w * s_, .95 + h_, d[1] * r + t[1] * w * s_) for s_, h_ in ((-1, 0), (1, 0), (1, .8), (-1, .8))])
+    # --- cinco brazos en cuña: dos muros que bajan de la terraza al agua con un jardín entre ellos; el sexto hueco es la esclusa ---
     for k in range(6):
-        a = k * TAU / 6 + TAU / 12                  # desfasados 30 °: la esclusa de +X queda libre
-        d = (math.cos(a), math.sin(a)); p = (-math.sin(a), math.cos(a)); w = 1.6
-        r0, r1 = R - 1.2, R + 5.0
-        def q(r, s, y): return (d[0] * r + p[0] * s, y, d[1] * r + p[1] * s)
-        A, B = q(r0, w, Y0), q(r0, -w, Y0); Cc, D = q(r1, -w, 1.0), q(r1, w, 1.0)
-        P.quad('hormigon', A, B, Cc, D)
-        A2, B2, C2, D2 = (A[0], A[1] - .5, A[2]), (B[0], B[1] - .5, B[2]), (Cc[0], Cc[1] - .5, Cc[2]), (D[0], D[1] - .5, D[2])
-        P.quad('hormigon', A, D, D2, A2); P.quad('hormigon', B, B2, C2, Cc)
-        P.quad('hormigon', Cc, C2, D2, D); P.quad('hormigon', A2, B2, B, A)
-        # jardinera verde en el centro del brazo
-        P.quad('jardin', q(r0 + .5, .7, Y0 + .02), q(r0 + .5, -.7, Y0 + .02), q(r1 - .8, -.7, 1.02), q(r1 - .8, .7, 1.02))
-
-    # --- terreno del jardín: colina suave, sendero y lomas ---
-    def suelo(x, z):
-        return Y0 + .25 + 1.6 * math.exp(-((x - .9) ** 2 + (z + R * .35) ** 2) / (2 * (R * .34) ** 2)) + .35 * math.exp(-((x + R * .3) ** 2 + (z - R * .2) ** 2) / (2 * (R * .22) ** 2))
-    rs = [R * .95 * i / 9 for i in range(10)]
-    anillos = []
-    for r in rs:
-        fila = []
-        for j in range(49):
-            a = j / 48 * TAU; x, z = math.cos(a) * r, math.sin(a) * r
-            fila.append((x, suelo(x, z), z))
-        anillos.append(fila)
-    # el atlas jardin deja huecos sin hojas: debajo va tierra oscura para que el suelo se lea verde, no nevado
-    P.grid('corteza', [[(x, y - .05, z) for x, y, z in fila] for fila in anillos])
-    P.grid('jardin', anillos)   # césped denso (atlas jardin) con parches de tierra bajo los árboles
-    # sendero de hormigón hasta la esclusa
+        a = k * TAU / 6 + TAU / 12; d, t = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+        def q(r, s_, y): return (d[0] * r + t[0] * s_, y, d[1] * r + t[1] * s_)
+        r0, r1 = R + .3, R + 7.2; w0, w1 = 2.3, 1.7
+        for sg in (-1, 1):
+            A = [q(r0, sg * w0, Y0 + .05), q(r1, sg * w1, .75)]; B = [q(r0, sg * (w0 - .5), Y0 + .05), q(r1, sg * (w1 - .5), .75)]
+            P.quad('panel', A[0], A[1], B[1], B[0]); P.quad('hormigon', A[0], (A[0][0], -1.5, A[0][2]), (A[1][0], -1.5, A[1][2]), A[1]); P.quad('hormigon', B[0], B[1], (B[1][0], 0, B[1][2]), (B[0][0], 0, B[0][2]))
+        P.quad('hormigon', q(r1, -w1, -1.5), q(r1, w1, -1.5), q(r1, w1, .95), q(r1, -w1, .95)); P.quad('panel', q(r1 - .5, -w1, .95), q(r1, -w1, .95), q(r1, w1, .95), q(r1 - .5, w1, .95)); P.quad('hormigon', q(r1 - .5, -w1, .95), q(r1 - .5, w1, .95), q(r1 - .5, w1, 0), q(r1 - .5, -w1, 0))
+        P.quad('hormigon', q(r0, -w0, Y0 - .75), q(r1, -w1, .25), q(r1, w1, .25), q(r0, w0, Y0 - .75))
+        for i in range(9):                                                         # matas en el jardín del brazo
+            u = (i + .5) / 9; r = r0 + (r1 - r0) * u; y = Y0 - .75 + (.95 - Y0) * u; b = rnd.random() * 3; s0 = rnd.uniform(-.6, .6); w = rnd.uniform(.5, .9)
+            c = q(r, s0, y); P.quad('jardin', (c[0] - math.cos(b) * w, y, c[2] - math.sin(b) * w), (c[0] + math.cos(b) * w, y, c[2] + math.sin(b) * w), (c[0] + math.cos(b) * w, y + w * 1.2, c[2] + math.sin(b) * w), (c[0] - math.cos(b) * w, y + w * 1.2, c[2] - math.sin(b) * w))
+    # --- jardín: loma central con sotobosque; el arbolado lo siembra el juego (instancias) ---
+    def suelo(x, z): return Y0 + colina(R, math.hypot(x, z)) + .25 * math.sin(x * .9 + seed) * math.cos(z * .8)
+    P.grid('selva', [[(math.cos(j / 48 * TAU) * R * .97 * i / 11, suelo(math.cos(j / 48 * TAU) * R * .97 * i / 11, math.sin(j / 48 * TAU) * R * .97 * i / 11), math.sin(j / 48 * TAU) * R * .97 * i / 11) for j in range(49)] for i in range(12)])
+    # laguna y arroyo que baja hacia la cara sur
+    px, pz = R * .16, -R * .30; P.disco('agua_dulce', (px, suelo(0, pz) + .22, pz), R * .17, n=28)
     izq, der = [], []
-    for i in range(12):
-        z = (R - 1.2) - (R - 1.2) * i / 11 * .92
-        x = 0.0
-        izq.append((x - .7, suelo(x - .7, z) + .04, z)); der.append((x + .7, suelo(x + .7, z) + .04, z))
-    P.grid('hormigon', [izq, der])
-
-    def franja(pts, ancho):
-        """franja de hormigón de `ancho` m a lo largo de la polilínea pts (x, z), apoyada en suelo()"""
-        filas = [[], []]
-        for i, (x, z) in enumerate(pts):
-            a = pts[max(i - 1, 0)]; b = pts[min(i + 1, len(pts) - 1)]
-            tx, tz = b[0] - a[0], b[1] - a[1]; l = math.hypot(tx, tz) or 1.0
-            nx, nz = -tz / l * ancho / 2, tx / l * ancho / 2
-            for fila, s in ((filas[0], 1), (filas[1], -1)):
-                px_, pz_ = x + s * nx, z + s * nz
-                fila.append((px_, suelo(px_, pz_) + .04, pz_))
-        P.grid('hormigon', filas)
-
-    # estanque helado al oeste y un segundo sendero desde su orilla hacia la pared
-    px, pz = -R * .42, -R * .25; rp = R * .19
-    P.disco('hielo', (px, suelo(px, pz) + .05, pz), rp, n=28)
-    franja([(px - rp - .5 - k * (R * .85 - rp - .5) / 9, pz) for k in range(10)], .9)
-
-    # --- árboles de copa volumétrica (tarjetas jardin) y coníferas ---
-    colocados = [(px, pz, rp + .3)]
-    intentos = 0
-    while len(colocados) < arboles and intentos < 3000:
-        intentos += 1
-        a = rnd.random() * TAU; q_ = math.sqrt(rnd.random()) * (R - 3.0)
-        x, z = math.cos(a) * q_, math.sin(a) * q_
-        rc = rnd.uniform(1.5, 2.4) * (R / 14) ** .5
-        if abs(x) < 1.6 and z > -.5: continue
-        # copa limitada al 55 % de la altura interior del casquete: entre las copas y el vidrio queda aire
-        g = suelo(x, z); h = rnd.uniform(1.8, 2.8)
-        techo = .55 * R * ALT * math.sqrt(max(0.0, 1 - (math.hypot(x, z) / R) ** 2)) - (g - Y0)
-        if techo < 3.0: continue
-        rc = min(rc, techo * .3); h = min(h, techo * .25)
-        if h + 1.9 * rc > techo: continue
-        if any(math.hypot(x - u, z - w) < rc + vr + 1.2 for u, w, vr in colocados): continue
-        colocados.append((x, z, rc))
-        P.disco('corteza', (x, g + .03, z), rc * .9, n=10)   # tierra bajo la copa
-        P.lathe('corteza', [(.22, g), (.14, g + h)], n=6, cx=x, cz=z)
-        cy = g + h + rc * .35
-        # copa redondeada: tarjetas de hojas repartidas en un volumen esférico, de tamaños distintos y
-        # orientadas hacia fuera; el alfa del atlas recorta una silueta irregular, no bloques cuadrados
-        for k in range(14):
-            t = rnd.random() * TAU; el = rnd.uniform(-.25, .85)            # acimut y elevación de la tarjeta
-            dist = rc * rnd.uniform(.3, .8)
-            cx_ = x + math.cos(t) * math.cos(el) * dist; cz_ = z + math.sin(t) * math.cos(el) * dist
-            cyy = cy + math.sin(el) * dist * .9
-            sw = rc * rnd.uniform(.4, .8); sh = rc * rnd.uniform(.4, .7)
-            ux, uz = -math.sin(t) * sw, math.cos(t) * sw
-            P.quad('jardin', (cx_ - ux, cyy - sh, cz_ - uz), (cx_ + ux, cyy - sh, cz_ + uz), (cx_ + ux, cyy + sh, cz_ + uz), (cx_ - ux, cyy + sh, cz_ - uz))
-        for k in range(2):    # tarjetas horizontales en la cima para cerrar el volumen de la copa
-            t = rnd.random() * TAU; rr = rc * rnd.uniform(.35, .6)
-            yh = cy + rc * rnd.uniform(.7, .95)
-            P.quad('jardin', (x - math.cos(t) * rr, yh, z - math.sin(t) * rr), (x + math.cos(t) * rr, yh, z + math.sin(t) * rr),
-                   (x + math.cos(t) * rr, yh, z + math.sin(t) * rr + .01), (x - math.cos(t) * rr, yh, z - math.sin(t) * rr + .01))
-    for _ in range(4):
-        a = rnd.random() * TAU; q_ = rnd.uniform(.4, .8) * (R - 3.0)
-        x, z = math.cos(a) * q_, math.sin(a) * q_
-        if abs(x) < 1.6 and z > -.5: continue
-        g = suelo(x, z); hh = rnd.uniform(3.0, 4.2) * (R / 14) ** .5; rr_ = hh * .28
-        P.lathe('conifera', [(rr_, g + .02), (rr_ * .62, g + hh * .45), (rr_ * .28, g + hh * .75), (0.0, g + hh)], n=8, cx=x, cz=z)
-    for _ in range(arbustos):
-        a = rnd.random() * TAU; q_ = math.sqrt(rnd.random()) * (R - 2.5)
-        x, z = math.cos(a) * q_, math.sin(a) * q_
-        if abs(x) < 1.6 and z > -.5: continue
-        if math.hypot(x - px, z - pz) < rp + .3: continue       # no se pinta sobre el estanque
-        g = suelo(x, z); r = rnd.uniform(.5, 1.0)
-        for k in range(4):
-            t = k * math.pi / 4 + rnd.random()
-            P.quad('jardin', (x - math.cos(t) * r, g + .02, z - math.sin(t) * r), (x + math.cos(t) * r, g + .02, z + math.sin(t) * r),
-                   (x + math.cos(t) * r, g + r * 1.1, z + math.sin(t) * r), (x - math.cos(t) * r, g + r * 1.1, z - math.sin(t) * r))
-
-    # --- esclusa en +Z (puerta de 2.2 m) ---
+    for i in range(14):
+        z = pz + (R * .9 - pz) * i / 13; x = px + R * .12 * math.sin(i * .9); w = .35 + .03 * i
+        izq.append((x - w, suelo(x, z) + .16, z)); der.append((x + w, suelo(x, z) + .16, z))
+    P.grid('agua_dulce', [izq, der])
     esclusa(P, R)
-    # --- nieve acumulada en el suelo que rodea la base ---
-    # ventisquero continuo en anillo pegado al borde de la cúpula, abierto frente a la esclusa (+Z)
-    n = 48; a0 = math.pi / 2 + .3
-    pts = [((math.cos(a0 + k / n * (TAU - .6)) * (R + .5)), (math.sin(a0 + k / n * (TAU - .6)) * (R + .5))) for k in range(n + 1)]
-    P.ventisquero(pts, 3.4, 1.5, semilla=int(R) * 7, sgn=-1.0, cerrado=False, M=5)
     return P
 
 
 def grande():
-    return cupula('cupula_grande', 14.0, arboles=18, arbustos=40, seed=11)
+    return cupula('cupula_grande', 14.0, seed=11)
 
 
 def mediana():
-    return cupula('cupula', 11.0, arboles=14, arbustos=28, seed=23)
+    return cupula('cupula', 11.0, seed=23)
 
 
 if __name__ == '__main__':

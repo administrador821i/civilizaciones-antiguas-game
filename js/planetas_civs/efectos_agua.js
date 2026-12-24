@@ -103,12 +103,12 @@
     "  float hay=step(h,dens);",
     "  float aa=max(fwidth(e)*1.6,.015), t=e-gap;",
     "  float a=smoothstep(-aa,aa,t)*hay;",
-    "  vec3 nieve=mix(vec3(.80,.87,.95),vec3(.97,.98,1.),smoothstep(.35,.8,rr(p*2.3)));",
+    "  vec3 nieve=mix(vec3(.80,.87,.95),vec3(.88,.91,.95),smoothstep(.35,.8,rr(p*2.3)))*.86;",
     "  nieve=mix(nieve,vec3(.60,.74,.88),.30*smoothstep(.5,.9,rr(p*.6+h*3.)))*(.95+.05*rr(p*13.));",
     "  nieve=mix(nieve,vec3(.16,.30,.42),(1.-smoothstep(-.12,.12,dot(n,sol)))*(1.-smoothstep(0.,.10,t))*.55);",
     // canto de hielo azul y halo turquesa del hielo sumergido
     "  nieve=mix(vec3(.30,.62,.74),nieve,smoothstep(.0,.07,t));",
-    "  float halo=smoothstep(-.16,0.,t)*hay*.55; return vec4(mix(vec3(.06,.40,.46),nieve,a),max(a,halo)); }",
+    "  float halo=smoothstep(-.12,0.,t)*hay*.38; return vec4(mix(vec3(.06,.40,.46),nieve,a),max(a,halo)); }",
     "void main(){",
     "  vec3 V=cameraPosition-vW; float D=length(V); V/=D; vec2 p=vW.xz;",
     "  float dist=length(p-uCentro);",
@@ -141,10 +141,10 @@
     "  vec3 R=mix(vec3(.28,.42,.56),texture2D(tR,clamp(uv,.002,.998)).rgb,en);",
     "  vec3 H=normalize(V+uSolDir);",
     // cuerpo del agua: azul noche en lo hondo y turquesa donde el fondo está cerca
-    "  vec3 fondo=mix(vec3(.035,.22,.27),vec3(.013,.050,.078),smoothstep(.2,2.8,pr));",
+    "  vec3 fondo=mix(vec3(.035,.22,.27),vec3(.022,.064,.094),smoothstep(.2,2.8,pr));",
     "  fondo*=(.75+.5*clamp(dot(N,uSolDir),0.,1.))*uLuz;",
     "  float nh=max(dot(N,H),0.);",
-    "  vec3 col=mix(fondo,R*vec3(.62,.78,.95),Fr)+uSolCol*(pow(nh,420.)*1.6*exp(-D*.016)+pow(nh,60.)*.10*exp(-D*.004));",
+    "  vec3 col=mix(fondo,R*vec3(.62,.78,.95),Fr)+uSolCol*(pow(nh,420.)*.8*exp(-D*.016)+pow(nh,60.)*.10*exp(-D*.004));",
     // color turquesa en la cresta a contraluz
     "  float sss=pow(clamp(dot(-V,uSolDir)*.5+.5,0.,1.),3.)*smoothstep(.55,.95,hN)*fz*(1.-.5*cal);",
     "  col+=uLuz*vec3(.03,.26,.27)*(sss*.9+.22*smoothstep(.55,1.,hN)*fz*ef);",
@@ -164,7 +164,7 @@
     "    vec4 p1=capa(p,.13,dz*.50,sol2,.40); p1.a*=fd; col=mix(col,p1.rgb*uLuz,clamp(p1.a,0.,1.));",
     "  }",
     "  col=mix(col,vec3(.062,.118,.168)*uLuz,.9*smoothstep(110.,700.,D));",
-    "  col=mix(col,uNieC,(1.-exp(-uNie*uNie*D*D))*smoothstep(.0006,.0030,uNie)+.55*smoothstep(900.,4200.,D)*(1.-smoothstep(.0006,.0030,uNie)));", // con buen tiempo solo se funde el horizonte; en la tormenta, todo
+    "  col=mix(col,uNieC,min(1.,(1.-exp(-uNie*uNie*D*D))*smoothstep(.0006,.0030,uNie)+.97*smoothstep(150.,1750.,D)*(1.-smoothstep(.0016,.0045,uNie))));", // con buen tiempo solo se funde el horizonte; en la tormenta, todo
     "#ifdef CERCA",
     "  float a=smoothstep(-.2,.3,pr);",
     "#else",
@@ -299,9 +299,9 @@
   // ---------- cascadas: lámina de agua que cae, gotas y bruma ----------
   var CASCADA_VERT = "varying vec2 vU; varying float vD; void main(){ vU=uv; vec4 p=modelViewMatrix*vec4(position,1.); vD=-p.z; gl_Position=projectionMatrix*p; }";
   var CASCADA_FRAG = "uniform float uT,uNie; uniform vec3 uCol,uLuz,uAmb,uNieC; varying vec2 vU; varying float vD;\n" + RUIDO + "\n" +
-    "void main(){ float x=vU.x*9.; float f=rr(vec2(x*2.6,vU.y*.20-uT*1.5))*.45+rr(vec2(x*6.1+3.,vU.y*.42-uT*2.6))*.35+rr(vec2(x*.8,vU.y*.5-uT*2.2))*.2; float le=smoothstep(50.,190.,vD); f=mix(f,.16+.52*rr(vec2(x*1.1+vU.y*.02,vU.y*.05-uT*.9)),le);" +
-    " float bo=(rr(vec2(vU.x*7.,vU.y*.18-uT*.35))-.5)*.34; float b=smoothstep(.02,.24,vU.x+bo)*smoothstep(.98,.76,vU.x+bo)*smoothstep(0.,1.2,vU.y);" +
-    " vec3 c=mix(uCol,uLuz,smoothstep(.28,.68,f)); float a=b*mix(mix(.45,.96,smoothstep(.2,.6,f)),.95,le);" +
+    "void main(){ float hi=floor(vU.x/3.7+.001), ux=vU.x-hi*3.7; float x=vU.x*9.; float f=rr(vec2(x*2.6,vU.y*.20-uT*1.5))*.45+rr(vec2(x*6.1+3.,vU.y*.42-uT*2.6))*.35+rr(vec2(x*.8,vU.y*.5-uT*2.2))*.2; float le=smoothstep(50.,190.,vD); f=mix(f,.16+.50*rr(vec2(x*.42,vU.y*.035-uT*.9))+.28*rr(vec2(x*1.1+7.,vU.y*.06-uT*1.3)),le);" +
+    " float bo=(rr(vec2(vU.x*7.,vU.y*.18-uT*.35))-.5)*.34; float b=smoothstep(.02,.24,ux+bo)*smoothstep(.98,.76,ux+bo)*smoothstep(0.,1.2,vU.y);" +
+    " vec3 c=mix(uCol,uLuz,smoothstep(.28,.68,f)); float a=b*mix(mix(.35,.95,smoothstep(.2,.6,f)),.35+.6*smoothstep(.22,.5,f),le);" +
     " float n=1.-exp(-vD*vD*uNie*uNie); c=mix(c*uAmb,uNieC,n); gl_FragColor=vec4(c,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}";
   /** lámina de la cascada: ancho y alto en m; (x,z) es la cara del muro; (nx,nz) apunta hacia el mar; base = altura del agua */
   function crearCascada(THREE, o) {
@@ -311,10 +311,11 @@
       var c0 = -o.ancho / 2 + (s + 0.5) * o.ancho / n, w = o.ancho / n * (o.solape || 1.15), b0 = ps.length / 3, L = 0;
       for (var t = 0; t <= 14; t++) {
         var q = t / 14, y = top - (top - o.base) * q, out = 0.2 + 1.5 * q * q;
+        if (o.labio && t < 2) { y = top; out = -o.labio * (1 - t / 2); } // el agua llega por encima del borde antes de caer
         if (t) L += (top - o.base) / 14;
         for (var j = 0; j <= 8; j++) {
           var u = j / 8 - 0.5, lat = c0 + u * w * (0.8 + 0.35 * q);
-          ps.push(o.x + o.nx * out + tx * lat, y, o.z + o.nz * out + tz * lat); us.push(u + 0.5, L);
+          ps.push(o.x + o.nx * out + tx * lat, y, o.z + o.nz * out + tz * lat); us.push(u + 0.5 + (o.labio ? s * 3.7 : 0), L);
           if (t && j) { var k = t * 9 + j; ix.push(b0 + k - 10, b0 + k - 1, b0 + k - 9, b0 + k - 9, b0 + k - 1, b0 + k); }
         }
       }

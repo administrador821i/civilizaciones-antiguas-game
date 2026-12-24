@@ -340,8 +340,8 @@
       });
     }
 
-    // y una que cruza la bahía por delante de la ciudad, por encima de las cúpulas y de los barrios bajos
-    if (window.Gliese163D && window.Gliese163D.DISPOSICION) naves.push({ cx: -8, cz: -72, R: 78, fase: 1.1, alt: 54 });
+    // y dos como en la lámina: una baja sobre la bahía, entre la cúpula y el barrio del frente, y otra alta a la derecha
+    if (window.Gliese163D && window.Gliese163D.DISPOSICION) naves.push({ cx: 12, cz: -42, R: 34, fase: 1.1, alt: 33 }, { cx: 170, cz: -120, R: 60, fase: 3.6, alt: 95 });
 
     // ---------- fauna: manadas en tierra firme, bandadas en el aire ----------
     var especies = {};
@@ -498,7 +498,7 @@
       });
       if (sueltos.nave_ligera) naves.forEach(function (nv, i) {
         var s = configurarSombras(sueltos.nave_ligera.scene.clone(true), false);
-        s.scale.setScalar(0.7); crearChorro(s);
+        crearChorro(s);
         s.name = "nave_volando_" + i; group.add(s); nv.obj = s;
       });
     }
@@ -714,7 +714,7 @@
         var a = t * VEL_NAVE / nv.R + nv.fase;
         var x = nv.cx + Math.cos(a) * nv.R, z = nv.cz + Math.sin(a) * nv.R;
         nv.obj.position.set(x, nv.alt + Math.sin(t * 0.5 + nv.fase) * 3, z);
-        nv.obj.rotation.set(0, Math.atan2(-Math.sin(a), Math.cos(a)), 0);
+        nv.obj.rotation.set(0, Math.atan2(-Math.sin(a), Math.cos(a)), 0.28); // inclinada hacia dentro del giro
       });
     };
 

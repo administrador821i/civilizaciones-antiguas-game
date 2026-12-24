@@ -49,6 +49,7 @@ test('a pie se llega de la nave a la ciudad (rejilla de 2 m, tierra y puentes)',
     });
   };
   const ok = (x, z) => seco(x, z) || enPuente(x, z);
+  const piso = (x, z) => enPuente(x, z) ? Math.max(1.1, G.altura(x, z)) : G.altura(x, z); // en el puente se pisa el tablero, como en alturaPaseo
   const h = 2, X0 = -120, X1 = 230, Z0 = -290, Z1 = 170;
   const nx = Math.round((X1 - X0) / h) + 1, nz = Math.round((Z1 - Z0) / h) + 1;
   const vis = new Uint8Array(nx * nz), cola = [];
@@ -64,7 +65,7 @@ test('a pie se llega de la nave a la ciudad (rejilla de 2 m, tierra y puentes)',
       if (a < 0 || b < 0 || a >= nx || b >= nz || vis[id(a, b)]) continue;
       if (!ok(X0 + a * h, Z0 + b * h)) continue;
       // pendiente que se puede andar: ningún paso de 2 m sube o baja más de 2,2 m (los acantilados no cuentan como camino)
-      if (Math.abs(G.altura(X0 + a * h, Z0 + b * h) - G.altura(X0 + i * h, Z0 + j * h)) > 2.2) continue;
+      if (Math.abs(piso(X0 + a * h, Z0 + b * h) - piso(X0 + i * h, Z0 + j * h)) > 2.2) continue;
       vis[id(a, b)] = 1; cola.push([a, b]);
     }
   }

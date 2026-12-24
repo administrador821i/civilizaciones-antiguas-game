@@ -386,32 +386,39 @@ def bloque_b():
 # ---------------- torre de control (ref_control) ----------------
 
 def torre_control():
-    """Torre de control (ref_control, torre de la derecha de objetivo.png): pie que se abre en trompeta, fuste estriado
-    (12 acanaladuras), cabeza de disco con una banda de cristal alrededor y cúpula blanca. Altura 42 m."""
-    P = L.Pieza('torre_control'); n = 48
-    # plataforma de hormigón y pie acampanado: radio 6.2 m en el suelo, 3.6 m a 14 m de altura
-    P.lathe('hormigon', [(7.4, -1.5), (7.4, .6), (6.9, .9)], n=n)
-    P.disco('hormigon', (0, .9, 0), 6.9, n=n, up=True)
-    def r_fuste(y): return 3.6 + 2.6 * math.exp(-max(0.0, y - .9) / 5.0)
-    prof = [(r_fuste(y), y) for y in (.9, 2.0, 3.5, 5.5, 8.0, 11.0, 14.0, 18.0, 24.0, 30.0)]
-    P.lathe('panel', prof, n=n, rf=lambda a: 1 + .045 * math.cos(12 * a))      # fuste estriado
-    # anillo de cristal entre el fuste y la cabeza
-    P.lathe('fachada', [(3.75, 30.2), (3.75, 33.0)], n=n, rf=lambda a: 1 + .045 * math.cos(12 * a))
-    for y in (30.9, 31.6, 32.3):                                                  # juntas de planta en el cristal
-        P.lathe('metal', [(3.8, y), (3.85, y), (3.85, y + .08), (3.8, y + .08)], n=n)
-    # cabeza en disco: faldón, banda de cristal y tejado
-    loft_perfiles(P, 'panel', [(30.0, superelipse(6.2, 6.2, p=2, n=48)), (31.0, superelipse(7.3, 7.3, p=2, n=48))])
-    loft_perfiles(P, 'fachada', [(31.0, superelipse(7.3, 7.3, p=2, n=48)), (33.2, superelipse(7.3, 7.3, p=2, n=48))])
-    loft_perfiles(P, 'panel', [(33.2, superelipse(8.2, 8.2, p=2, n=48)), (34.0, superelipse(8.2, 8.2, p=2, n=48))])
-    P.disco('panel', (0, 34.0, 0), 8.2, n=48, up=True)
-    loft_perfiles(P, 'panel', [(34.0, superelipse(5.0, 5.0, p=2, n=48)), (35.0, superelipse(3.4, 3.4, p=2, n=48))])
-    P.disco('panel', (0, 35.0, 0), 3.4, n=32, up=True)
-    # antena y radar
-    P.tubo('metal', [(0, 35.0, 0), (0, 42.0, 0)], lambda t: .14 * (1 - t) + .05, n=6)
-    P.tubo('metal', [(2.2, 35.0, 1.0), (2.2, 38.0, 1.0)], .06, n=5)
-    P.tubo('metal', [(-1.8, 35.0, -1.6), (-1.8, 37.0, -1.6)], .06, n=5)
-    P.lathe('metal', [(1.6, 36.0), (2.5, 37.6), (1.6, 37.9)], n=20, cx=-3.5, cz=3.0)
-    P.monton_nieve((4.0, 0.0, -5.0), 2.6, 2.0, .9, n=8)
+    """Torre mirador de la lámina: zócalo de dos plantas con contrafuertes, fuste cóncavo de ocho pilastras con cristal entre
+    ellas y corona de dos bandas de cristal entre tres aleros, con antenas. Altura 34 m (38 con antenas)."""
+    P = L.Pieza('torre_control'); n = 56
+    # zócalo: dos plantas acristaladas entre losas
+    P.lathe('hormigon', [(8.9, -1.5), (8.9, .35), (8.5, .5)], n=n); P.disco('hormigon', (0, .5, 0), 8.5, n=n)
+    P.lathe('fachada', [(7.2, .5), (7.0, 2.7)], n=n)
+    P.lathe('panel', [(7.0, 2.6), (7.9, 2.7), (7.9, 3.3), (6.8, 3.6)], n=n)
+    P.lathe('fachada', [(6.5, 3.5), (6.2, 5.2)], n=n)
+    P.lathe('panel', [(6.2, 5.1), (6.9, 5.25), (6.9, 5.8), (5.2, 6.5), (4.6, 7.4)], n=n)
+    for k in range(28):                                                           # montantes del zócalo
+        a = k / 28 * TAU; P.caja('panel', (math.cos(a) * 7.2, 1.6, math.sin(a) * 7.2), (.35, 2.3, .22), -a)
+    # fuste: núcleo de cristal hundido y ocho pilastras que se abren abajo y arriba
+    P.lathe('fachada', [(3.9, 6.0), (3.45, 10), (3.2, 15), (3.25, 20), (3.7, 24), (4.6, 27)], n=n)
+    for y in (9, 12, 15, 18, 21, 24): P.lathe('metal_osc', [(3.3, y), (3.62, y), (3.62, y + .22), (3.3, y + .22)], n=32)
+    for k in range(8):
+        a = (k + .5) / 8 * TAU
+        P.pala('panel', [(8.6, -.5, 1.5, 3.0), (7.9, 1.6, 1.55, 2.6), (6.6, 4.0, 1.7, 2.0), (5.4, 6.6, 1.85, 1.5), (4.75, 9.5, 1.9, 1.2), (4.35, 13, 1.85, 1.0),
+                         (4.25, 17, 1.8, .9), (4.4, 21, 1.85, .9), (4.85, 24, 2.0, 1.0), (5.5, 26.2, 2.2, 1.3), (5.9, 27, 2.3, 1.5)], a, n=2)
+    # corona: tres aleros con dos bandas de cristal
+    P.lathe('panel', [(4.4, 26.2), (5.9, 26.7), (6.25, 27.0), (6.25, 27.6), (5.75, 27.8)], n=n)
+    P.lathe('fachada', [(5.7, 27.7), (5.85, 29.4)], n=n)
+    P.lathe('panel', [(5.8, 29.3), (6.45, 29.45), (6.45, 30.0), (5.95, 30.15)], n=n)
+    P.lathe('fachada', [(5.9, 30.1), (6.05, 31.9)], n=n)
+    P.lathe('panel', [(6.0, 31.8), (6.6, 31.95), (6.6, 32.5), (5.6, 33.1), (3.6, 33.5)], n=n)
+    P.lathe('fachada', [(3.5, 33.4), (3.3, 34.0)], n=32); P.lathe('panel', [(3.6, 34.0), (3.5, 34.3), (2.0, 34.7), (0.01, 34.8)], n=32)
+    for k in range(32):                                                           # montantes blancos de las bandas
+        a = k / 32 * TAU
+        for r, y in ((5.8, 28.55), (6.0, 31.0)): P.caja('metal_osc', (math.cos(a) * r, y, math.sin(a) * r), (.1, 1.8, .1), -a)
+    for x, z, h, r in ((0, 0, 4.2, .09), (1.5, .8, 2.6, .06), (-1.6, .5, 2.0, .06), (.6, -1.8, 2.9, .06), (-2.6, -1.2, 1.5, .05)):
+        P.tubo('metal', [(x, 33.4, z), (x, 34.4 + h, z)], r, n=4)
+    # rampa de entrada hacia +Z y nieve arrimada
+    P.caja('hormigon', (0, .5, 9.6), (2.6, 1.2, 4.6)); P.caja('panel', (-1.4, 1.0, 9.6), (.25, 1.7, 4.8)); P.caja('panel', (1.4, 1.0, 9.6), (.25, 1.7, 4.8))
+    anillo_nieve(P, 8.8, 2.6, .8, 21, n=30)
     return P
 
 

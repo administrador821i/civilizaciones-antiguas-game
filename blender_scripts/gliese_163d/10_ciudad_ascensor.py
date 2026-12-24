@@ -1,6 +1,5 @@
-"""Ascensor espacial de Gliese 163 d (segunda vuelta): base r 26 con 8 nervios en curva cóncava que se funden en un
-fuste a y = 110 m (r 5); fuste de cuatro pilastras de panel con celosía X de metal, anillos cada 40 m, núcleo de cristal
-`fachada` que se afina hasta r 2 a 700 m. Arcos entre nervios a ras de suelo, anillo-plataforma con pabellones y cabinas.
+"""Ascensor espacial de Gliese 163 d según la lámina: tablero circular sobre ocho patas en arco, seis contrafuertes anchos
+de curva cóncava que se cierran en un fuste, núcleo de cristal con raíles, anillos y mástiles. Alto 390 m a escala 1.
 Uso: blender -b --python 10_ciudad_ascensor.py -- [carpeta_salida]"""
 import os, sys, math, importlib.util
 
@@ -10,96 +9,65 @@ L = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(L)
 _spec2 = importlib.util.spec_from_file_location('ciudad_edif', os.path.join(HERE, '10_ciudad_edificios.py'))
 E = importlib.util.module_from_spec(_spec2); _spec2.loader.exec_module(E)
 TAU = math.tau
-ALTO = 700.0
-Y_FUSTE = 110.0
+ALTO = 390.0
 
 
 def radio_fuste(y):
-    """r = 5 en y = 110 m y se afina hasta 2 m en la punta"""
-    t = min(1.0, max(0.0, (y - Y_FUSTE) / (ALTO - Y_FUSTE)))
-    return 5.0 - 3.0 * t ** .8
+    """radio exterior de las seis pilastras: arranca en 13 m sobre el tablero, cae en curva cóncava y se afina hasta la punta"""
+    if y < 70: return 3.9 + 9.3 * max(0.0, 1 - (y - 8.0) / 62.0) ** 2.7
+    return 3.9 - 1.9 * ((y - 70) / (ALTO - 70)) ** .8
 
 
 def ascensor():
-    P = L.Pieza('ascensor', flexmax=ALTO)
-    n8 = 8
-
-    # base de hormigón (r 26) y anillo de panel
-    E.loft_perfiles(P, 'hormigon', [(-1.5, E.superelipse(26.0, 26.0, p=2, n=72)), (1.0, E.superelipse(26.0, 26.0, p=2, n=72))])
-    E.loft_perfiles(P, 'panel', [(1.0, E.superelipse(26.0, 26.0, p=2, n=72)), (1.6, E.superelipse(25.6, 25.6, p=2, n=72))])
-    E.loft_perfiles(P, 'metal_osc', [(1.6, E.superelipse(25.0, 25.0, p=2, n=72)), (1.9, E.superelipse(25.0, 25.0, p=2, n=72))])
-
-    # ocho nervios en curva cóncava: arrancan en r 26 y suben hasta fundirse en el fuste a y = 110
-    for k in range(n8):
-        a = k / n8 * TAU + .2; pts = []
-        for i in range(41):
-            s = i / 40
-            r = 5.0 + 21.0 * (1 - s) ** 2.2
-            y = 2.0 + (Y_FUSTE - 2.0) * s ** 1.7
-            ang = a + .04 * math.sin(s * 3)
-            pts.append((math.cos(ang) * r, y, math.sin(ang) * r))
-        P.tubo('panel', pts, lambda t: 2.3 * (1 - t) ** 1.4 + .9, n=8)   # contrafuerte: 2.3 m en la base, 0.9 m arriba
-
-    # arcos a ras de suelo entre nervios consecutivos, con pabellón de acceso en cada hueco
-    for k in range(n8):
-        a0 = k / n8 * TAU + .2; a1 = (k + 1) / n8 * TAU + .2
-        pts = []
-        for i in range(13):
-            u = i / 12; ang = a0 + (a1 - a0) * u
-            pts.append((math.cos(ang) * 17.5, 1.5 + 5.5 * math.sin(math.pi * u) ** .8, math.sin(ang) * 17.5))
-        P.tubo('panel', pts, .7, n=6)
-        am = (a0 + a1) / 2
-        P.caja('panel', (math.cos(am) * 22.0, 2.4, math.sin(am) * 22.0), (3.4, 2.6, 3.4), ang=-am)
-        P.caja('ventana', (math.cos(am) * 22.0 + math.cos(am) * 1.72, 2.2, math.sin(am) * 22.0 + math.sin(am) * 1.72), (.12, 1.6, 2.6), ang=-am)
-        P.caja('metal', (math.cos(am) * 22.0, 4.2, math.sin(am) * 22.0), (3.8, .2, 3.8), ang=-am)
-
-    # cuatro pilastras de panel del fuste, con celosía X de metal entre ellas
-    pil = []
-    for k in range(4):
-        a = k * TAU / 4 + TAU / 8; pts = []
-        for i in range(61):
-            y = Y_FUSTE + (ALTO - Y_FUSTE) * i / 60
-            r = radio_fuste(y) * .82
-            pts.append((math.cos(a) * r, y, math.sin(a) * r))
-        pil.append(pts)
-        P.tubo('panel', pts, lambda t: .62 - .3 * t, n=6)
-    def punto(kk, yy):
-        a = kk * TAU / 4 + TAU / 8; r = radio_fuste(yy) * .82
-        return (math.cos(a) * r, yy, math.sin(a) * r)
-    for y in range(int(Y_FUSTE), int(ALTO) - 20, 20):
-        for k in range(4):
-            k2 = (k + 1) % 4
-            P.tubo('metal', [punto(k, y), punto(k2, y + 20)], .09, n=4)
-            P.tubo('metal', [punto(k2, y), punto(k, y + 20)], .09, n=4)
-    # anillos cada 40 m
-    for y in range(int(Y_FUSTE) + 20, int(ALTO) - 10, 40):
-        r = radio_fuste(y)
-        E.loft_perfiles(P, 'panel', [(y, E.superelipse(r + .35, r + .35, p=2, n=32)), (y + .55, E.superelipse(r + .35, r + .35, p=2, n=32))])
-    # núcleo de cristal que se afina entre las pilastras (fachada)
-    filas = []
-    for i in range(0, 60):
-        y = Y_FUSTE + (ALTO - Y_FUSTE) * i / 59
-        r = radio_fuste(y) * .6
-        filas.append([(math.cos(j / 16 * TAU) * r, y, math.sin(j / 16 * TAU) * r) for j in range(17)])
-    P.grid('fachada', filas)
-    # collar de unión y estación superior
-    E.loft_perfiles(P, 'metal_osc', [(Y_FUSTE - .4, E.superelipse(5.6, 5.6, p=2, n=32)), (Y_FUSTE + .4, E.superelipse(5.6, 5.6, p=2, n=32))])
-    P.disco('panel', (0, ALTO - 1.0, 0), 2.4, n=24, up=True)
-    P.esfera('luz_azul', (0, ALTO + .8, 0), .45, sub=1)
-    P.tubo('metal', [(0, ALTO - 1.0, 0), (0, ALTO + .8, 0)], .07, n=5)
-    # cabinas con luces azules sobre el fuste
-    for alt, a in ((230, .3), (380, 2.1), (520, 3.9), (640, 5.4)):
-        r = radio_fuste(alt) * .82 + 1.6
-        cx, cz = math.cos(a) * r, math.sin(a) * r
-        P.caja('metal', (cx, alt, cz), (2.6, 2.6, 2.6), ang=a)
-        P.caja('ventana', (cx + math.cos(a) * 1.31, alt + .2, cz + math.sin(a) * 1.31), (.1, 1.5, 2.2), ang=a)
-        P.caja('luz_azul', (cx, alt - 1.4, cz), (2.2, .16, 2.2), ang=a)
-    # anillo-plataforma a 14 m entre el fuste y los contrafuertes, con barandilla
-    P.lathe('panel', [(6.0, 14.0), (17.0, 14.0), (17.0, 14.9), (6.0, 14.9)], n=72)
-    P.tubo('metal', [(17.0 * math.cos(k / 48 * TAU), 15.9, 17.0 * math.sin(k / 48 * TAU)) for k in range(49)], .08, n=4)
-    # ventisquero continuo en anillo pegado a la base (abierto por el acceso)
-    n = 48; pts = [(math.cos(k / n * TAU) * 27.5, math.sin(k / n * TAU) * 27.5) for k in range(n)]
-    P.ventisquero(pts, 3.2, 1.0, semilla=77, sgn=-1.0, cerrado=True, M=4)
+    P = L.Pieza('ascensor', flexmax=ALTO); N = 6
+    # tablero sobre el agua: losa de borde en bisel, con planta técnica acristalada debajo
+    P.lathe('panel', [(12.0, 6.3), (20.5, 6.6), (22.6, 7.3), (22.8, 7.9), (22.0, 8.2), (0.01, 8.3)], n=72)
+    P.lathe('metal_osc', [(20.6, 6.55), (12.0, 6.2)], n=72)
+    P.lathe('fachada', [(12.6, -1.0), (12.2, 6.4)], n=60)
+    for y in (1.2, 3.4): P.lathe('panel', [(12.5, y), (13.3, y), (13.3, y + .4), (12.4, y + .4)], n=60)
+    for k in range(24):
+        a = k / 24 * TAU; P.caja('panel', (math.cos(a) * 12.8, 2.6, math.sin(a) * 12.8), (.7, 7.4, .5), -a)
+    # ocho patas en arco: cada una baja del borde del tablero al agua; entre patas, el intradós curvo
+    for k in range(8):
+        a = (k + .5) / 8 * TAU
+        P.pala('panel', [(27.6, -1.8, 3.6, 4.2), (26.6, .0, 3.3, 3.6), (25.0, 2.2, 3.1, 3.0), (23.6, 4.4, 3.3, 3.0), (22.7, 6.2, 4.4, 4.6), (22.4, 7.4, 6.0, 7.0)], a, n=2)
+        P.caja('hormigon', (math.cos(a) * 26.0, -.4, math.sin(a) * 26.0), (6.0, 1.6, 5.2), -a)
+        b = k / 8 * TAU; arco = []                                               # arco entre patas, bajo el borde
+        for i in range(11):
+            u = i / 10; t = a - TAU / 8 + TAU / 8 * u; arco.append((math.cos(t) * 22.3, 3.0 + 3.7 * math.sin(math.pi * u) ** .55, math.sin(t) * 22.3))
+        P.tubo('panel', arco, .55, n=5)
+    # cubierta: barandilla, pabellones y mástiles
+    P.tubo('metal', [(22.2 * math.cos(k / 72 * TAU), 9.1, 22.2 * math.sin(k / 72 * TAU)) for k in range(73)], .07, n=3)
+    for k in range(16):
+        a = (k + .3) / 16 * TAU; r = 18.4 + 1.6 * (k % 3); h = 1.2 + .7 * (k % 2)
+        P.caja('panel', (math.cos(a) * r, 8.3 + h / 2, math.sin(a) * r), (2.6, h, 3.4), -a); P.caja('fachada', (math.cos(a) * (r + 1.32), 8.3 + h * .55, math.sin(a) * (r + 1.32)), (.06, h * .5, 2.8), -a)
+    for k in range(8):
+        a = (k + .12) / 8 * TAU; h = (7.5, 5.0, 6.2)[k % 3]
+        P.tubo('metal', [(math.cos(a) * 21.4, 8.0, math.sin(a) * 21.4), (math.cos(a) * 21.4, 8.2 + h, math.sin(a) * 21.4)], .16, n=4)
+    # seis pilastras anchas de curva cóncava: abajo separadas, arriba casi un fuste cerrado
+    ys = [7.0, 9, 11, 13, 15.5, 18, 21, 25, 30, 36, 43, 51, 60, 70, 90, 120, 160, 210, 270, 330, ALTO]
+    for k in range(N):
+        a = (k + .5) / N * TAU
+        P.pala('panel', [(radio_fuste(y), y, max(1.5, radio_fuste(y) * .62) if y > 30 else 2.5 + 1.0 * (1 - (y - 7) / 23), .8 + 2.4 * max(0, 1 - (y - 7) / 45)) for y in ys], a, n=2)
+        # nervio exterior: una línea en relieve que recorre la pilastra
+        P.pala('metal', [(radio_fuste(y) + .22, y, .5, .5) for y in ys], a)
+        # segunda hoja interior, más estrecha: en la lámina cada contrafuerte es doble y deja ver el hueco
+        P.pala('panel', [(radio_fuste(y) * .74 + .3, y, 1.5, .8) for y in ys if y < 62], a + .30, n=1)
+    # núcleo de cristal con cuatro raíles de cabinas
+    P.lathe('fachada', [(5.6, 8.0), (4.4, 16), (3.6, 28), (3.2, 45), (3.0, 70)] + [(radio_fuste(y) * .80, y) for y in ys if y > 70], n=24)
+    for k in range(N):
+        a = k / N * TAU; P.pala('metal', [(5.9, 8, .7, .5), (4.7, 16, .7, .5), (3.95, 28, .7, .5), (3.55, 45, .65, .5), (3.4, 70, .6, .5)] + [(radio_fuste(y) * .92, y, .5, .4) for y in ys if y > 70], a)
+    # anillos: dos plantas técnicas abajo y uno cada 30 m arriba
+    for y in [14, 22, 34, 50, 66] + list(range(92, int(ALTO) - 10, 26)):
+        r = radio_fuste(y) * (.80 if y < 40 else 1) + .25
+        P.lathe('panel' if y > 60 else 'metal', [(r - .9, y - .1), (r, y), (r, y + .7), (r - .9, y + .8)], n=36)
+    for k in range(3):                                                             # miradores en voladizo entre contrafuertes
+        a = (k * 2 + .5) / N * TAU; r = radio_fuste(20) + .4
+        P.caja('metal', (math.cos(a) * r, 20.4, math.sin(a) * r), (2.4, .5, 3.6), -a)
+    for alt, a in ((104, .3), (170, 2.1), (236, 3.9), (320, 5.4)):                 # cabinas con luces azules
+        r = radio_fuste(alt) + .9; cx, cz = math.cos(a) * r, math.sin(a) * r
+        P.caja('metal', (cx, alt, cz), (1.8, 2.4, 1.8), ang=-a); P.caja('luz_azul', (cx, alt - 1.3, cz), (1.6, .14, 1.6), ang=-a)
+    P.disco('panel', (0, ALTO, 0), 2.1, n=24, up=True); P.esfera('luz_azul', (0, ALTO + .8, 0), .45, sub=1)
     return P
 
 

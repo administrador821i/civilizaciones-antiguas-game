@@ -184,7 +184,7 @@
     var viejas = o.viejas && o.viejas(); if (viejas) viejas.visible = false; // los 600 copos de siempre se callan aquí
     // nubes: cantidad y color por clima y hora
     var tinte = new THREE.Color(mezcla(1, 0.52, cub * 0.7), mezcla(1, 0.58, cub * 0.7), mezcla(1, 0.66, cub * 0.7)).lerp(new THREE.Color(0.12, 0.15, 0.24), noche);
-    E.nubesEstado = { cantidad: Math.round(8 + 18 * cub), opacidad: (0.22 + 0.6 * cub) * (1 - Math.max(tor, nie)), color: tinte.clone() };
+    E.nubesEstado = { cantidad: Math.round(8 + 18 * cub), opacidad: (0.02 + 0.8 * cub) * (1 - Math.max(tor, nie)), color: tinte.clone() };
     var nb = E.nubes && (E.nubes.mesh || E.nubes);
     if (nb && nb.userData.fijar) nb.userData.fijar({ opacidad: E.nubesEstado.opacidad, n: E.nubesEstado.cantidad, tinte: tinte });
     // viento para las nubes volumétricas y oleaje para el agua

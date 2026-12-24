@@ -15,7 +15,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 MATS = ['nieve', 'roca', 'hielo', 'panel', 'metal', 'metal_osc', 'hormigon', 'vidrio',
-        'ventana', 'luz', 'luz_azul', 'jardin', 'conifera', 'corteza', 'escarcha', 'fachada', 'naranja']
+        'ventana', 'luz', 'luz_azul', 'jardin', 'conifera', 'corteza', 'escarcha', 'fachada', 'naranja', 'selva', 'agua_dulce']
 # 1 repetición de fachada = 6 m (torres, bloques y barrio)
 UVM = {'fachada': 1 / 6, 'nieve': .25, 'roca': .12, 'hielo': .10, 'panel': .20, 'metal': .5, 'metal_osc': .5,
        'hormigon': .25, 'jardin': .3, 'conifera': .3, 'corteza': .5, 'escarcha': .3}
@@ -105,6 +105,16 @@ class Pieza:
             r = rad(i / (k - 1)) if callable(rad) else rad
             R.append([tuple(p + (u * math.cos(q / n * TAU) + w * math.sin(q / n * TAU)) * r) for q in range(n + 1)])
         s.grid(m, R)
+
+    def pala(s, m, perfil, az, n=1):
+        """contrafuerte de sección rectangular en el acimut az: perfil = [(r exterior, y, ancho, grosor)] de abajo arriba"""
+        d, t = (math.cos(az), math.sin(az)), (-math.sin(az), math.cos(az)); E, I = [], []
+        for r, y, w, g in perfil:
+            fila = lambda q: [(d[0] * q + t[0] * w * (j / n - .5), y, d[1] * q + t[1] * w * (j / n - .5)) for j in range(n + 1)]
+            E.append(fila(r)); I.append(fila(r - g))
+        s.grid(m, E); s.grid(m, [f[::-1] for f in I])
+        s.grid(m, [[i[0], e[0]] for i, e in zip(I, E)]); s.grid(m, [[e[-1], i[-1]] for i, e in zip(I, E)])
+        s.quad(m, E[-1][0], E[-1][-1], I[-1][-1], I[-1][0])
 
     def caja(s, m, c, sz, ang=0.0):
         """caja orientada en Y (rotación alrededor de Y)"""
@@ -289,7 +299,7 @@ def exporta(pieza, out_dir, rayos=24, semilla=3):
             # nieve: caras hacia arriba; menos en huecos oscuros
             if mn == 'nieve': nieve = 1.0
             else:
-                nieve = min(1, max(0, (n[2] - .42) / .4)) * (.35 + .65 * ao) if mn not in ('vidrio', 'luz', 'luz_azul', 'ventana') else 0.0
+                nieve = min(1, max(0, (n[2] - .42) / .4)) * (.35 + .65 * ao) if mn not in ('vidrio', 'luz', 'luz_azul', 'ventana', 'selva', 'agua_dulce') else 0.0
             if mn in VEG:
                 flex = min(1, max(0, p[2] / pieza.flexmax)) ** 1.2
             else:
@@ -301,7 +311,7 @@ def exporta(pieza, out_dir, rayos=24, semilla=3):
         if mn == 'jardin': colores[:, 0] *= .9    # el jardín debe verse verde vivo: la oclusión no lo apaga (antes .55)
         c = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
         c.data.foreach_set('color', colores.astype('f4').ravel())
-        for p in me.polygons: p.use_smooth = mn not in ('vidrio', 'ventana', 'luz', 'luz_azul')
+        for p in me.polygons: p.use_smooth = mn not in ('ventana', 'luz', 'luz_azul')
         me.set_sharp_from_angle(angle=math.radians(38))
         mt = bpy.data.materials.new(mn); mt.use_nodes = True; mt.use_backface_culling = False; nt = mt.node_tree
         vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Color'
