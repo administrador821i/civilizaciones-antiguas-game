@@ -11,7 +11,6 @@
   var BASE = "assets/blender/gliese_667/trozo/";
   var X0 = -100, X1 = 100, Z0 = -110, Z1 = 90;
   var AGUA = -0.30;
-  var VDB = typeof location !== "undefined" && /[?&]vdb\b/.test(location.search); // prueba de efectos volumétricos: solo con ?vdb
 
   var LADO = 320, FX = [-LADO, -210, X0, X1, 210, LADO], FZ = [-LADO, -215, Z0, Z1, 205, LADO]; // losetas de suelo; la central es la capital
 
@@ -812,7 +811,7 @@
       }
     });
     grupo.add(crearSaltos(THREE), crearFaroles(THREE, altura, M), crearPista(THREE, altura, M));
-    if (VDB && window.EfectosVDB) { estado.bruma = crearBrumaVdb(THREE); estado.bruma.forEach(function (m) { grupo.add(m); agua.userData.ocultar.push(m); }); }
+    if (window.EfectosVDB) { estado.bruma = crearBrumaVdb(THREE); estado.bruma.forEach(function (m) { grupo.add(m); agua.userData.ocultar.push(m); }); }
 
     // piezas de cada tipo de planta
     var P = {}, V = G.vegetacion.partes;
@@ -977,7 +976,7 @@
     return g;
   }
 
-  /** prueba (?vdb): bruma de agua de atlas al pie de cada cascada, con los pies bajo el agua y tamaños desiguales (máx. 8 carteles) */
+  /** bruma de agua de atlas al pie de cada cascada, con los pies bajo el agua y tamaños desiguales (máx. 8 carteles) */
   function crearBrumaVdb(THREE) {
     var cS = new THREE.Color(), cC = new THREE.Color(), gris = new THREE.Color();
     var lista = CASCADAS.map(function (c) {
@@ -1002,7 +1001,7 @@
   function crearSalpicaduras(THREE) {
     var R = azar(5), P = [], A = [];
     CASCADAS.forEach(function (c) {
-      for (var i = 0, n = c[2] > 8 ? 230 : 46; i < n; i++) { var gota = i % 3 === 0; if (VDB && !gota) continue; P.push(c[0] + (R() - 0.5) * c[2] * 1.7, AGUA + 0.1, c[1] + (R() - 0.5) * c[2] * 0.4); A.push(R(), gota ? 1 : 0, c[2] / 5, R()); }
+      for (var i = 0, n = c[2] > 8 ? 230 : 46; i < n; i++) { var gota = i % 3 === 0; if (window.EfectosVDB && !gota) continue; P.push(c[0] + (R() - 0.5) * c[2] * 1.7, AGUA + 0.1, c[1] + (R() - 0.5) * c[2] * 0.4); A.push(R(), gota ? 1 : 0, c[2] / 5, R()); }
     });
     var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("aS", new THREE.Float32BufferAttribute(A, 4));
     var m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uT: U.uT, uNie: U.uNie, uAlto: U.uAlto }, transparent: true, depthWrite: false,
