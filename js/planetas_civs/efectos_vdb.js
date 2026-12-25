@@ -7,7 +7,8 @@
  * Opciones por tipo (todas opcionales): cerca/lejos: [a, b] en metros del desvanecido; espejo: "azar" (por defecto),
  * "viento" (se espeja según el sentido del viento en pantalla) o "nada"; variantes: cada instancia usa una celda fija
  * del atlas, sin fotogramas ni fundido, y el viento no mueve la parte alta; niebla: multiplicador de la distancia que usa
- * la niebla del planeta (1 por defecto; 0.35 hace que el cúmulo se vea a través de ella). Las opciones cerca/lejos/espejo/variantes/niebla van en TIPOS.
+ * la niebla del planeta (1 por defecto; 0.35 hace que el cúmulo se vea a través de ella); pie: fracción de la altura que se
+ * hunde el cartel (lo que el atlas deja vacío por abajo; 0 por defecto). Las opciones van en TIPOS.
  */
 (function () {
   "use strict";
@@ -15,10 +16,10 @@
   var RUTA = "assets/efectos/";
   var TIPOS = {
     bruma: { columnas: 8, filas: 4, celda: [256, 192], fps: 12, opacidad: 0.6 },
-    cumulo: { columnas: 3, filas: 2, celda: [384, 192], variantes: true, opacidad: 0.85, lejos: [2200, 2500], niebla: 0.35 }, // celdas fijas, se ven desde lejos
-    nieve: { columnas: 8, filas: 4, celda: [256, 128], fps: 16, opacidad: 0.8, espejo: "viento" },
-    vapor: { columnas: 8, filas: 4, celda: [128, 256], fps: 10, opacidad: 0.75 },
-    estela: { columnas: 8, filas: 4, celda: [256, 128], fps: 14, opacidad: 0.8 }
+    cumulo: { columnas: 3, filas: 2, celda: [512, 256], variantes: true, opacidad: 0.85, lejos: [2200, 2500], niebla: 0.35 }, // celdas fijas, se ven desde lejos
+    nieve: { columnas: 8, filas: 4, celda: [256, 128], fps: 16, opacidad: 0.65, espejo: "viento", pie: 0.055 },
+    vapor: { columnas: 8, filas: 4, celda: [128, 256], fps: 10, opacidad: 0.75, pie: 0.07, espejo: "viento" },
+    estela: { columnas: 8, filas: 4, celda: [256, 128], fps: 14, opacidad: 0.8, pie: 0.06 }
   };
   var cache = {};
   /** viento global 0..1: refuerza la inclinación y la velocidad de todos los efectos; se puede cambiar en marcha */
@@ -54,7 +55,7 @@
   }
 
   var VERT = [
-    "uniform float uT, uTam, uAsp, uCols, uRows, uFps, uOpac, uViento; uniform vec2 uCerca, uLejos;",
+    "uniform float uT, uTam, uAsp, uCols, uRows, uFps, uOpac, uViento, uPie; uniform vec2 uCerca, uLejos;",
     "attribute vec4 aP; attribute vec4 aR; attribute vec2 aV;",
     "varying vec2 vL; varying vec3 vF, vEx, vEy, vEz; varying float vK;",
     "#include <fog_pars_vertex>",
@@ -87,7 +88,7 @@
     "  vec3 desp=vec3(aV.x,0.,aV.y)*top*(1.+2.2*uViento);",
     "  desp.x+=sin(uT*1.3+aR.x*6.283)*.05*top; desp.z+=cos(uT*1.1+aR.x*6.283)*.04*top;",
     "#endif",
-    "  vec3 p=aP.xyz+ri*(position.x*W)+up*(position.y*H)+desp;",
+    "  vec3 p=aP.xyz+ri*(position.x*W)+up*((position.y-uPie)*H)+desp;", // pie: hunde el cartel lo que el atlas deja vacío por abajo
     "  vEx=ri*sg; vEy=up; vEz=fw; vK=k;",
     "  vec4 mvPosition=viewMatrix*vec4(p,1.);",
     "  gl_Position=k>.002?projectionMatrix*mvPosition:vec4(2.,2.,2.,1.);", // opacidad 0 o muy lejos: el cartel no se dibuja
@@ -167,7 +168,7 @@
     var uni = Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog), {
       tA: { value: E.tex.a }, tB: { value: E.tex.b }, uT: { value: 0 }, uTam: { value: tam }, uAsp: { value: T.celda[1] / T.celda[0] },
       uCols: { value: T.columnas }, uRows: { value: T.filas }, uFps: { value: T.fps || 0 }, uOpac: { value: T.opacidad }, uViento: { value: 0 },
-      uCerca: { value: new THREE.Vector2(cerca[0], cerca[1]) }, uNiebla: { value: T.niebla || 1 }, uLejos: { value: new THREE.Vector2(lejos[0], lejos[1]) },
+      uCerca: { value: new THREE.Vector2(cerca[0], cerca[1]) }, uPie: { value: T.pie || 0 }, uNiebla: { value: T.niebla || 1 }, uLejos: { value: new THREE.Vector2(lejos[0], lejos[1]) },
       uMg: { value: new THREE.Vector2(0.5 / T.celda[0], 0.5 / T.celda[1]) }, uTinte: { value: new THREE.Color(o.color == null ? 0xffffff : o.color) },
       uSol: { value: new THREE.Vector3(0, 1, 0) }, uColSol: { value: new THREE.Color(1, 0.7, 0.42) }, uColCielo: { value: new THREE.Color(0.5, 0.5, 0.5) }
     });

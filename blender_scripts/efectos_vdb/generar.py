@@ -95,15 +95,16 @@ def rango(eje, c, m):  # celdas del eje dentro de c ± m, como slice
 
 # ---- Cúmulo estático: coliflor 3D de 9-12 madres en fila base solapada, hijas y nietas. 6 variantes.
 CUMULO_PILARES = [  # (altura de la base, pilares (centro x, semiancho, cima z))
-    (.10, [(-.25, .22, .62), (.22, .22, .72)]),  # estándar
-    (.08, [(-.30, .20, .34), (.08, .25, .40), (.36, .15, .32)]),  # ancha y baja
-    (.10, [(-.25, .15, .25), (0, .18, .74), (.25, .15, .25)]),  # torre con base ancha
-    (.10, [(-.30, .12, .72), (0, .14, .48), (.30, .12, .70)]),  # dos cimas, valle a 2/3 de la altura
-    (.10, [(-.38, .12, .38), (-.15, .14, .50), (.14, .14, .60), (.40, .10, .45)]),  # alargada asimétrica, base horizontal
-    (.10, [(-.12, .08, .30), (.10, .08, .38)]),  # pequeña deshilachada
+    (.10, [(-.25, .22, 0.516), (.22, .22, 0.596)]),  # estándar
+    (.08, [(-.30, .20, 0.292), (.08, .25, 0.340), (.36, .15, 0.276)]),  # ancha y baja
+    (.10, [(-.25, .15, 0.220), (0, .18, .612), (.25, .15, 0.220)]),  # torre con base ancha
+    (.10, [(-.30, .12, 0.596), (0, .14, .404), (.30, .12, 0.580)]),  # dos cimas, valle a 2/3 de la altura
+    (.10, [(-.38, .12, 0.324), (-.15, .14, 0.420), (.14, .14, 0.500), (.40, .10, 0.380)]),  # alargada asimétrica, base horizontal
+    (.10, [(-.12, .08, 0.260), (.10, .08, 0.324)]),  # pequeña deshilachada
 ]
-CUM_BILL = cielo(5, [(8, 1.), (16, .5), (32, .25), (64, .125)])
-CUM_FINO = cielo(9, [(12, 1.), (24, .5), (48, .25)])  # jirones de la capa exterior
+CUM_BILL = cielo(5, [(5, 1.), (10, .5)])  # relieve grande (amplitud 0.08)
+CUM_FINO = cielo(9, [(20, 1.), (40, .5), (80, .25)])  # relieve fino (amplitud 0.03)
+CUM_EROS = cielo(13, [(10, 1.), (20, .5), (40, .25), (80, .125)])  # erosión del contorno: jirones y huecos
 LAT_ZB = np.random.default_rng(3).random((4, 4, 1))  # ondulación suave de la base
 LIM_X, LIM_Z = .70, .72  # ninguna esfera (con su radio) sale de aquí: el envolvente no corta nada
 
@@ -139,7 +140,7 @@ def esferas_coliflor(madres, seed):  # hijas (10-14) sobre la superficie de cada
 def densidad_cumulo(vi, rejilla, celda):
     H = alto_caja(celda); X1, Y1, Z1 = ejes(rejilla, H); X, Y, Z = np.meshgrid(X1, Y1, Z1, indexing='ij')
     zb, pilares = CUMULO_PILARES[vi]
-    zb_eff = zb + .02 * (2 * valor(LAT_ZB, ((X + 1) / 2 * 4, (Y + .5) * 4, np.zeros(X.shape))) - 1)  # base ondulada
+    zb_eff = zb + .02 * (2 * valor(LAT_ZB, ((X + 1) / 2 * 4, (Y + .5) * 4, np.zeros(X.shape))) - 1) + .05 * (2 * billow(X, Y, 0 * Z, CUM_BILL) - 1)  # base ondulada y deshilachada
     Zc = np.where(Z < zb_eff, zb_eff + (Z - zb_eff) * 4, Z)  # base plana: por debajo de zb la z se comprime x4 y el corte es seco
     S = np.full(X.shape, 9.)
     for cx, cy, cz, r in esferas_coliflor(madres_cumulo(zb, pilares, 100 + vi), 200 + vi):
@@ -147,15 +148,18 @@ def densidad_cumulo(vi, rejilla, celda):
         if sx.stop <= sx.start or sy.stop <= sy.start: continue
         val = np.sqrt((X1[sx][:, None, None] - cx) ** 2 + (Y1[sy][None, :, None] - cy) ** 2 + (Zc[sx, sy, :] - cz) ** 2) - r
         S[sx, sy, :] = np.minimum(S[sx, sy, :], val)
-    d = S + .05 * (2 * billow(X, Y, Z, CUM_BILL) - 1)  # relieve de coliflor, amplitud 0.05
-    base = paso(0, -.03, d)
+    d = S + .08 * (2 * billow(X, Y, Z, CUM_BILL) - 1) + .03 * (2 * billow(X, Y, Z, CUM_FINO) - 1)  # relieve a dos escalas
+    nucleo = np.clip(paso(0, -.10, d) - .8 * (1 - paso(0, -.16, d)) * billow(X, Y, Z, CUM_EROS), 0, 1)  # franja de borde erosionada
+    rng = np.random.default_rng(300 + vi)
+    for _ in range(5):  # jirones sueltos, poco densos, alrededor de la nube
+        jx, jy, jz, jr = rng.uniform(-.6, .6), rng.uniform(-.1, .1), rng.uniform(.2, .6), rng.uniform(.03, .05)
+        sd = np.sqrt((X - jx) ** 2 + (Y - jy) ** 2 + (Z - jz) ** 2) - jr
+        nucleo = np.maximum(nucleo, .35 * paso(.01, -.03, sd))
     env = paso(.80, .76, np.abs(X)) * paso(.80, .76, Z / H)  # seguro: no debe quitar nada
-    q = base.sum(); assert q > 0 and (base * (1 - env)).sum() / q < .005, 'el envolvente corta el cúmulo'
-    shell = paso(-.06, -.035, d)  # capa exterior: jirones
-    dens = base * (1 - shell * (1 - paso(.3, .6, ruido_fino(X, Y, Z, CUM_FINO)))) * env
-    return dens.astype('f')
+    q = nucleo.sum(); assert q > 0 and (nucleo * (1 - env)).sum() / q < .005, 'el envolvente corta el cúmulo'
+    return (nucleo * env).astype('f')
 
-def acumular_bocanadas(dens, ej, bocanadas, lat_bill, lat_fino):  # bocanada = (cx, cy, cz, rx, ry, rz, cizalla, opacidad, edad)
+def acumular_bocanadas(dens, ej, bocanadas, lat_bill, lat_fino, estira=1., duro=(.35, .75)):  # bocanada = (cx, cy, cz, rx, ry, rz, cizalla, opacidad, edad)
     X1, Y1, Z1 = ej
     for cx, cy, cz, rx, ry, rz, sh, op, a in bocanadas:
         sx = rango(X1, cx, rx * 2 + abs(sh) * rz * 2); sy = rango(Y1, cy, ry * 2); sz = rango(Z1, cz, rz * 2)
@@ -163,18 +167,20 @@ def acumular_bocanadas(dens, ej, bocanadas, lat_bill, lat_fino):  # bocanada = (
         dx = X1[sx][:, None, None] - cx - sh * (Z1[sz][None, None, :] - cz); dy = Y1[sy][None, :, None] - cy; dz = Z1[sz][None, None, :] - cz
         lx, ly, lz = dx / rx + .7 * a, dy / ry, dz / rz
         q = np.sqrt((dx / rx) ** 2 + (dy / ry) ** 2 + (dz / rz) ** 2) + .35 * (2 * billow(lx, ly, lz, lat_bill) - 1)  # borde que viaja con la bocanada
-        dens[sx, sy, sz] += op * paso(1., .55, q) * paso(.35, .75, ruido_fino(lx, ly, lz, lat_fino))  # agujeros: no se funden en masa
+        dens[sx, sy, sz] += op * paso(1., .55, q) * paso(duro[0], duro[1], ruido_fino(lx / estira, ly, lz, lat_fino))  # agujeros; estira alarga el ruido en X  # agujeros: no se funden en masa
 BOC_BILL = cielo(21, [(3, 1.), (6, .5), (12, .25)]); BOC_FINO = cielo(23, [(4, 1.), (8, .5), (16, .25)])
 
-def densidad_nieve(fase, rejilla, celda):  # ~60 bocanadas que cruzan hacia +X a ras de suelo, alargadas e inclinadas
+def densidad_nieve(fase, rejilla, celda):  # vetas de viento: bocanadas 6:1 en X, inclinadas hacia +X, con cola a sotavento
     H = alto_caja(celda); ej = ejes(rejilla, H); X1, Y1, Z1 = ej
     rng = np.random.default_rng(31); bocs = []
     for _ in range(60):
-        o, yj, zj, r, jit = rng.random(), rng.uniform(-.25, .25), rng.random(), .05 + .09 * rng.random(), .03 * rng.standard_normal()
+        o, yj, zj, r, jit = rng.random(), rng.uniform(-.25, .25), rng.random(), .04 + .05 * rng.random(), .03 * rng.standard_normal()
         a = (fase + o) % 1
-        bocs.append((-.62 + 1.24 * a + jit, yj, min(.55, -.12 * np.log(1 - .999 * zj)), 2.5 * r, r, .8 * r, np.tan(np.radians(15)), .3 * np.sin(np.pi * a) ** 1.5, a))
+        cx, cz, op = -.72 + 1.20 * a + jit, min(.55, -.12 * np.log(1 - .999 * zj)), .3 * np.sin(np.pi * a) ** 1.5
+        bocs.append((cx, yj, cz, 6 * r, r, .8 * r, .5, op, a))
+        bocs.append((cx + 3 * r, yj, cz, 12 * r, .4 * r, .3 * r, .5, .4 * op, a))  # cola fina
     dens = np.zeros(rejilla)
-    acumular_bocanadas(dens, ej, bocs, BOC_BILL, BOC_FINO)
+    acumular_bocanadas(dens, ej, bocs, BOC_BILL, BOC_FINO, estira=5., duro=(.45, .7))
     env = paso(.92, .86, np.abs(X1))[:, None, None] * paso(0, .16, Z1)[None, None, :] ** 3  # seguro: borde lateral y suelo
     return (dens * env).astype('f')
 
@@ -194,14 +200,15 @@ def densidad_estela(fase, rejilla, celda):  # 90 bocanadas que salen de las dos 
     env = paso(.92, .86, np.abs(X1))[:, None, None] * paso(0, .07, Z1)[None, None, :] ** 3
     return (dens * env).astype('f')
 
-def densidad_vapor(fase, rejilla, celda):  # penacho que nace estrecho en la base y se abre hacia arriba, deriva suave
+def densidad_vapor(fase, rejilla, celda):  # haz que nace a la izquierda y se dobla con el viento hacia +X, con serpenteo
     H = alto_caja(celda); ej = ejes(rejilla, H); X1, Y1, Z1 = ej
     rng = np.random.default_rng(51); bocs = []
-    for _ in range(90):
-        o, phi, yj, amp = rng.random(), rng.uniform(0, 2 * np.pi), rng.uniform(-1, 1), .8 + .4 * rng.random()
+    for i in range(55):  # edades por estratos: penacho continuo desde la base
+        o, yj, amp = (i + rng.random()) / 55, rng.uniform(-1, 1), .85 + .3 * rng.random()
         a = (fase + o) % 1
-        r = .07 + .29 * a
-        bocs.append((.08 * np.sin(2 * np.pi * a + phi), .04 * yj * a, .15 + .8 * H * a, r, r, 1.1 * r, 0, .18 * amp * (1 - a) ** 1.2 * paso(0, .05, a), a))
+        cx = -.3 + .45 * a ** 1.6 + .10 * a * np.sin(2 * np.pi * (1.5 * a - fase))
+        r = (.06 + .28 * a) * amp
+        bocs.append((cx, .04 * yj * a, .15 + .8 * H * a, r, r, 1.1 * r, 0, .3 * amp * (1 - a) ** 1.2 * paso(0, .05, a), a))
     dens = np.zeros(rejilla)
     acumular_bocanadas(dens, ej, bocs, BOC_BILL, BOC_FINO)
     env = paso(.85, .75, np.abs(X1))[:, None, None] * paso(0, .10, Z1 / H)[None, None, :] ** 3 * paso(.96, .90, Z1 / H)[None, None, :]
@@ -210,8 +217,8 @@ def densidad_vapor(fase, rejilla, celda):  # penacho que nace estrecho en la bas
 EFECTOS = {
     'bruma': {'densidad': densidad_bruma, 'celda': (256, 192), 'columnas': 8, 'filas': 4, 'rejilla': (112, 56, 84),
               'densidad_material': 20.0, 'muestras': 64, 'energia': 3.0},
-    'cumulo': {'densidad': densidad_cumulo, 'celda': (384, 192), 'columnas': 3, 'filas': 2, 'rejilla': (192, 96, 96), 'variantes': True,
-               'densidad_material': 24.0, 'color': (.93, .94, .96), 'muestras': 64, 'energia': 3.0},
+    'cumulo': {'densidad': densidad_cumulo, 'celda': (512, 256), 'columnas': 3, 'filas': 2, 'rejilla': (256, 128, 128), 'variantes': True,
+               'densidad_material': 18.0, 'color': (.93, .94, .96), 'muestras': 64, 'energia': 3.0},
     'nieve': {'densidad': densidad_nieve, 'celda': (256, 128), 'columnas': 8, 'filas': 4, 'rejilla': (192, 96, 96),
               'densidad_material': 3.0, 'muestras': 64, 'energia': 3.0},
     'vapor': {'densidad': densidad_vapor, 'celda': (128, 256), 'columnas': 8, 'filas': 4, 'rejilla': (64, 32, 160),
