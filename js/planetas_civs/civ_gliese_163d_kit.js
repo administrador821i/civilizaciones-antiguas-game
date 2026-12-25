@@ -431,10 +431,11 @@
         if (!base) return;
         var cx = base.x + OFFS_FAUNA[i][0], cz = base.z + OFFS_FAUNA[i][1];
         if (!pisa(cx, cz)) return;
-        var r = ESPECIES[k].radio, por = ESPECIES[k].por;
+        var r = ESPECIES[k].radio, por = ESPECIES[k].por, grupoF = { r: r, actores: [] }; manadas.push(grupoF); // registrada para acercarManadas
         for (var j = 0; j < por; j++) {
           var rad = r * (0.6 + 0.2 * (j % 2));
           especies[k].push({ esp: k, cx: cx, cz: cz, r: rad, theta: j / por * Math.PI * 2, omega: (ESPECIES[k].vel / rad) * (j % 2 === 0 ? 1 : -1), alt: 0 });
+          grupoF.actores.push(especies[k][especies[k].length - 1]);
         }
       });
   
