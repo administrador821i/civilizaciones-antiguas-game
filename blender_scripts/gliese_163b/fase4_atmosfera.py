@@ -2,7 +2,7 @@
 
 Parte del .blend de la fase 3 con la capa de nubes y rayos ya aplicada, sin su humo:
   python cinematico.py --blend fase3.blend --pasos nubes,rayos --guardar base.blend
-  python fase4_atmosfera.py --in base.blend --out carpeta [--samples 64] [--save] [--ref lamina_7.jpg]
+  python fase4_atmosfera.py --in base.blend --out carpeta [--samples 64] [--save --tex texturas] [--ref lamina_7.jpg]
 No modifica terreno, lava, cámara ni luces. El humo de los cráteres se suma al volumen VOL_Aire: cajas grandes
 superpuestas dejaban rectángulos oscuros en el cielo. El vapor, mucho más fino, va en cajas pequeñas y ceñidas.
 """
@@ -380,6 +380,8 @@ def main():
     ap.add_argument("--save", action="store_true")
     ap.add_argument("--ref", default="")
     a = ap.parse_args()
+    if a.save and not a.tex:
+        ap.error("--save necesita --tex: el .blend guardado busca las imágenes en //texturas/")
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(a.inp))
@@ -408,8 +410,7 @@ def main():
         for im in bpy.data.images:
             if im.source == "FILE":
                 im.filepath = "//texturas/" + os.path.basename(im.filepath)
-        if a.tex:
-            shutil.copytree(a.tex, os.path.join(out, "texturas"), dirs_exist_ok=True)
+        shutil.copytree(a.tex, os.path.join(out, "texturas"), dirs_exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "gliese_163b_fase4_v001.blend"), relative_remap=False)
     sc.render.resolution_percentage = a.escala
     png = os.path.join(out, "f4_main.png")
