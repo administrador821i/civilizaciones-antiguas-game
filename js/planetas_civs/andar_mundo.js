@@ -121,9 +121,12 @@
     };
     /** ¿algo sólido corta el segmento? devuelve el primer corte {t, nx, ny, nz} o null */
     A.tramo = function (ax, ay, az, bx, by, bz, soloPared) {
-      golpe.t = 1; var toca = null, L = [], visto = new Set(), pasos = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 16));
-      for (var k = 0; k <= pasos; k++) { // todas las casillas que cruza el tramo, no solo la inicial y la final
-        var t0 = k / pasos, C = cerca(ax + (bx - ax) * t0, az + (bz - az) * t0);
+      golpe.t = 1; var toca = null, L = [], visto = new Set(), ts = [0, 1];
+      // parámetros donde el tramo cruza una línea de casilla: entre dos de ellos está en una sola casilla
+      function cruces(a, b) { if (a === b) return; var lo = Math.floor(Math.min(a, b) / CASILLA), hi = Math.floor(Math.max(a, b) / CASILLA); for (var k = lo + 1; k <= hi; k++) { var t = (k * CASILLA - a) / (b - a); if (t > 0 && t < 1) ts.push(t); } }
+      cruces(ax, bx); cruces(az, bz); ts.sort(function (p, q) { return p - q; });
+      for (var k2 = 0; k2 + 1 < ts.length; k2++) {
+        var tm = (ts[k2] + ts[k2 + 1]) / 2, C = cerca(ax + (bx - ax) * tm, az + (bz - az) * tm);
         for (var c0 = 0; c0 < C.length; c0++) if (!visto.has(C[c0])) { visto.add(C[c0]); L.push(C[c0]); }
       }
       for (var i = 0; i < L.length; i++) {
