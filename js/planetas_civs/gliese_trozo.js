@@ -11,7 +11,7 @@
   var BASE = "assets/blender/gliese_667/trozo/";
   var X0 = -100, X1 = 100, Z0 = -110, Z1 = 90;
   var AGUA = -0.30;
-  var VDB = /[?&]vdb\b/.test(location.search); // prueba de efectos volumétricos: solo con ?vdb
+  var VDB = typeof location !== "undefined" && /[?&]vdb\b/.test(location.search); // prueba de efectos volumétricos: solo con ?vdb
 
   var LADO = 320, FX = [-LADO, -210, X0, X1, 210, LADO], FZ = [-LADO, -215, Z0, Z1, 205, LADO]; // losetas de suelo; la central es la capital
 
@@ -977,13 +977,25 @@
     return g;
   }
 
-  /** prueba (?vdb): bruma de atlas con siete carteles al pie de cada cascada */
+  /** prueba (?vdb): bruma de agua de atlas al pie de cada cascada, con los pies bajo el agua y tamaños desiguales (máx. 8 carteles) */
   function crearBrumaVdb(THREE) {
-    var R = azar(9);
-    return CASCADAS.map(function (c) {
-      var P = []; for (var i = 0; i < 7; i++) P.push([c[0] + (i / 6 - 0.5) * c[2] * 1.2, AGUA + 0.05, c[1] + (R() - 0.5) * c[2] * 0.3, 1]);
-      return window.EfectosVDB.crear(THREE, "bruma", { posiciones: P, tamaño: c[2] * 0.9, viento: [0.5, 0.2] });
+    var cS = new THREE.Color(), cC = new THREE.Color(), gris = new THREE.Color();
+    var lista = CASCADAS.map(function (c) {
+      var x = c[0], z = c[1], y = AGUA - 0.1, P = [];
+      [[-9, 1.1], [0, 1.15], [9, 1.05]].forEach(function (q) { P.push([x + q[0], y, z + 2, q[1]]); }); // fila adelantada, bajo los tres ramales
+      [[-4.5, 0.85], [0, 1.0], [4.5, 0.8]].forEach(function (q) { P.push([x + q[0], y, z - 1, q[1]]); }); // fila de atrás
+      [[-15, 0.6], [15, 0.65]].forEach(function (q) { P.push([x + q[0], y, z + 1, q[1]]); }); // extremos, más pequeños
+      return EfectosVDB.crear(THREE, "bruma", { posiciones: P, tamaño: c[2] * 0.9, viento: [0.5, 0.2] });
     });
+    /** colores sin crear objetos por fotograma: sol casi neutro con la misma luminancia, cielo claro y ligeramente frío */
+    lista.actualizar = function (t, camara) {
+      var sol = U.uSolCol.value; if (!sol) return;
+      var L = 0.2126 * sol.r + 0.7152 * sol.g + 0.0722 * sol.b;
+      cS.copy(sol).lerp(gris.setRGB(L, L, L), 0.75).multiplyScalar(0.7); // 0.7: que no tape la base de los chorros
+      cC.setRGB(0.78, 0.86, 0.96);
+      lista.forEach(function (m) { m.update(t, camara, U.uSolDir.value, cS, cC); });
+    };
+    return lista;
   }
 
   /** gotas y bruma al pie de las cascadas: todo el movimiento lo calcula la tarjeta gráfica */
@@ -1387,7 +1399,7 @@
           if (camara) { // desde lo alto el aire es más limpio y se ve lejos
             var alto = suave(6, 140, camara.position.y); estado.escena.fog.density = U.uNie.value = mezcla(0.0028, 0.00042, alto); estado.escena.fog.color.setRGB(mezcla(0.456, 0.33, alto), mezcla(0.527, 0.45, alto), mezcla(0.456, 0.52, alto));
             if (estado.nubes) estado.nubes.userData.mover(dt || 0, camara);
-            if (estado.bruma) estado.bruma.forEach(function (m) { m.update(U.uT.value, camara, U.uSolDir.value, U.uSolCol.value, estado.escena && estado.escena.fog.color); });
+            if (estado.bruma) estado.bruma.actualizar(U.uT.value, camara);
           }
           if (camara && estado.lotes) { camara.updateMatrixWorld(); sembrarCerca(estado, camara); repartir(estado, camara); if (estado.sombra) moverSombra(estado, camara); }
         }

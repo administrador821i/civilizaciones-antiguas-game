@@ -77,6 +77,7 @@
     if (!E || E.restaurado) return;
     E.restaurado = true;
     E.escena.environmentIntensity = 1;
+    if (window.EfectosVDB) window.EfectosVDB.viento = 0; // el viento global es de los efectos, no del clima
   }
 
   /** lee los valores de día que el planeta dejó en la escena: la modulación parte de ellos */

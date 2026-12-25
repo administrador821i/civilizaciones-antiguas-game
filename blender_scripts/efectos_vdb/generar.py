@@ -61,8 +61,11 @@ EFECTOS = {
               'densidad_material': 20.0, 'muestras': 64, 'energia': 3.0},
 }
 
-def escribir_vdb(dens, rejilla, ruta):
-    NX, NY, NZ = rejilla; vx, vy, vz = 2 / NX, 1 / NY, 1.5 / NZ
+def alto_caja(celda):  # altura del cartel en unidades de ancho 2: 2*alto/ancho (4:3 -> 1.5)
+    return 2 * celda[1] / celda[0]
+
+def escribir_vdb(dens, rejilla, ruta, celda):
+    NX, NY, NZ = rejilla; H = alto_caja(celda); vx, vy, vz = 2 / NX, 1 / NY, H / NZ
     g = vdb.FloatGrid(); g.copyFromArray(dens); g.name = 'density'; g.gridClass = vdb.GridClass.FOG_VOLUME
     g.transform = vdb.createLinearTransform([[vx, 0, 0, 0], [0, vy, 0, 0], [0, 0, vz, 0], [-1 + vx / 2, -.5 + vy / 2, vz / 2, 1]])
     vdb.write(ruta, g)
@@ -76,7 +79,7 @@ def preparar(E, muestras, nombre):
     im = sc.render.image_settings; im.file_format = 'OPEN_EXR'; im.color_depth = '32'; im.color_mode = 'RGBA'; im.exr_codec = 'ZIP'
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[1].default_value = 0
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
-    cam.data.type = 'ORTHO'; cam.data.sensor_fit = 'HORIZONTAL'; cam.data.ortho_scale = 2.0; cam.location = (0, -5, .75); cam.rotation_euler = (math.radians(90), 0, 0)
+    cam.data.type = 'ORTHO'; cam.data.sensor_fit = 'HORIZONTAL'; cam.data.ortho_scale = 2.0; cam.location = (0, -5, alto_caja(E['celda']) / 2); cam.rotation_euler = (math.radians(90), 0, 0)
     m = bpy.data.materials.new(nombre); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); s = nt.nodes.new('ShaderNodeVolumePrincipled')
     s.inputs['Density'].default_value = E['densidad_material']; s.inputs['Anisotropy'].default_value = .2; s.inputs['Color'].default_value = (1, 1, 1, 1)
     nt.links.new(s.outputs[0], nt.nodes.new('ShaderNodeOutputMaterial').inputs['Volume'])
@@ -108,7 +111,7 @@ def main():
     sc, mat, luces = preparar(E, MU, nombre); A, B = [], []
     for f in range(NF):
         t0 = time.time(); ruta = f'{TMP}/d{f:02d}.vdb'
-        escribir_vdb(E['densidad'](f / NF, E['rejilla']), E['rejilla'], ruta)
+        escribir_vdb(E['densidad'](f / NF, E['rejilla']), E['rejilla'], ruta, E['celda'])
         vol = bpy.data.volumes.new(f'd{f:02d}'); vol.filepath = ruta; vol.materials.append(mat)
         o = bpy.data.objects.new(vol.name, vol); sc.collection.objects.link(o)
         for lote, lista in (('A', A), ('B', B)):
