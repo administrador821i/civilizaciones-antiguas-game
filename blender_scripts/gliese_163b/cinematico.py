@@ -105,8 +105,8 @@ if "nubes" in PASOS:
         DENS.append((g.m("MULTIPLY", d, .030), (.34, .27, .25))); EMIS.append(luz)
 
     # Las nubes no oscurecen el terreno: KEY las ignora y un sol gemelo, solo para volumen, les da su propia sombra
-    KEY.visible_volume_scatter = False
-    kn = bpy.data.objects.new("KEY_Nubes", KEY.data.copy()); kn.data.energy *= .6; kn.rotation_euler = KEY.rotation_euler
+    KEY.visible_volume_scatter = bpy.data.objects["FILL_Sky"].visible_volume_scatter = False
+    kn = bpy.data.objects.new("KEY_Nubes", KEY.data.copy()); kn.data.energy *= .35; kn.rotation_euler = KEY.rotation_euler
     kn.data.color = (1, .27, .12); COL.objects.link(kn)
     kn.visible_diffuse = kn.visible_glossy = kn.visible_transmission = False
     for luz in [o for o in sc.objects if o.type == "LIGHT" and o is not kn]: excluir(luz, [AIRE])
