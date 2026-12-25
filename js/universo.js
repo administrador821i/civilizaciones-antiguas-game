@@ -4192,7 +4192,8 @@
       var fwd = (keys["w"] || keys["arrowup"] ? 1 : 0) - (keys["s"] || keys["arrowdown"] ? 1 : 0);
       var str = (keys["d"] || keys["arrowright"] ? 1 : 0) - (keys["a"] || keys["arrowleft"] ? 1 : 0);
       var sy = Math.sin(state.surfYaw), cy = Math.cos(state.surfYaw);
-      var scrollFwd = Math.abs(state.surfScrollVel) > 0.15 ? state.surfScrollVel : 0;
+      var andar = !state.surfFlightMode && animData.mundo && animData.mundo.andar; // a pie con piso y paredes reales (andar_mundo.js)
+      var scrollFwd = !andar && Math.abs(state.surfScrollVel) > 0.15 ? state.surfScrollVel : 0;
       if (scrollFwd) {
         state.surfPos.x = Math.max(-265, Math.min(265, state.surfPos.x - sy * scrollFwd * dt));
         state.surfPos.z = Math.max(-265, Math.min(265, state.surfPos.z - cy * scrollFwd * dt));
@@ -4200,7 +4201,7 @@
       }
       var vx = -sy * fwd + cy * str, vz = -cy * fwd - sy * str;
       var vl = Math.hypot(vx, vz) || 1;
-      if (fwd || str) {
+      if (!andar && (fwd || str)) {
         state.surfPos.x = Math.max(-265, Math.min(265, state.surfPos.x + (vx / vl) * sp * dt));
         state.surfPos.z = Math.max(-265, Math.min(265, state.surfPos.z + (vz / vl) * sp * dt));
       }
@@ -4227,6 +4228,8 @@
         }
         dom.telSpd.textContent = "Vuelo Libre · " + Math.round(state.surfPos.y - gyFly) + " m";
       } else {
+        if (andar) dom.telSpd.textContent = andar.paso(state, { ad: fwd, la: str, corre: keys["shift"], salta: keys[" "], mult: gMult }, dt, camera);
+        else {
         var gy = (typeof animData.getWalkHeight === "function")
           ? animData.getWalkHeight(state.surfPos.x, state.surfPos.z, state.surfPos.y)
           : Math.max(0, terrainY(state.surfPos.x, state.surfPos.z, pCur));
@@ -4240,13 +4243,15 @@
         }
         var ty = state.surfPos.y + 1.85;
         camera.position.set(state.surfPos.x, camera.position.y + (ty - camera.position.y) * Math.min(1, dt * 12), state.surfPos.z);
+        dom.telSpd.textContent = (fwd || str) ? (keys["shift"] ? "16 m/s" : "7 m/s") : "A pie";
+        }
         if (typeof animData.getNearbyPortal === "function") {
           var nearP = animData.getNearbyPortal(state.surfPos.x, state.surfPos.y, state.surfPos.z);
           if (nearP) {
             state.nearbyAction = {
               type: "gameplay",
               text: nearP.label,
-              btn: "🏛️ Entrar [E]",
+              btn: nearP.btn || "🏛️ Entrar [E]",
               run: function () {
                 state.surfPos.set(nearP.target.x, nearP.target.y, nearP.target.z);
                 if (typeof nearP.target.yaw === "number") state.surfYaw = nearP.target.yaw;
@@ -4256,7 +4261,6 @@
             };
           }
         }
-        dom.telSpd.textContent = (fwd || str) ? (keys["shift"] ? "16 m/s" : "7 m/s") : "A pie";
       }
       camera.lookAt(
         camera.position.x - Math.sin(state.surfYaw) * Math.cos(state.surfPitch),
@@ -4265,7 +4269,7 @@
       );
       dom.telLoc.textContent = pCur ? pCur.name : "Superficie";
 
-      if (vuelo) state.nearbyAction = vuelo.accion();
+      if (vuelo) state.nearbyAction = vuelo.accion() || state.nearbyAction;
       else if (shipDocked && Math.hypot(state.surfPos.x - shipDocked.position.x, state.surfPos.z - shipDocked.position.z) < 11 && !state.surfFlightMode) {
         state.nearbyAction = { type: "takeoff", text: "Abordar «Horizonte-I» y despegar a órbita", btn: "🚀 Despegar" };
       }

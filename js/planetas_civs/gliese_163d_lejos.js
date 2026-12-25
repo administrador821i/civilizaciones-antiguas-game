@@ -152,7 +152,7 @@
    * estado: {grupo, agua}; altFn: altura final (mundo.js); material: el de tierra lejana (con aBanda).
    */
   function crear(THREE, estado, altFn, material) {
-    var tiles = [], lotesVeg = null, estV = null, listo = false;
+    var obstaculo = null, ultima = null, tiles = [], lotesVeg = null, estV = null, listo = false;
     NIVELES.forEach(function (nv, L) {
       var idx = indices(nv.N), nV = (nv.N + 1) * (nv.N + 1) + 4 * nv.N;
       for (var ix = -nv.Ro / nv.T; ix < nv.Ro / nv.T; ix++) for (var iz = -nv.Ro / nv.T; iz < nv.Ro / nv.T; iz++) {
@@ -169,7 +169,8 @@
     });
 
     /** reserva de instancias por tipo: un InstancedMesh por pieza y nivel de detalle; las casillas se llenan al generar */
-    function preparar(GLB, M) {
+    function preparar(GLB, M, alSembrar) {
+      obstaculo = alSembrar;
       var ocultar = estado.agua && estado.agua.userData ? estado.agua.userData.ocultar : [];
       function malla(partes, cupo) {
         var im0 = null;
@@ -196,7 +197,7 @@
     /** sembrado de una casilla de nivel con vegetación: candidatos al azar con semilla = coordenadas */
     function* sembrar(t) {
       var nv = t.nv, T = nv.T, R = GT.azar(semilla(t.ix, t.iz, t.nivel)), K = nv.N * 4, items = {}, i, x, z, h, gx, gz, sl, r, ry;
-      function poner(tipo, x2, y, z2, rot, esc, col) { (items[tipo] || (items[tipo] = [])).push({ x: x2, y: y, z: z2, ry: rot, s: esc, c: col }); }
+      function poner(tipo, x2, y, z2, rot, esc, col) { (items[tipo] || (items[tipo] = [])).push({ x: x2, y: y, z: z2, ry: rot, s: esc, c: col }); if (obstaculo) obstaculo(tipo === "meseta" ? "bloque_hielo" : tipo, x2, y, z2, rot, esc); }
       for (i = 0; i < K; i++) {
         if (i % 16 === 15) yield;
         x = t.ix * T + R() * T; z = t.iz * T + R() * T; h = altFn(x, z);
@@ -259,7 +260,14 @@
       inst.msTotal = performance.now() - tIni;
     }
 
-    var inst = { preparar: preparar, actualizar: actualizar, casillas: tiles.length, msGen: 0, msTotal: 0, pendientes: function () { return tiles.filter(function (t) { return !t.listo; }).length + siembras.length; }, visibles: function () { return tiles.filter(function (t) { return t.vis; }).length; } };
+    /** altura de la malla que se dibuja, no de la fórmula: con pasos de 8 a 64 m se separan varios metros en los picos */
+    function suelo(x, z) {
+      var m = Math.max(Math.abs(x), Math.abs(z)), nv = NIVELES.filter(function (n) { return m <= n.Ro; })[0] || NIVELES[NIVELES.length - 1];
+      var s = nv.T / nv.N, i = Math.floor(x / s), j = Math.floor(z / s), u = x / s - i, w = z / s - j, c = ultima;
+      if (!c || c.i !== i || c.j !== j || c.s !== s) c = ultima = { i: i, j: j, s: s, a: altFn(i * s, j * s), b: altFn((i + 1) * s, j * s), c: altFn(i * s, (j + 1) * s), d: altFn((i + 1) * s, (j + 1) * s) };
+      return u >= w ? c.a + u * (c.b - c.a) + w * (c.d - c.b) : c.a + w * (c.c - c.a) + u * (c.d - c.c);
+    }
+    var inst = { suelo: suelo, preparar: preparar, actualizar: actualizar, casillas: tiles.length, msGen: 0, msTotal: 0, pendientes: function () { return tiles.filter(function (t) { return !t.listo; }).length + siembras.length; }, visibles: function () { return tiles.filter(function (t) { return t.vis; }).length; } };
     window.Gliese163DLejos.instancia = inst;
     return inst;
   }

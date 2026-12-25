@@ -144,7 +144,11 @@
     var TRAMOS_PUENTE = [];
     if (PUENTE) TRAMOS_PUENTE.push([PUENTE.x, PUENTE.z - 15, PUENTE.x, PUENTE.z + 15]);
 
-    function pisa(x, z) { return libreF(x, z) && altura(x, z) > AGUA + 0.25; }
+    // lejos del centro (más de 700 m) libre() no conoce el terreno: allí basta con que sea tierra seca
+    function pisa(x, z) { return (libreF(x, z) || Math.hypot(x, z) > 700) && altura(x, z) > AGUA + 0.25; }
+    var andar = mundo && mundo.andar;
+    /** piso visible (muelles, puentes, terrazas) junto a la altura y */
+    function pisoEn(x, z, y) { return andar ? Math.max(andar.piso(x, z, (y || alturaPaseo(x, z)) + 0.8), AGUA) : alturaPaseo(x, z); }
     function sobrePuente(x, z) {
       for (var i = 0; i < TRAMOS_PUENTE.length; i++) {
         if (distSeg(x, z, TRAMOS_PUENTE[i]) < 2.2 && alturaPaseo(x, z) > AGUA + 0.6) return true;
@@ -208,6 +212,12 @@
       nave.position.set(NAVE.x, PISTA.y, NAVE.z);
       nave.rotation.y = NAVE.rot;
       group.add(nave);
+      if (andar) { // a pie no se atraviesa
+        nave.updateMatrix(); var partes = [], inv = new THREE.Matrix4();
+        nave.updateMatrixWorld(true); inv.copy(nave.matrixWorld).invert();
+        nave.traverse(function (n) { if (n.isMesh) partes.push({ geo: n.geometry, mat: "nave", matriz: new THREE.Matrix4().multiplyMatrices(inv, n.matrixWorld) }); });
+        andar.solido(partes, NAVE.x, PISTA.y, NAVE.z, NAVE.rot, 1);
+      }
     });
 
     // ---------- personas ----------
@@ -302,6 +312,11 @@
       });
     }
     humanos = humanos.slice(0, 60);
+    // y por todo lo construido: caminos, rampa y pasarelas entre islas
+    (DISP.SENDAS || []).concat(DISP.PUENTES_PASARELA || []).forEach(function (P, i) {
+      var L = 0; for (var k = 1; k < P.length; k++) L += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
+      for (var j = 0, n = Math.max(1, Math.min(4, Math.round(L / 45))); j < n; j++) humanos.push({ v: (i + j) % 3, modo: "senda", P: P, L: L, s: L * (j + rnd()) / n, sent: j % 2 ? -1 : 1, lado: j % 2 ? -0.7 : 0.7, x: P[0][0], z: P[0][1], y: 0, yaw: 0, andando: true });
+    });
 
     // ---------- vehiculos ----------
     var orugas = buscarRutas(CANDIDATOS, 3, 40, 110, 2.0, pisa, 1500);
@@ -353,7 +368,18 @@
       }
       return true;
     }
-    var primeras = [];
+    var primeras = [], manadas = [];
+    /** al explorar lejos, las manadas que se quedaron atrás (fuera de la vista) reaparecen en un llano por delante */
+    function acercarManadas() {
+      manadas.forEach(function (m) {
+        var a = m.actores[0]; if (!a || Math.hypot(a.cx - camaraPos.x, a.cz - camaraPos.z) < 420) return;
+        for (var i = 0; i < 6; i++) {
+          var q = Math.random() * 6.283, d = 130 + Math.random() * 90, x = camaraPos.x + Math.cos(q) * d, z = camaraPos.z + Math.sin(q) * d, h = altura(x, z), llano = centroValido(x, z, m.r);
+          for (var k = 0; k < 4 && llano; k++) llano = Math.abs(altura(x + (k % 2 ? m.r : -m.r), z + (k > 1 ? m.r : -m.r)) - h) < 2.5;
+          if (llano && !manadas.some(function (o) { return o !== m && Math.hypot(o.actores[0].cx - x, o.actores[0].cz - z) < 45; })) { m.actores.forEach(function (b) { b.cx = x; b.cz = z; }); return; }
+        }
+      });
+    }
     function buscarManadas(clave, cuantas, r, por) {
       var cs = [];
       // la primera manada, a la vista desde el punto de llegada
@@ -370,11 +396,13 @@
         cs.push({ x: cx, z: cz });
       }
       cs.forEach(function (cc) {
+        var grupoM = { r: r, actores: [] }; manadas.push(grupoM);
         for (var j = 0; j < por; j++) {
           var rad = r * (0.45 + 0.15 * (j % 3));
           // velocidad angular con signo: el sentido se invierte al chocar con el borde
           var w = (ESPECIES[clave].vel / rad) * (j % 2 === 0 ? 1 : -1);
           especies[clave].push({ esp: clave, cx: cc.x, cz: cc.z, r: rad, theta: j / por * Math.PI * 2, omega: w, alt: 0 });
+          grupoM.actores.push(especies[clave][especies[clave].length - 1]);
         }
       });
     }
@@ -550,6 +578,15 @@
         h.x = h.cx + Math.cos(h.th) * h.R;
         h.z = h.cz + Math.sin(h.th) * h.R;
         h.yaw = Math.atan2(-Math.sin(h.th) * h.sent, Math.cos(h.th) * h.sent);
+      } else if (h.modo === "senda") {
+        h.andando = !cerca;
+        if (h.andando) h.s += h.sent * VEL_HUMANO * paso;
+        if (h.s >= h.L) { h.s = h.L; h.sent = -1; }
+        if (h.s <= 0) { h.s = 0; h.sent = 1; }
+        for (var k = 1, r = h.s, l; k < h.P.length; k++) { l = Math.hypot(h.P[k][0] - h.P[k - 1][0], h.P[k][1] - h.P[k - 1][1]); if (r <= l || k === h.P.length - 1) break; r -= l; }
+        var ux = (h.P[k][0] - h.P[k - 1][0]) / l, uz = (h.P[k][1] - h.P[k - 1][1]) / l;
+        h.x = h.P[k - 1][0] + ux * r - uz * h.lado; h.z = h.P[k - 1][1] + uz * r + ux * h.lado;
+        h.yaw = Math.atan2(ux * h.sent, uz * h.sent);
       } else {
         h.andando = !cerca;
         if (h.andando) h.s += h.sent * VEL_HUMANO * paso;
@@ -559,7 +596,7 @@
         h.z = h.A.z + h.dz * h.s;
         h.yaw = Math.atan2(h.dx * h.sent, h.dz * h.sent);
       }
-      h.y = alturaPaseo(h.x, h.z);
+      h.y = pisoEn(h.x, h.z, h.y);
     }
 
     function moverAnimal(a, paso, t) {
@@ -594,6 +631,26 @@
       r.yaw = Math.atan2(r.dx * r.sent, r.dz * r.sent);
     }
 
+    // el jugador: un explorador con el mismo esqueleto y pasos que los habitantes; solo se ve cuando se va a pie
+    var yo = null;
+    function moverPersonaje(camara, paso) {
+      if (!andar) return;
+      if (!yo && sueltos.habitante_investigador) {
+        yo = { obj: configurarSombras(clonarSkin(THREE, sueltos.habitante_investigador.scene), false), estado: "" };
+        yo.obj.name = "jugador_a_pie"; group.add(yo.obj); yo.mixer = new THREE.AnimationMixer(yo.obj); yo.acts = {};
+        yo.obj.traverse(function (n) { n.frustumCulled = false; });
+        sueltos.habitante_investigador.animations.forEach(function (a) { yo.acts[a.name] = yo.mixer.clipAction(a); });
+      }
+      if (!yo) return;
+      yo.obj.visible = andar.activo && andar.dist > 0.9; // con la cámara pegada a la espalda taparía la vista
+      if (!andar.activo) return;
+      andar.activo = false; // lo vuelve a poner universo.js en cada cuadro a pie
+      yo.obj.position.copy(andar.pos); yo.obj.rotation.set(andar.enSuelo ? Math.min(0.16, andar.vel * 0.012) : 0.1, andar.rumbo, 0, "YXZ");
+      var e = andar.vel > 0.3 || !andar.enSuelo ? "Walk" : "Idle";
+      if (yo.estado !== e && yo.acts[e]) { if (yo.actual) yo.actual.fadeOut(0.15); yo.actual = yo.acts[e].reset().fadeIn(0.15).play(); yo.estado = e; }
+      yo.mixer.update(paso * (e === "Idle" ? 1 : andar.enSuelo ? Math.max(1, Math.min(3.4, andar.vel / VEL_HUMANO * 0.5)) : 0.25));
+    }
+
     // el pool animado va a los mas cercanos dentro del radio; al alejarse, su malla vuelve a instanciado
     function actualizarPool(clave, vivos, radio) {
       var slots = pool[clave];
@@ -615,6 +672,26 @@
     root.userData = root.userData || {};
     root.userData.ajustarEscena = mundo && mundo.ajustarEscena;
     root.userData.getWalkHeight = alturaPaseo;
+    root.userData.andar = andar;
+    if (andar) andar.moviles = humanos.concat(especies.buey.map(function (b) { b.radio = 1.1; return b; }), especies.zorro);
+
+    // las cúpulas están cerradas: junto a su base se entra al jardín, y desde el cristal se vuelve a salir por donde se entró
+    var CUPULAS = (DISP.EDIF || []).filter(function (e) { return /^cupula/.test(e.m); }), salida = null;
+    root.userData.getNearbyPortal = function (x, y, z) {
+      for (var i = 0; i < CUPULAS.length && andar; i++) {
+        var e = CUPULAS[i], R = (e.m === "cupula" ? 11 : 14) * e.esc, dx = x - e.x, dz = z - e.z, d = Math.hypot(dx, dz) || 1, y0 = altura(e.x, e.z) + 2.8 * e.esc;
+        if (d > R + 9 * e.esc || y > y0 + 3) { if (d > R || y > y0 + R) continue; }
+        if (d < R) {
+          if (d < R * 0.76) return null;
+          var s = salida || { x: e.x + dx / d * (R + 1.2 * e.esc), z: e.z + dz / d * (R + 1.2 * e.esc), y: y0 };
+          return { label: "Salir de la cúpula", btn: "🚪 Salir [E]", target: { x: s.x, y: s.y, z: s.z, yaw: Math.atan2(-dx, -dz) } };
+        }
+        var X = e.x + dx / d * R * 0.82, Z = e.z + dz / d * R * 0.82, dentro = { x: X, y: andar.piso(X, Z, y0 + R * 0.25), z: Z, yaw: Math.atan2(dx, dz) };
+        salida = { x: x, y: y, z: z };
+        return { label: "Jardín de la cúpula", btn: "🚪 Entrar [E]", target: dentro };
+      }
+      return null;
+    };
     root.userData.libre = libreF;
     root.userData.altura = altura;
     root.userData.listo = mundo && mundo.listo;
@@ -632,6 +709,8 @@
       uTiempo.value = t;
       if (camara) { camaraPos.x = camara.position.x; camaraPos.z = camara.position.z; }
       cuadro++;
+      if (andar && cuadro % 90 === 0) acercarManadas();
+      moverPersonaje(camara, paso);
 
       // humanos: movimiento CPU, pool animado cerca y instanciado el resto
       humanos.forEach(function (h) { moverHumano(h, paso); h.d = Math.hypot(h.x - camaraPos.x, h.z - camaraPos.z); });

@@ -14,7 +14,7 @@
       tierra: [[0.075, 0.12, 0.03], [0.20, 0.19, 0.10]], mar: [0.008, 0.055, 0.085], aire: [0.28, 0.55, 0.95], nube: [0.86, 0.90, 0.92]
     },
     "gliese-163-d": {
-      llegada: { x: -5, y: 112, z: 232, yaw: 0, pitch: -0.17 }, inicio: { x: -6, z: 71 }, // de frente a la bahía, como la lámina
+      llegada: { x: -5, y: 112, z: 232, yaw: 0, pitch: -0.17 }, inicio: { x: -6, z: 82 }, // de frente a la bahía, como la lámina
       limite: 6000, techo: 540, pisable: 6000, copas: 0, llano: true, // sin límite de 1050 m: el terreno lejano llega a 5 km
 
       tierra: [[0.22, 0.25, 0.30], [0.12, 0.15, 0.20]], mar: [0.03, 0.10, 0.16], aire: [0.18, 0.45, 1.0], nube: [0.97, 0.92, 0.90],
@@ -421,8 +421,14 @@
       return P.inicio || { x: 8, z: 64 };
     }
     function aPie() {
-      fase = "pie"; volando(false); if (c.pisar) c.pisar(); var q = claro(pos.x, pos.z, 12, 90); S.surfPos.set(q.x, suelo(q.x, q.z), q.z); S.surfYaw = Math.atan2(q.x - pos.x, q.z - pos.z); S.surfPitch = 0.02; S.surfScrollVel = 0; S.surfVy = 0; S.surfFlightMode = false;
-      cam.near = 0.1; cam.fov = 58; cam.updateProjectionMatrix(); cam.position.set(q.x, S.surfPos.y + 1.85, q.z); cartel.style.display = "none"; ponerNave(); tf = 0;
+      var q = W.andar ? W.andar.sitio(pos.x, pos.y - ROCE, pos.z, 7, 60) : claro(pos.x, pos.z, 12, 90);
+      if (!q && !rota) { c.aviso("No hay dónde bajar", "Acerca la nave a tierra firme"); return false; }
+      q = q || claro(pos.x, pos.z, 12, 90); fase = "pie"; volando(false); if (c.pisar) c.pisar(); if (W.andar) ponerCasco(); S.surfPos.set(q.x, q.y != null ? q.y : suelo(q.x, q.z), q.z); S.surfYaw = Math.atan2(q.x - pos.x, q.z - pos.z); S.surfPitch = 0.02; S.surfScrollVel = 0; S.surfVy = 0; S.surfFlightMode = false;
+      cam.near = 0.1; cam.fov = 58; cam.updateProjectionMatrix(); cam.position.set(q.x, S.surfPos.y + 1.85, q.z); cartel.style.display = "none"; ponerNave(); tf = 0; return true;
+    }
+    var casco = null;
+    function ponerCasco() { // la nave posada no se atraviesa a pie
+      if (casco) casco.h = 0; casco = W.andar.cilindro(pos.x, pos.y - ROCE, pos.z, 2.4, 3.2);
     }
     function abordar() { volando(true); fase = "posada"; tf = 0; S.surfYaw = yaw; S.surfPitch = -0.1; primera = true; cam.near = 0.8; cam.updateProjectionMatrix(); cartel.style.display = ""; }
     function velar(x, color) { if (color) dom.entryMist.style.background = color; dom.entryMist.style.opacity = x.toFixed(3); }
@@ -467,7 +473,7 @@
       },
       render: function (R) { cruce.mover(p, t, giro, guino, cam.aspect); R.setRenderTarget(null); cruce.pintar(R); },
       accion: function () { // lo que ofrece la tecla E
-        if (fase === "posada") return { type: "gameplay", text: "[Espacio] despegar", btn: "Bajar [E]", run: function () { aPie(); c.aviso("Explora a pie", "Vuelve a la nave y pulsa [E] para pilotarla de nuevo"); } };
+        if (fase === "posada") return { type: "gameplay", text: "[Espacio] despegar", btn: "Bajar [E]", run: function () { if (aPie()) c.aviso("Explora a pie", W.andar ? "[WASD] caminar · [Mayús] correr · [Espacio] saltar · junto a la nave, [E] para pilotar" : "Vuelve a la nave y pulsa [E] para pilotarla de nuevo"); } };
         if (fase !== "pie" || Math.hypot(S.surfPos.x - pos.x, S.surfPos.z - pos.z) > 17) return null;
         if (rota) return { type: "gameplay", text: "La nave está dañada", btn: "Reparar [E]", run: function () { rota = false; eu.set(0, yaw, 0); pos.y = suelo(pos.x, pos.z) + ROCE; normal.set(0, 1, 0); ponerNave(); for (var i = 0; i < 26; i++) { b.set(Math.random() - 0.5, Math.random(), Math.random() - 0.5).multiplyScalar(9); humo.echar(pos, b, [0.5, 2.4, 3], 0.7, 0.5, 0.2, 0.9, 5); } c.aviso("Nave reparada", "Pulsa [E] para volver a pilotarla"); } };
         return { type: "gameplay", text: "Horizonte-I", btn: "Pilotar [E]", run: abordar };
