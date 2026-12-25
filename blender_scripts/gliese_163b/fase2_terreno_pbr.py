@@ -1,14 +1,24 @@
-"""Gliese 163b - Fase 2: relieve continuo de alta resolución y materiales PBR (bpy 5.0.1, sin bmesh).
+"""Gliese 163b - Fase 2: relieve continuo de alta resolución, materiales PBR y escaneos reales (bpy 5.0.1).
 
-Uso: python fase2_terreno_pbr.py --in <fase1.blend> --tex <carpeta texturas> --out <dir> --samples N
-     [--nth 2000 --nr 1300] [--no-render] [--quick] [--tune-fill] [--only main,clay,fg,canyon]
+Uso: python fase2_terreno_pbr.py --in <fase1.blend> --tex <carpeta texturas> --ph <carpeta ph> --out <dir>
+     --samples N [--nth 2000 --nr 1300] [--no-render] [--quick] [--tune-fill] [--only main,clay,fg,canyon]
 
 Sustituye todos los BLK_* de fase 1 por TER_Relief: rejilla polar centrada en la cámara (azimut ±34 grados,
-radio geométrico 3 a 14500 m), altura(x, y) vectorizada (base del cañón, volcanes, mesas, agujas, peñasco,
-repisa y meseta). Los acantilados llevan TER_Columns: prismas hexagonales reales sobre retículos de paso fijo,
-con el relieve rebajado bajo ellos. Piedras instanciadas (TER_ no; ROCK_). La cámara, la estrella, la luz KEY
-y el cauce del río salen de fase1_blockout_camara.py, que no se modifica; el horizonte y el suelo lejano son
-geometría propia de esta fase.
+radio geométrico 3 a 14500 m), altura(x, y) vectorizada (base del cañón, volcanes, mesas, agujas, repisa y
+meseta). Volcanes: cráter de boca estrecha con 5-8 dientes de cumbre de altura distinta, perfil cóncavo y
+barrancos rotos por ruido. Las agujas siguen siendo prismas hexagonales reales (TER_Columns).
+
+La pared del cañón es TER_Wall (wall_blocks) como fondo; delante, láminas mountainside (malla hero) con material
+de detalle, con distancias medidas por rayos sobre TER_Wall_L/R. El peñasco izquierdo son tres piezas (CRAG_PIECES).
+Las mesas llevan láminas mountainside de la misma caja. Remate, escombro y repisa: bloques LITE.
+
+Escaneos y textura dark_rock: Poly Haven, licencia CC0 (https://polyhaven.com), descargados en la carpeta --ph:
+boulder_01, namaqualand_boulder_02/03/04 y mountainside. Cada recurso es una malla con dos niveles de detalle
+(HERO y LITE, reducidos con Decimate) y un M_SCAN_BASALT propio. La cáscara abierta de mountainside se cierra
+con un faldón (_close_rim). Las instancias enlazan la malla de su nivel.
+
+La cámara, la estrella, la luz KEY y el cauce del río salen de fase1_blockout_camara.py, que no se modifica; el
+horizonte y el suelo lejano son geometría propia de esta fase.
 Todos los renders se hacen desde el .blend guardado y vuelto a abrir.
 """
 import argparse
@@ -23,7 +33,7 @@ import sys
 import numpy as np
 
 import bpy
-from mathutils import Vector
+from mathutils import Euler, Matrix, Vector
 from bpy_extras.object_utils import world_to_camera_view
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -256,44 +266,64 @@ VOL_ST = 6.0                 # paso de la rejilla de los volcanes (m); fija la a
 MOUNDS = []  # mesas y buttes: centro, radio, altura, altura interior, semilla
 
 
+def _volc_extras(V):
+    """Dientes de cumbre (nt, alturas relativas 0-1) y radio exterior Rc: 1.25 R si su círculo no entra en el cañón."""
+    ph = V["ph"]
+    V["nt"] = 5 + int(ph / (2 * math.pi) * 4)
+    ang = ph + 2 * math.pi * np.arange(V["nt"]) / V["nt"]
+    a = vnoise(np.stack([np.cos(ang) * 2.5, np.sin(ang) * 2.5, np.full(V["nt"], ph)], -1))
+    V["teeth"] = (a - a.min()) / max(float(a.max() - a.min()), 1e-6)
+    t = np.linspace(0.0, 2 * np.pi, 72, endpoint=False)
+    g = canyon_geom(V["x"] + 1.25 * V["R"] * np.cos(t), V["y"] + 1.25 * V["R"] * np.sin(t))
+    free = bool(np.all(g["a"] >= g["hT"] + 20.0))
+    V["Rc"] = (1.25 if free else 1.0) * V["R"]
+
+
 def _volcano_core(x, y, V):
-    """Estratovolcán: perfil cóncavo, cráter ancho abierto hacia la cámara, barrancos ramificados que nacen
-    bajo el borde y ruido ridged. Devuelve (altura absoluta, máscara de borde de cráter, t de ladera 0-1).
-    El borde queda en H +-0.9 %; el detalle isótropo (15-60 m) se anula en borde y cráter."""
-    X0, Y0, H, R, p, rim0, ngul, ph = V["x"], V["y"], V["H"], V["R"], V["p"], V["rim0"], V["ngul"], V["ph"]
+    """Estratovolcán: boca estrecha (0.6 del radio de cráter de fase 1) con 5-8 dientes de cumbre de altura
+    distinta y muescas entre ellos, perfil cóncavo h = borde (1 - r/Rc)^1.6 / (1 - r_borde/Rc)^1.6 hasta Rc, y
+    barrancos rotos por ruido de valor. Devuelve (altura absoluta, máscara de borde de cráter, t de ladera 0-1).
+    Las cumbres quedan en el diente más bajo de la cota de fase 1 (SUMMIT_REF)."""
+    X0, Y0, H, R, rim0, ph = V["x"], V["y"], V["H"], V["R"], V["rim0"], V["ph"]
     dx, dy = x - X0, y - Y0
     rho = np.hypot(dx, dy)
     phi = np.arctan2(dy, dx)
     cph, sph = np.cos(phi), np.sin(phi)
     jag = vnoise(np.stack([cph * 2.5, sph * 2.5, np.full_like(phi, ph)], -1))
     Rb = R * (1 + 0.07 * np.sin(5 * phi + ph * 1.3) + 0.03 * np.sin(9 * phi + ph))
-    ur = rim0 * (1 + 0.18 * np.sin(3 * phi + ph) + 0.08 * np.sin(7 * phi + 0.3 * ph)) * (1 + 0.14 * (jag - 0.5))
-    HT = V.get("Htop", H)                             # cota de borde = cumbre real de fase 1
-    hr = HT * (1 + 0.006 * np.cos(2 * phi + 0.7 * ph) + 0.003 * np.sin(5 * phi + 1.9 * ph) - 0.0045)
-    lowc = np.clip(np.cos(phi - math.atan2(-Y0, -X0)), 0.0, 1.0) ** 2   # abertura hacia la cámara, más ancha
-    ur = ur * (1 - 0.3 * lowc)
+    ur = 0.6 * rim0 * (1 + 0.18 * np.sin(3 * phi + ph) + 0.08 * np.sin(7 * phi + 0.3 * ph)
+                       + 0.10 * np.sin(13 * phi + 1.7 * ph)) * (1 + 0.14 * (jag - 0.5))
+    HT = V.get("Htop", H)
+    nt, teeth = V["nt"], V["teeth"]
+    crest = 2 * math.pi * np.arange(nt + 1) / nt       # ángulo de cada diente, interpolado sin escalones
+    Hk = HT * (1.0 - 0.08 * np.interp((phi - ph) % (2 * math.pi), crest, np.append(teeth, teeth[0])))
+    tooth = np.abs(np.cos(0.5 * nt * (phi - ph))) ** 0.5
+    hr = Hk * (1.0 - 0.10 * (1.0 - tooth))             # muesca de 10 % entre dientes
     s = rho / Rb
-    depth = 0.08 * H                                  # cráter poco profundo
+    depth = 0.08 * H                                   # cráter poco profundo
     t_in = np.clip(s / ur, 0.0, 1.0)
     h_in = hr - depth * (1.0 - t_in ** 2)
     t_out = np.clip((s - ur) / np.maximum(1.0 - ur, 1e-3), 0.0, 1.0)
-    # ladera: ángulo deformado por ruido de baja frecuencia; crestas y barrancos siguen ese ángulo
+    Rc = V["Rc"]
+    f_rim = np.maximum(1.0 - ur * Rb / Rc, 1e-3)
+    h_out = hr * (np.clip(1.0 - rho / Rc, 0.0, 1.0) / f_rim) ** 1.6
+    # barrancos rotos: ruido de valor en coordenadas de ladera, nacen bajo el borde
     w = fbm(np.stack([x / (0.35 * R), y / (0.35 * R), np.full_like(x, ph)], -1), 2)
-    phi2 = phi + 0.25 * (w - 0.5)
-    gul = np.maximum(0.0, np.cos(ngul * phi2 + ph + 0.8 * (jag - 0.5))) ** 2
-    gul = np.maximum(gul, 0.5 * np.maximum(0.0, np.cos(2 * ngul * phi2 + 2 * ph)) ** 2)   # ramificación
-    gul = gul * smoothstep(0.12, 0.40, t_out)
-    h_out = hr * (1.0 - t_out) ** p - 25.0 * t_out ** 8 - 0.16 * H * gul * np.sin(np.pi * t_out) * (1 - 0.4 * t_out)
+    phi2 = phi + 0.45 * (w - 0.5)
+    gn = vnoise(np.stack([np.cos(phi2) * V["ngul"] * 0.5, np.sin(phi2) * V["ngul"] * 0.5, t_out * 1.5 + ph], -1))
+    gul = smoothstep(0.52, 0.75, gn) * smoothstep(0.10, 0.35, t_out)
+    h_out = h_out - 0.16 * H * gul * (0.4 + 1.2 * jag) * np.sin(np.pi * t_out) * (1 - 0.4 * t_out)
     h = np.where(s <= ur, h_in, h_out)
-    # crestas radiales: ridged en coordenadas de ladera, octavas finas atenuadas por resolución
-    P = np.stack([np.cos(phi2) * ngul * 0.9, np.sin(phi2) * ngul * 0.9, t_out * 1.3 + ph], -1)
-    wl0 = 2.0 * np.pi * np.maximum(rho, 1.0) / (ngul * 0.9)
+    # crestas radiales en coordenadas de ladera, octavas finas atenuadas por resolución
+    P = np.stack([np.cos(phi2) * V["ngul"] * 0.9, np.sin(phi2) * V["ngul"] * 0.9, t_out * 1.3 + ph], -1)
+    wl0 = 2.0 * np.pi * np.maximum(rho, 1.0) / (V["ngul"] * 0.9)
     rid = ridged_gate(P, wl0, rho, 3)
-    h = h + rid * 0.07 * H * np.sin(np.pi * t_out) ** 0.7
-    # detalle isótropo de 15-60 m, pico a pico 6-20 m (3-10 m); nulo en el borde y en el cráter
+    fade = smoothstep(Rc, 0.8 * Rc, rho)               # nada más allá de Rc: sin pared de borde
+    h = h + rid * 0.07 * H * np.sin(np.pi * t_out) ** 0.7 * fade
+    # detalle isótropo de 15-60 m, nulo en el borde y en el cráter
     amp = float(np.clip(0.02 * H, 6.0, 20.0))
-    dg = VOL_ST / max(STEP_F, 1e-9)                   # antialias con el paso de la rejilla propia
-    wd = smoothstep(0.15, 0.5, t_out)
+    dg = VOL_ST / max(STEP_F, 1e-9)
+    wd = smoothstep(0.15, 0.5, t_out) * fade
     h = h + wd * detail(np.stack([x / 60.0, y / 60.0, np.full_like(x, ph)], -1), 60.0, dg, 3, amp)
     rim = np.abs(s - ur) < 0.05
     return h, rim, t_out
@@ -306,10 +336,10 @@ def volcano_field(x, y, V):
     h, rim, tf = _volcano_core(x, y, V)
     e = 3.0
     slope = (_volcano_core(x + e, y, V)[0] - _volcano_core(x - e, y, V)[0]) / (2.0 * e)
-    steep = smoothstep(0.35, 0.60, np.abs(slope)) * smoothstep(0.15, 0.5, tf)
+    steep = smoothstep(0.25, 0.50, np.abs(slope)) * smoothstep(0.15, 0.5, tf)
     dx, dy = x - V["x"], y - V["y"]
     dg = VOL_ST / max(STEP_F, 1e-9)
-    h = h + 60.0 * ridged_gate(np.stack([x / 80.0, y / 80.0, np.full_like(x, V["ph"])], -1), 80.0, dg, 3) * steep
+    h = h + 75.0 * ridged_gate(np.stack([x / 80.0, y / 80.0, np.full_like(x, V["ph"])], -1), 80.0, dg, 3) * steep
     tongue = np.zeros_like(x)
     for k in range(3):
         pk = V["ph"] + 2.1 * (k + 1)
@@ -317,7 +347,8 @@ def volcano_field(x, y, V):
         perp = -dx * np.sin(pk) + dy * np.cos(pk)
         wd = 30.0 + 35.0 * ((V["ph"] * (k + 3.7)) % 1.0)          # anchura 30-65 m
         band = smoothstep(0.55 * V["R"], 0.70 * V["R"], along) * smoothstep(1.35 * V["R"], 1.10 * V["R"], along)
-        tongue += 9.0 * np.exp(-(perp / wd) ** 2) * band
+        tongue += 12.0 * np.exp(-(perp / wd) ** 2) * band
+    tongue = tongue * smoothstep(V["Rc"], 0.8 * V["Rc"], np.hypot(dx, dy))   # coladas que se desvanecen en Rc
     return h + tongue, rim
 
 
@@ -352,16 +383,18 @@ def build_layout():
     """Posiciones de volcanes, satélites, mesas, buttes y agujas (las mismas de fase 1)."""
     VOLC.clear()
     MOUNDS.clear()
-    for name, az, dist, H, R, p, _, ngul, rim0, seed in f1.VOLCANOES:
+    for name, az, dist, H, R, _, _, ngul, rim0, seed in f1.VOLCANOES:
         x, y = f1.dir_from_az(az, dist)
         ph = random.Random(seed).uniform(0.0, 2 * math.pi)
-        VOLC.append({"name": name, "x": x, "y": y, "H": H, "R": R, "p": p, "rim0": rim0, "ngul": 8 + int(ph / (2 * math.pi) * 7), "ph": ph})
+        VOLC.append({"name": name, "x": x, "y": y, "H": H, "R": R, "rim0": rim0, "ngul": 8 + int(ph / (2 * math.pi) * 7), "ph": ph})
     for V in VOLC[:N_MAIN]:
         V["Htop"] = SUMMIT_REF[V["name"]]
     for i, (x, y, H, R, sd) in enumerate(positions_volcanoes_sat(), start=1):
         ph = random.Random(sd).uniform(0.0, 2 * math.pi)
-        VOLC.append({"name": f"TER_Satellite_{i:02d}", "x": x, "y": y, "H": H, "R": R, "p": 1.9,
+        VOLC.append({"name": f"TER_Satellite_{i:02d}", "x": x, "y": y, "H": H, "R": R,
                      "rim0": 0.3, "ngul": 8 + int(ph / (2 * math.pi) * 7), "ph": ph})
+    for V in VOLC:
+        _volc_extras(V)
     mesa_specs = [("TER_Mesa_01", 10.0, 10500.0, 180.0, 1000.0, 51), ("TER_Mesa_02", -24.0, 11500.0, 240.0, 1300.0, 52),
                   ("TER_Mesa_03", 33.0, 8200.0, 130.0, 800.0, 53), ("TER_Mesa_04", -36.0, 12000.0, 200.0, 1100.0, 54)]
     for name, az, dist, H, R, seed in mesa_specs:
@@ -574,8 +607,7 @@ def cliff_code(x, y):
     if idx.size:
         xs, ys = x[idx], y[idx]
         g = canyon_geom(xs, ys)
-        sl = (canyon_z(xs + 1.0, ys, canyon_geom(xs + 1.0, ys)) - canyon_z(xs - 1.0, ys, canyon_geom(xs - 1.0, ys))) / 2.0
-        wall = (np.abs(sl) >= 1.2) & (g["a"] >= g["hf"] - 1.0) & (g["a"] <= g["hT"] + 1.0)
+        wall = (g["a"] >= g["hf"] - 1.0) & (g["a"] <= g["hT"] + 1.0)
         code[idx[wall]] = CL_WALL
     d = np.hypot(x, y)
     az = np.degrees(np.arctan2(x, y))
@@ -646,11 +678,150 @@ def _prism(cx, cy, R, zb, zt, nj, broken, rng):
     return V, Q, np.concatenate([Tb, Tt])
 
 
+def _hex_cells(sgn, d, ylo, yhi):
+    """Panal hexagonal de paso d (lado de hexágono d). Centros (i - j) % 3 == 0 del retículo triangular; los
+    vértices son puntos del retículo compartidos por las celdas vecinas y se desplazan con un hash de su id
+    global (hasta 0.22 d), así las aristas coinciden exactamente. Devuelve centros, vértices (n, 6, 2) e ids."""
+    s3 = math.sqrt(3.0)
+    C, IDS = [], []
+    for j in range(int(math.floor(ylo / (0.5 * s3 * d))) - 2, int(math.ceil(yhi / (0.5 * s3 * d))) + 3):
+        yj = 0.5 * s3 * d * j
+        if not (ylo <= yj < yhi):
+            continue
+        xc0 = float(cx_v(np.array([yj]))[0])
+        for i in range(int(math.floor((xc0 - 300.0 - 0.5 * j * d) / d)), int(math.ceil((xc0 + 300.0 - 0.5 * j * d) / d)) + 1):
+            if (i - j) % 3 == 0:
+                C.append((i * d + 0.5 * j * d, yj))
+                IDS.append((i, j))
+    C, IDS = np.array(C), np.array(IDS, np.int64)
+    Vp = np.zeros((len(C), 6, 2))
+    for k, (di, dj) in enumerate(((1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1))):
+        vi, vj = IDS[:, 0] + di, IDS[:, 1] + dj
+        p = np.stack([vi * d + 0.5 * vj * d, 0.5 * s3 * d * vj], -1)
+        r, th = 0.22 * d * _hash2(vi, vj, 800), 2.0 * math.pi * _hash2(vi, vj, 801)
+        Vp[:, k] = p + r[:, None] * np.stack([np.cos(th), np.sin(th)], -1)
+    return C, Vp, IDS
+
+
+def _vor_ids(C, seeds):
+    """Índice del germen más cercano a cada punto (Voronoi con fuerza bruta por bloques; sin scipy)."""
+    out = np.empty(len(C), np.int64)
+    for s0 in range(0, len(C), 2000):
+        P = C[s0:s0 + 2000]
+        d2 = (P[:, None, 0] - seeds[None, :, 0]) ** 2 + (P[:, None, 1] - seeds[None, :, 1]) ** 2
+        out[s0:s0 + 2000] = np.argmin(d2, 1)
+    return out
+
+
+def wall_blocks(sgn, rng):
+    """Pared del cañón como panal de columnas verticales (sgn -1 izquierda, +1 derecha). Lado de hexágono 4.5 m
+    (8 m desde y = 1500), celda ~9 m de punta a punta. Franja a en [hf-1, hT+40], sin celdas a < 150 m de la
+    cámara ni en peñasco, mesa o aguja. Grupos por Voronoi de germenes dispersos (8-25 m). Cada prisma tiene
+    7 anillos con ruido de vértice compartido, 2 juntas horizontales, bisel en cima y una esquina rota. Base
+    40 m bajo el suelo. Devuelve (vértices, [(F, material, suave)])."""
+    cells = [_hex_cells(sgn, 4.5, 140.0, 1500.0), _hex_cells(sgn, 8.0, 1500.0, 5000.0)]
+    C = np.concatenate([c[0] for c in cells]); VP = np.concatenate([c[1] for c in cells])
+    IDS = np.concatenate([c[2] for c in cells])
+    xc, yc = C[:, 0], C[:, 1]
+    g = canyon_geom(xc, yc)
+    keep = (sgn * (xc - cx_v(yc)) > 0) & (g["a"] >= g["hf"] - 1.0) & (g["a"] <= g["hT"] + 40.0)
+    keep &= np.hypot(xc, yc) >= 150.0                              # fuera de la cámara
+    keep &= ~np.isin(cliff_code(xc, yc), [CL_CRAG, CL_MOUND, CL_SPIRE])
+    C, VP, IDS = C[keep], VP[keep], IDS[keep]
+    xc, yc = C[:, 0], C[:, 1]
+    g = canyon_geom(xc, yc)
+    a_c = g["a"]
+    ci, cj = IDS[:, 0], IDS[:, 1]
+    # grupos: Voronoi con germenes dispersos (densidad ~ 1 por 14 m)
+    lo, hi = C.min(0), C.max(0)
+    nseed = max(10, int((hi[0] - lo[0]) * (hi[1] - lo[1]) / 196.0))
+    seeds = rng.uniform(lo, hi, (nseed, 2))
+    gid = _vor_ids(C, seeds)
+    # a) contrafuertes: bloques de 40-90 m en y con +-18 m; ruido +-5 m por celda
+    bb = [0.0]
+    while bb[-1] < 5000.0:
+        bb.append(bb[-1] + rng.uniform(40.0, 90.0))
+    bb = np.array(bb)
+    cb = np.clip(np.searchsorted(bb, yc, side="right") - 1, 0, len(bb) - 2)
+    a_p = a_c + 18.0 * (2.0 * _hash2(cb, np.zeros_like(cb), 700) - 1.0) + 5.0 * (2.0 * _hash2(ci, cj, 705) - 1.0)
+    xp = cx_v(yc) + sgn * a_p
+    zt = canyon_z(xp, yc, canyon_geom(xp, yc))
+    # talud: a' < hc: abanico que sube hasta 35 m hacia el borde, nulo en el pie (cauce libre)
+    fan = (10.0 + 25.0 * _hash2(ci, cj, 706)) * np.clip((a_c - g["hf"]) / np.maximum(g["ht"] - g["hf"], 1e-3), 0.0, 1.0)
+    zt = zt + np.where(a_p < g["hc"], fan, 0.0)
+    # b) escalones por grupo Voronoi en el borde de la meseta (|a - hT| <= 14) y en el de la repisa (|a' - hc| <= 14)
+    zf = canyon_z(cx_v(yc) + sgn * g["hf"], yc, canyon_geom(cx_v(yc) + sgn * g["hf"], yc))
+    stepT = (np.abs(a_c - g["hT"]) <= 14.0) & (_hash2(gid, np.zeros_like(gid), 710) < 0.45)
+    zt = np.where(stepT, zf + (0.25 + 0.65 * _hash2(gid, np.zeros_like(gid), 711)) * (zt - zf), zt)
+    stepC = (np.abs(a_p - g["hc"]) <= 14.0) & (_hash2(gid, np.zeros_like(gid), 721) < 0.45)
+    zt = np.where(stepC, zf + (0.25 + 0.65 * _hash2(gid, np.zeros_like(gid), 722)) * (zt - zf), zt)
+    fused = _hash2(gid, np.zeros_like(gid), 713) < 0.35                     # 35 % de grupos fundidos en bloque macizo
+    zt = zt + 3.0 * (2.0 * _hash2(gid, np.zeros_like(gid), 715) - 1.0)     # cima compartida por grupo (+-3 m)
+    zt = zt + np.where(fused, 0.0, 0.3 * (2.0 * _hash2(ci, cj, 716) - 1.0))  # cima por celda (+-0.3 m), no en fundidos
+    zt = zt - np.where(_hash2(gid, np.zeros_like(gid), 712) < 0.05, 1.0 + 2.0 * _hash2(gid, np.zeros_like(gid), 717), 0.0)
+    gap = np.where(fused, 0.0, 0.12 + 0.18 * _hash2(ci, cj, 718))           # fundidos: junta 0
+    th = np.deg2rad(6.0 * _hash2(ci, cj, 719))                              # cima inclinada 0-6 grados
+    ph = 2.0 * math.pi * _hash2(ci, cj, 720)
+    tx, ty = np.where(fused, 0.0, np.tan(th) * np.cos(ph)), np.where(fused, 0.0, np.tan(th) * np.sin(ph))
+    zb = zf - 40.0
+    # c) geometría: 7 anillos por prisma; vértices con ruido radial compartido por todos los anillos
+    R = 7
+    n = len(C)
+    rm = np.mean(np.linalg.norm(VP - C[:, None, :], axis=2), axis=1)
+    sf = 1.0 - gap / np.maximum(rm, 1e-3)
+    dirv = (VP - C[:, None, :]) / np.maximum(np.linalg.norm(VP - C[:, None, :], axis=2), 1e-6)[..., None]
+    nz = ((0.15 + 0.25 * _hash2(ci[:, None], np.arange(6)[None, :], 730)) *
+          (2.0 * _hash2(ci[:, None], np.arange(6)[None, :], 731) - 1.0))              # (n,6) en m
+    nz = nz * (~fused)[:, None]                                             # fundidos: caras interiores sin ruido
+    base_xy = C[:, None, :] + (VP - C[:, None, :]) * sf[:, None, None] + nz[..., None] * dirv
+    fr = np.ones((n, R))                                                    # factor radial por anillo (m)
+    bev = (0.2 + 0.4 * _hash2(ci, cj, 735)) * (~fused)
+    fr[:, R - 1] = 1.0 - bev / np.maximum(rm, 1e-3)
+    j1 = 1 + np.floor(_hash2(ci, cj, 736) * (R - 3)).astype(np.int64)     # dos juntas horizontales por prisma
+    j2 = j1 + 2
+    rows = np.arange(n)
+    fr[rows, j1] -= (~fused) * 0.15 / np.maximum(rm, 1e-3)
+    fr[rows, j2] -= (~fused) * 0.15 / np.maximum(rm, 1e-3)
+    ring_t = np.linspace(0.0, 1.0, R)
+    zr = zb[:, None] + (zt - zb)[:, None] * ring_t[None, :]
+    zr[:, R - 1] -= 0.3                                                     # bisel de cima: baja 0.3 m
+    broken = (_hash2(ci, cj, 737) < 0.3) & (~fused)                         # una esquina rota por prisma
+    corner = np.zeros((n, 6))
+    corner[:, 0] = np.where(broken, 0.5 + 0.5 * _hash2(ci, cj, 738), 0.0)
+    XY = base_xy[:, None, :, :] - (base_xy - C[:, None, :])[:, None, :, :] * (1.0 - fr[:, :, None, None])
+    XY = np.broadcast_to(XY, (n, R, 6, 2)).copy()
+    Z = np.repeat(zr[:, :, None], 6, 2)
+    Z[:, R - 1, :] -= corner
+    Z = Z + (tx[:, None, None] * (XY[..., 0] - C[:, 0][:, None, None]) + ty[:, None, None] * (XY[..., 1] - C[:, 1][:, None, None]))
+    V = np.concatenate([XY, Z[..., None]], -1).reshape(-1, 3)
+    b = (np.arange(n) * (R * 6))[:, None, None]
+    rr = np.arange(R - 1)[None, :, None]
+    ee = np.arange(6)[None, None, :]
+    q0 = b + rr * 6 + ee
+    q1 = b + rr * 6 + (ee + 1) % 6
+    q2 = b + (rr + 1) * 6 + (ee + 1) % 6
+    q3 = b + (rr + 1) * 6 + ee
+    Fq = np.stack([q0, q1, q2, q3], -1).reshape(-1, 4)
+    T = (np.arange(n) * (R * 6) + (R - 1) * 6)[:, None]
+    Ft = np.stack([np.stack([T[:, 0], T[:, 0] + k, T[:, 0] + k + 1], -1) for k in range(1, 5)], 1).reshape(-1, 3)
+    # orientación: tapas hacia arriba, laterales hacia fuera de su celda
+    P = V[Ft]
+    nt = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+    Ft = np.where((nt[:, 2] < 0)[:, None], Ft[:, ::-1], Ft)
+    Q = V[Fq]
+    nq = np.cross(Q[:, 2] - Q[:, 0], Q[:, 3] - Q[:, 1])
+    mid = Q.mean(1)
+    cen = np.repeat(C, (R - 1) * 6, 0)
+    out = (mid[:, 0] - cen[:, 0]) * nq[:, 0] + (mid[:, 1] - cen[:, 1]) * nq[:, 1]
+    Fq = np.where((out < 0)[:, None], Fq[:, ::-1], Fq)
+    mt = np.full(len(Ft), I_ASH, np.int32)
+    mq = np.full(len(Fq), I_CHAR, np.int32)
+    return V, [(Ft, mt, False), (Fq, mq, False)]
+
+
 def columns_geo():
-    """TER_Columns: prismas de la pared del cañón (pasos 8 m hasta 1.5 km y 14 m hasta 5 km; cimas en grupos de
-    35 m con tres niveles de repisa, escalón por columna y ruido de 25-40 m; 10 % rotas), talud de bloques rotos
-    en el pie (paso 2 m), peñasco de 1.25 m con roturas por grupos, filas escalonadas y 15 % a media altura,
-    bordes de mesas y buttes (12 m), y tres agujas de 25-35 m de diámetro en la base, cima = meseta + H de fase 1."""
+    """TER_Columns: sólo las tres agujas (haces de prismas de 2.5 m, radio de base 12.5-17.5 m, cima = meseta + H
+    de fase 1, 30 % rotas). El peñasco, el talud y el borde de mesas son escaneos (SC_)."""
     rng = np.random.default_rng(f1.SEED + 61)
     P = []
 
@@ -667,71 +838,9 @@ def columns_geo():
         zb = altura(px, py)[0].reshape(7, n).min(0) - COL_BASE
         br = rng.random(n) < 0.10 if broken is None else broken
         print(f"COL_PART {tag} {n}", flush=True)
+        PRISM_BASE.append((x, y, zb))
         P.append((x, y, R, zb, np.asarray(zt, float),
                   rng.integers(3, 7, n) if nj is None else np.full(n, nj), br, rng.random(n) < obs_p))
-    # muro del cañón: pasos 8 m (hasta 1.5 km) y 14 m (hasta 5 km)
-    for y0 in np.arange(140.0, 5000.0, 500.0):
-        y1 = min(y0 + 500.0, 5000.0)
-        for pitch, seed, dlo, dhi in ((8.0, 601, 0.0, 1500.0), (14.0, 602, 1500.0, 5000.0)):
-            X, Y = _lattice(-900.0, 500.0, y0, y1, pitch, seed)
-            m = (np.hypot(X, Y) >= dlo) & (np.hypot(X, Y) < dhi)
-            X, Y = X[m], Y[m]
-            w = cliff_code(X, Y) == CL_WALL
-            X, Y = X[w], Y[w]
-            if X.size == 0:
-                continue
-            g = canyon_geom(X, Y)
-            gz = canyon_z(X, Y, g)
-            frac = np.clip((g["a"] - g["hf"]) / np.maximum(g["hT"] - g["hf"], 1.0), 0.0, 1.0)
-            gi = np.floor(X / 42.0).astype(np.int64)            # grupo contiguo de ~42 m: misma cima
-            gj = np.floor(Y / 42.0).astype(np.int64)
-            lvl = np.floor(3.0 * _hash2(gi, gj, 641)) * 4.0     # 3 niveles de repisa por grupo
-            top = gz + frac * (lvl + rng.uniform(0.0, 1.5, X.size))
-            add(X, Y, pitch, f1.FLOOR_Z * g["k"] - COL_BASE, top, broken=rng.random(X.size) < 0.05, tag=f"muro{pitch:.0f}")
-    # talud de bloques rotos en el pie del cañón (paso 2 m, banda de 7 m; triple de densidad)
-    for y0 in np.arange(140.0, 5000.0, 500.0):
-        y1 = min(y0 + 500.0, 5000.0)
-        X, Y = _lattice(-900.0, 500.0, y0, y1, 2.0, 603)
-        g = canyon_geom(X, Y)
-        w = (g["a"] >= g["hf"] - 8.0) & (g["a"] < g["hf"] - 1.0) & (np.hypot(X, Y) < 5000.0) & (cliff_code(X, Y) == 0)
-        X, Y = X[w], Y[w]
-        gz = canyon_z(X, Y, canyon_geom(X, Y))
-        add(X, Y, 2.0, gz - 1.0, gz + rng.uniform(0.3, 1.6, X.size), broken=np.ones(X.size, bool), tag="talud", nj=1)
-    # peñasco: prismas de 1.25 m; cima = crag_top + 0-2 m - escalón de fila + inclinación de grupo (4-8 grados)
-    X, Y = _lattice(-150.0, 0.0, 0.0, 150.0, 1.25, 611)
-    w = cliff_code(X, Y) == CL_CRAG
-    X, Y = X[w], Y[w]
-    n = X.size
-    az = np.degrees(np.arctan2(X, Y))
-    d = np.hypot(X, Y)
-    gz = canyon_z(X, Y, canyon_geom(X, Y))
-    zb = gz - COL_BASE
-    rowi = np.floor(Y / (1.25 * S3)).astype(np.int64)
-    setb = 1.2 * ((rowi * 0.618) % 1.0)
-    gx = np.floor(X / 5.5).astype(np.int64)
-    gy = np.floor(Y / 5.5).astype(np.int64)
-    lvl = 2.5 * _hash2(gx, gy, 645)                    # cima común a cada grupo de 4-7 m
-    top = crag_top(az, d) + lvl - setb + rng.uniform(0.0, 0.5, n)
-    mid = rng.random(n) < 0.15                       # 15 % rotas a media altura
-    top = np.where(mid, zb + 0.5 * (top - zb), top)
-    gbr = _hash2(gx, gy, 647) < 0.35                 # roturas de cima por grupos
-    Rv = 0.4 + 0.4 * _hash2(gx, gy, 648)             # ancho 0.8-1.6 m por grupo
-    add(X, Y, 1.25, zb, top, broken=gbr | mid, tag="peñasco", Rv=Rv)
-    X, Y = _lattice(-30.0, 0.0, 0.0, 30.0, 0.9, 612)
-    d = np.hypot(X, Y)
-    az = np.degrees(np.arctan2(X, Y))
-    w = (d > 19.5) & (d < 22.0) & (az > -33.0) & (az < -6.0)
-    X, Y = X[w], Y[w]
-    gz = canyon_z(X, Y, canyon_geom(X, Y))
-    add(X, Y, 0.9, gz - 0.5, gz + rng.uniform(0.4, 1.5, X.size), broken=np.ones(X.size, bool), tag="talud_peñasco", nj=1)
-    # mesas y buttes: anillo del borde (s 0.80 a 0.80 + 33/R), 12 m, cima de la macro + 0-3 m
-    for M in MOUNDS:
-        r = 1.3 * M["R"]
-        X, Y = _lattice(M["x"] - r, M["x"] + r, M["y"] - r, M["y"] + r, 12.0, 620 + M["seed"] % 40)
-        w = cliff_code(X, Y) == CL_MOUND
-        X, Y = X[w], Y[w]
-        mz, _ = mound_profile(X, Y, M)
-        add(X, Y, 12.0, plat_v(X, Y) - COL_BASE, mz + rng.uniform(0.0, 3.0, X.size), tag="mesa", nj=3)
     # agujas: cada una es un haz de prismas de 2.5 m de paso con radio de base 12.5-17.5 m; la cima central
     # sigue la altura H de fase 1 y el haz se estrecha hacia el exterior; 30 % rotas
     for sx, sy, H in SPIRES:
@@ -763,6 +872,7 @@ def columns_geo():
 
 
 SPIRES = []
+PRISM_BASE = []   # (x, y, base) de cada prisma, para medir si flota
 
 
 def fine(x, y):
@@ -810,6 +920,9 @@ def altura(x, y):
                 best = np.minimum(best, macro(x[E] + r * st[E] * np.cos(a), y[E] + r * st[E] * np.sin(a))[0])
         z[E] = best
     z = z - COL_DROP * (cc == CL_CRAG)                  # peñascos: rebaje de 5 m bajo los prismas
+    sec = np.nonzero(cc == CL_WALL)[0]                  # pared: relieve bajo la cima de los prismas
+    if sec.size:
+        z[sec] = np.minimum(z[sec], canyon_z(x[sec], y[sec], canyon_geom(x[sec], y[sec])) - 26.0)
     z = z - 30.0 * _main_sink(x, y, z)                  # bajo los volcanes principales
     zone = np.where(cc > 0, cc, zone).astype(np.int8)
     z = z + fine(x, y)
@@ -993,34 +1106,42 @@ def rock_meshes(n=7, levels=3, rough=0.22, seed_off=91):
     return out
 
 
+TER_OBJS = []   # mallas TER_ (transformación identidad): rayos sólo contra ellas, con su propio BVH
+
+
+def ter_cast(origin, direction):
+    """Impacto más cercano contra las mallas TER_: (punto, normal, objeto) o None. Mucho más rápido que
+    scene.ray_cast, que recorre todos los objetos (decenas de miles de escaneos)."""
+    best = None
+    for ob in TER_OBJS:
+        ok, loc, nrm, _ = ob.ray_cast(origin, direction)
+        if ok:
+            d = (loc - origin).length
+            if best is None or d < best[0]:
+                best = (d, loc, nrm, ob)
+    return None if best is None else (best[1], best[2], best[3])
+
+
 def _mesh_ground(pts):
     """Altura de la superficie TER_ (relieve o columnas) en cada (x, y), medida con rayos desde arriba;
     NaN si el rayo no toca el terreno."""
-    bpy.context.view_layer.update()
-    scene = bpy.context.scene
-    dg = bpy.context.evaluated_depsgraph_get()
     z = np.full(len(pts), np.nan)
     for k, (x, y) in enumerate(pts):
-        hit = scene.ray_cast(dg, Vector((float(x), float(y), 6000.0)), Vector((0.0, 0.0, -1.0)))
-        if hit[0] and hit[4] is not None and hit[4].name.startswith("TER_"):
-            z[k] = hit[1][2]
+        hit = ter_cast(Vector((float(x), float(y), 6000.0)), Vector((0.0, 0.0, -1.0)))
+        if hit is not None:
+            z[k] = hit[0][2]
     return z
 
 
-def build_rocks(coll, mat, mat_obs):
-    """Piedras instanciadas (malla compartida) dentro del sector mallado (|az| <= 32 grados, r en 3-14000 m).
-    Repisa y pie: grava de 3-25 cm (mayoría a < 40 m); lejos, bloques en ley de potencias; ~3 % de obsidiana
-    entera; un grupo de 15-25 bloques angulosos de 0.8-1.6 m, separado de la cámara. Descarta las que caen en
-    pendiente > 35 grados o no tocan el suelo medido en su huella (rayos contra TER_Relief o TER_Columns)."""
+def build_rocks(coll, mat):
+    """Gravilla instanciada (malla compartida): repisa y pie 3-25 cm (mayoría a < 40 m), cauce lateral y mesas con
+    bloques en ley de potencias. El escombro y los bloques angulosos son escaneos (SC_). Descarta las que caen en
+    pendiente > 35 grados, sin apoyo medido con rayos o dentro del cauce."""
     meshes = [bpy.data.meshes.new(f"ROCK_mesh_{i}") for i in range(7)]
-    ang = [bpy.data.meshes.new(f"ROCK_angular_{i}") for i in range(3)]
-    obs = [bpy.data.meshes.new(f"ROCK_obsidian_{i}") for i in range(2)]
-    for lst, src, m_ in ((meshes, rock_meshes(), mat), (ang, rock_meshes(3, levels=4, rough=0.22, seed_off=95), mat),
-                         (obs, rock_meshes(2), mat_obs)):
-        for me, (V, F) in zip(lst, src):
-            me.from_pydata([tuple(v) for v in V], [], [tuple(int(q) for q in f) for f in F])
-            me.validate()
-            me.materials.append(m_)
+    for me, (V, F) in zip(meshes, rock_meshes()):
+        me.from_pydata([tuple(v) for v in V], [], [tuple(int(q) for q in f) for f in F])
+        me.validate()
+        me.materials.append(mat)
     rng = np.random.default_rng(f1.SEED + 92)
 
     def in_sector(P):
@@ -1056,24 +1177,16 @@ def build_rocks(coll, mat, mat_obs):
     def s_mes(m):
         return np.stack([rng.uniform(-2500.0, 2500.0, m), rng.uniform(800.0, 6000.0, m)], -1)
 
-    def s_ang(m):                                     # grupo angular: centro en la repisa, a > 17 m de la cámara
-        c = np.stack([rng.uniform(-8.0, 8.0, m), rng.uniform(18.0, 28.0, m)], -1)
-        P = c + rng.uniform(-4.0, 4.0, (m, 2))
-        return P[P[:, 1] < edge_y(P[:, 0]) - 1.5]
-
-    # (candidatas, cerca de la cámara/repisa, angular, obsidiana)
-    groups = [(pool(2400, s_rep), True, False), (pool(300, s_pie), True, False), (pool(500, s_canyon), False, False),
-              (pool(700, s_mes), False, False), (pool(60, s_ang), True, True)]
-    C = np.concatenate([g for g, _, _ in groups])
-    near = np.concatenate([np.full(len(g), nr_) for g, nr_, _ in groups])
-    isang = np.concatenate([np.full(len(g), a_) for g, _, a_ in groups])
+    groups = [(pool(2400, s_rep), True), (pool(300, s_pie), True),
+              (pool(500, s_canyon), False), (pool(700, s_mes), False)]
+    C = np.concatenate([g for g, _ in groups])
+    near = np.concatenate([np.full(len(g), nr_) for g, nr_ in groups])
     n = len(C)
     u = rng.random(n)
     s = np.where(near, 0.03 + 0.22 * u ** 2, 0.05 * 60.0 ** (u ** 3.5))   # 3-25 cm cerca; 5 cm a 3 m lejos
     s = np.where(near, np.minimum(s, 1.5), s)         # repisa y pie: máximo 1.5 m
     s = np.where(np.hypot(C[:, 0], C[:, 1]) < 15.0, np.minimum(s, 0.8), s)   # cerca de la cámara: máximo 0.8 m
-    s = np.where(isang, 0.7 + 0.6 * u, s)             # bloques angulosos: 0.8-1.6 m de lado
-    zoff = np.where(isang, 0.02, 0.28)                # centro sobre el suelo mínimo; los bloques grandes quedan hundidos
+    zoff = 0.28                                       # centro sobre el suelo mínimo; los bloques quedan hundidos
     r = 0.6 * s
     ang8 = np.arange(8) * (2.0 * math.pi / 8.0)
     ring = [C + r[:, None] * np.stack([np.cos(a_), np.sin(a_)], -1) for a_ in ang8]
@@ -1082,35 +1195,730 @@ def build_rocks(coll, mat, mat_obs):
     bad = np.isnan(G).any(0)                           # fuera de la malla
     G = np.nan_to_num(G, nan=0.0)
     gmin, gmax = G.min(0), G.max(0)
-    ok = (~bad) & ((gmax - gmin) <= 2.0 * r * math.tan(math.radians(35.0)))   # pendiente < 35 grados en la huella
-    keep = np.concatenate([np.nonzero(ok & isang)[0][:20], np.nonzero(ok & ~isang)[0][:4000]])
-    assert int(np.sum(ok & isang)) >= 15, "bloques angulosos insuficientes"
-    assert int(np.sum(ok & ~isang)) >= 2000, f"piedras aceptadas insuficientes: {int(np.sum(ok & ~isang))}"
+    ok = (~bad) & ((gmax - gmin) <= 2.0 * r * math.tan(math.radians(35.0))) & ~_in_channel(C[:, 0], C[:, 1])
+    ok &= np.hypot(C[:, 0], C[:, 1]) >= 13.0          # horizontal >= 13 m implies 3-D >= 13 m from CAM_Main
+    keep = np.nonzero(ok)[0][:4000]
+    assert len(keep) >= 2000, f"piedras aceptadas insuficientes: {len(keep)}"
     # comprobación real: rayo hacia abajo desde cada centro contra la superficie; debe golpear a menos de 1 radio
-    zc = gmin[keep] + zoff[keep] * s[keep]
+    zc = gmin[keep] + zoff * s[keep]
     zh = _mesh_ground(C[keep])
-    good = np.abs(zh - zc) < 0.5 * r[keep]           # apoyada: sin hueco mayor de media piedra respecto al suelo medido
-    print(f"ROCK_GROUND_CHECK rocas {len(keep)}, descartadas por suelo {int(np.sum(~good))}", flush=True)
+    good = np.abs(zh - zc) < 0.5 * r[keep]
+    print(f"ROCK_GROUND_CHECK piedras {len(keep)}, descartadas por suelo {int(np.sum(~good))}", flush=True)
     keep = keep[good]
-    assert len(keep) >= 2000, f"piedras tras la comprobación de suelo: {len(keep)}"
     rock_objs = []
     for k_, i in enumerate(keep):
-        if isang[i]:
-            me = ang[int(rng.integers(len(ang)))]
-        elif rng.random() < 0.03:
-            me = obs[int(rng.integers(len(obs)))]
-        else:
-            me = meshes[int(rng.integers(len(meshes)))]
-        ob = bpy.data.objects.new(f"ROCK_{k_:04d}", me)
-        ob.location = (C[i, 0], C[i, 1], float(gmin[i]) + zoff[i] * s[i])
-        ob.scale = (1.5 * s[i], s[i], s[i]) if isang[i] else (s[i], s[i], s[i])   # bloques grandes alargados
+        ob = bpy.data.objects.new(f"ROCK_{k_:04d}", meshes[int(rng.integers(len(meshes)))])
+        ob.location = (C[i, 0], C[i, 1], float(gmin[i]) + zoff * s[i])
+        ob.scale = (s[i], s[i], s[i])
         ob.rotation_euler = (0.0, 0.0, float(rng.uniform(0, 2 * math.pi)))
         coll.objects.link(ob)
         rock_objs.append(ob)
-    n_obs = sum(1 for o in rock_objs if o.data.materials[0].name == mat_obs.name)
-    print(f"ROCAS: candidatas {n}, aceptadas {len(keep)} (angulosas {int(np.sum(ok & isang))}, obsidiana {n_obs})",
-          flush=True)
+    print(f"ROCAS: candidatas {n}, aceptadas {len(keep)}", flush=True)
     return rock_objs
+
+
+# ---------------- Escaneos CC0 de Poly Haven: láminas y bloques reales ----------------
+# Frente de las láminas: eje local -Y (comprobado con renders de cuatro lados); el dorso es el corte plano.
+SCAN_RES = ("boulder_01", "namaqualand_boulder_02", "namaqualand_boulder_03", "namaqualand_boulder_04",
+            "mountainside")
+SCAN_BLOCKS = ("boulder_01", "namaqualand_boulder_02", "namaqualand_boulder_03", "namaqualand_boulder_04")
+TRI_HERO, TRI_LITE = 200000, 2000   # caras por nivel de detalle (hero: sólo lo más cercano)
+DET_SCALE = 10.0           # a partir de esta ampliación se añade relieve fino de dark_rock a escala de mundo
+WALL_Y = (140.0, 2600.0)   # tramo de pared con láminas; más allá queda sólo wall_blocks (remate y escombro usan este tramo)
+SCAN = {}                  # nombre -> lod (hero/mid/lite), dims, h, uv, img, gain
+SCAN_MAT = {}              # clave -> material
+SCAN_DISP = None           # dark_rock disp para el relieve fino
+SCAN_DET_N = [0]
+
+
+def _lum(rgb):
+    return rgb @ np.array([0.2126, 0.7152, 0.0722])
+
+
+def _lin_rgb(img, step):
+    """RGB lineal de una imagen sRGB, submuestreada cada `step` píxeles."""
+    W, H = img.size
+    arr = np.empty(W * H * 4, np.float32)
+    img.pixels.foreach_get(arr)
+    rgb = arr.reshape(H, W, 4)[::step, ::step, :3].astype(np.float64)
+    return np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+
+
+def charred_target_lum(diff_img):
+    """Luminancia media de M_CHARRED_BASALT: difuso dark_rock lineal por BASALT_GAIN."""
+    return float(_lum(_lin_rgb(diff_img, 16) * np.array(BASALT_GAIN[:3])).mean())
+
+
+def scan_gain(diff_img, target):
+    """Ganancia neutra: el difuso desaturado al 15 % queda con la luminancia media de M_CHARRED_BASALT."""
+    lin = _lin_rgb(diff_img, 8)
+    lum = _lum(lin)[..., None]
+    des = lum + 0.15 * (lin - lum)
+    return target / float(_lum(des).mean())
+
+
+def _clear_slots(me):
+    """materials.clear() pone a 0 el índice de todas las caras; se conserva para las caras del faldón."""
+    mi = np.empty(len(me.polygons), np.int32)
+    me.polygons.foreach_get("material_index", mi)
+    me.materials.clear()
+    me.polygons.foreach_set("material_index", mi)
+
+
+def _decimate(me, target, name):
+    """Copia de la malla reducida con Decimate (colapso a triángulos) hasta ~target caras."""
+    n = len(me.polygons)
+    if n <= target:
+        out = me.copy()
+    else:
+        tmp = bpy.data.objects.new("TMP_DEC", me)
+        bpy.context.scene.collection.objects.link(tmp)
+        md = tmp.modifiers.new("dec", "DECIMATE")
+        md.decimate_type = "COLLAPSE"
+        md.ratio = target / n
+        md.use_collapse_triangulate = True
+        dg = bpy.context.evaluated_depsgraph_get()
+        out = bpy.data.meshes.new_from_object(tmp.evaluated_get(dg))
+        bpy.data.objects.remove(tmp, do_unlink=True)
+    out.name = name
+    return out
+
+
+SKIRT_K = 1.5       # faldón: 1.5 veces el fondo de la malla, en +Y local (hacia la roca)
+SKIRT_RINGS = 10    # anillos del faldón; más juntos cerca del borde (s = (k/R)^1.6)
+SKIRT_AMP = 0.10    # ruido en los anillos: amplitud (fracción del ancho) que crece desde 0 en el borde
+SKIRT_SHRINK = 0.2  # el contorno se encoge hacia el centro (fracción) en el fondo del faldón
+
+
+def _close_rim(me):
+    """Cierra la cáscara abierta de un escaneo. Las aristas de borde (usadas por una sola cara, con las posiciones
+    soldadas para no contar las costuras de UV) se extruyen en SKIRT_RINGS anillos hasta SKIRT_K veces el fondo de
+    la malla, en +Y local. Los anillos se encogen hacia el centro y se desplazan con ruido coherente (roca rota).
+    Las caras del faldón llevan la segunda ranura de material (basalto triplanar en coordenadas de mundo, índice 1),
+    sin UV. Normales suaves por vértice (sólo caras del faldón). Devuelve una malla nueva; las caras originales conservan UV y normales."""
+    nv, nl, npoly = len(me.vertices), len(me.loops), len(me.polygons)
+    assert nl == 3 * npoly, "faldón: sólo caras triangulares"
+    co = np.empty(nv * 3)
+    me.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    vi = np.empty(nl, np.int32)
+    me.loops.foreach_get("vertex_index", vi)
+    uv = np.empty(nl * 2)
+    me.uv_layers[0].data.foreach_get("uv", uv)
+    uv = uv.reshape(nl, 2)
+    cn = np.empty(nl * 3)
+    me.corner_normals.foreach_get("vector", cn)
+    cn = cn.reshape(nl, 3)
+    mi = np.empty(npoly, np.int32)
+    me.polygons.foreach_get("material_index", mi)
+    F = vi.reshape(-1, 3)
+    _, first, inv = np.unique(np.round(co, 4), axis=0, return_index=True, return_inverse=True)
+    inv = inv.reshape(-1)
+    nu = int(inv.max()) + 1
+    A = inv[F]
+    ea = np.stack([A, np.roll(A, -1, axis=1)], -1).reshape(-1, 2)          # media arista por esquina
+    code = np.minimum(ea[:, 0], ea[:, 1]).astype(np.int64) * nu + np.maximum(ea[:, 0], ea[:, 1])
+    _, ic, cnt = np.unique(code, return_inverse=True, return_counts=True)
+    h = np.nonzero((cnt[ic.reshape(-1)] == 1) & (ea[:, 0] != ea[:, 1]))[0]
+    fi, k = h // 3, h % 3
+    va, vb = F[fi, k], F[fi, (k + 1) % 3]
+    ma, mb = inv[va], inv[vb]
+    dy, dw = float(np.ptp(co[:, 1])), float(np.ptp(co[:, 0]))
+    bids = np.unique(np.concatenate([ma, mb]))
+    nb = len(bids)
+    bpos = np.full(nu, -1, np.int64)
+    bpos[bids] = np.arange(nb)
+    c_xz = np.array([(co[:, 0].min() + co[:, 0].max()) / 2, (co[:, 2].min() + co[:, 2].max()) / 2])
+    P0 = co[first[bids]]
+    R = SKIRT_RINGS
+    s = (np.arange(1, R + 1) / R) ** 1.6
+    rings = np.empty((R, nb, 3))
+    for r in range(R):
+        p = P0.copy()
+        p[:, 1] += SKIRT_K * dy * s[r]
+        xz = c_xz + (P0[:, [0, 2]] - c_xz) * (1.0 - SKIRT_SHRINK * s[r])
+        p[:, 0], p[:, 2] = xz[:, 0], xz[:, 1]
+        Q = p / 6.0                                             # rasgos de 1.5 a 6 m (3 octavas)
+        amp = SKIRT_AMP * dw * s[r]
+        for c in range(3):
+            p[:, c] += 2.0 * amp * (fbm(Q + 37.0 * c, 3) - 0.5)
+        rings[r] = p
+    allco = np.vstack([co, rings.reshape(-1, 3)])
+    # sentido: la cara del faldón mira hacia el exterior de la cara original (conormal)
+    fn = np.cross(co[F[fi, 1]] - co[F[fi, 0]], co[F[fi, 2]] - co[F[fi, 0]])
+    cvec = np.cross(co[vb] - co[va], fn)
+    flip = np.einsum("ij,ij->i", np.cross(co[va] - co[vb], [0.0, 1.0, 0.0]), cvec) < 0.0
+    ia, ib = bpos[ma], bpos[mb]
+    tv = []
+    pA, pB = va, vb
+    for r in range(R):
+        cA, cB = nv + r * nb + ia, nv + r * nb + ib
+        Vn = np.stack([pB, pA, cA, cB], 1)
+        Vf = np.stack([pA, pB, cB, cA], 1)
+        Qv = np.where(flip[:, None], Vf, Vn)
+        tv.append(np.concatenate([Qv[:, [0, 1, 2]], Qv[:, [0, 2, 3]]]))
+        pA, pB = cA, cB
+    tv = np.concatenate(tv)
+    p = allco[tv]
+    tn = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    tn = tn / np.maximum(np.linalg.norm(tn, axis=1, keepdims=True), 1e-12)
+    faces = np.vstack([F, tv])
+    new_uv = np.vstack([uv, np.zeros((len(tv) * 3, 2))])
+    vn = np.zeros((len(allco), 3))                  # normales suaves: promedio de las caras del faldón por vértice
+    np.add.at(vn, tv.reshape(-1), np.repeat(tn, 3, axis=0))
+    vn /= np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
+    new_cn = np.vstack([cn, vn[tv.reshape(-1)]])
+    new_mi = np.concatenate([mi, np.ones(len(tv), np.int32)])
+    out = bpy.data.meshes.new(me.name + "_FALDON")
+    out.from_pydata(allco.tolist(), [], faces.tolist())
+    out.uv_layers.new(name=me.uv_layers[0].name).data.foreach_set("uv", new_uv.reshape(-1))
+    out.normals_split_custom_set(new_cn.tolist())
+    out.polygons.foreach_set("material_index", new_mi)
+    out.update()
+    return out, {"aristas_borde_cerradas": int(len(h)), "anillos": R, "caras_faldon": int(len(tv)),
+                 "sentido_invertido": int(flip.sum()) * R, "fondo_m": round(dy, 3),
+                 "extrusion_m": round(float(SKIRT_K * dy), 3)}
+
+
+def load_scans(ph_dir, tex_out, tex):
+    """Importa cada escaneo una vez: malla en metros, origen en el centro de la base, tres niveles de detalle
+    y texturas copiadas a texturas/. Los objetos importados se descartan; sólo quedan las mallas."""
+    global SCAN_DISP
+    SCAN_DISP = tex["disp"]
+    target = charred_target_lum(tex["diff"])
+    src = bpy.data.collections.new("00_SCAN_SRC")
+    bpy.context.scene.collection.children.link(src)
+    src.hide_render = True
+    src.hide_viewport = True
+    ours = []
+    for nm in SCAN_RES:
+        objs0, mats0 = set(bpy.data.objects), set(bpy.data.materials)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(ph_dir, nm, nm + ".gltf"))
+        new = [o for o in bpy.data.objects if o not in objs0]
+        mobs = [o for o in new if o.type == "MESH"]
+        assert len(mobs) == 1, f"{nm}: {len(mobs)} mallas"
+        ob = mobs[0]
+        me = ob.data
+        me.transform(ob.matrix_world)
+        co = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", co)
+        co = co.reshape(-1, 3).astype(np.float64)
+        lo, hi = co.min(0), co.max(0)
+        me.transform(Matrix.Translation(Vector((-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))))
+        assert len(me.uv_layers) > 0, f"{nm} sin UV"
+        co_c = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", co_c)
+        co_c = co_c.reshape(-1, 3).astype(np.float64)   # sin faldón: colocación y dimensiones de la lámina original
+        me_src = me
+        faldon = 0
+        if nm == "mountainside":
+            me, info = _close_rim(me_src)
+            print("FALDON", nm, info, flush=True)
+            faldon = info["caras_faldon"]
+        uvn = me.uv_layers[0].name
+        _clear_slots(me)
+        for o in new:
+            bpy.data.objects.remove(o, do_unlink=True)
+        for m_ in set(bpy.data.materials) - mats0:
+            bpy.data.materials.remove(m_)
+        img = {}
+        for k, suf in (("diff", "diff_2k.jpg"), ("nor", "nor_gl_2k.jpg"), ("arm", "arm_2k.jpg")):
+            fn = f"{nm}_{suf}"
+            shutil.copy2(os.path.join(ph_dir, nm, "textures", fn), os.path.join(tex_out, fn))
+            im = bpy.data.images.load(os.path.join(tex_out, fn), check_existing=True)
+            if k != "diff":
+                im.colorspace_settings.name = "Non-Color"
+            img[k] = im
+            ours.append(im)
+        lod = {"hero": _decimate(me, TRI_HERO, f"SCAN_{nm}"),
+               "lite": _decimate(me, TRI_LITE, f"SCAN_{nm}_LITE")}
+        for m_ in dict.fromkeys([me_src, me]):
+            bpy.data.meshes.remove(m_)
+        SCAN[nm] = {"lod": lod, "co": co_c, "dims": (hi - lo).tolist(), "h": float(hi[2] - lo[2]),
+                    "dx": float(hi[0] - lo[0]), "maxdim": float((hi - lo).max()), "uv": uvn, "img": img,
+                    "gain": scan_gain(img["diff"], target), "faldon": faldon}
+        print(f"ESCANO {nm}: caras {len(lod['hero'].polygons)} / {len(lod['lite'].polygons)}, dims {[round(v, 2) for v in SCAN[nm]['dims']]}, ganancia {SCAN[nm]['gain']:.4f}",
+              flush=True)
+    for nm in SCAN_RES:
+        for mesh in SCAN[nm]["lod"].values():
+            mesh.materials.append(scan_mat(nm, False))
+            if nm == "mountainside":
+                mesh.materials.append(bpy.data.materials["M_CHARRED_BASALT"])   # caras del faldón (índice 1)
+    for im in list(bpy.data.images):
+        if im.filepath and os.path.abspath(bpy.path.abspath(im.filepath)).startswith(os.path.abspath(ph_dir)):
+            bpy.data.images.remove(im)
+    bpy.data.collections.remove(src)
+
+
+def scan_mat(nm, det):
+    """M_SCAN_BASALT por recurso: difuso al 15 % de saturación con ganancia neutra, normal y rugosidad del
+    escaneo, variación de tono +-15 % por instancia (Object Info > Random) y bruma de fase 2. Con det, relieve
+    fino de dark_rock a 2.5 y 12 m (sólo instancias ampliadas DET_SCALE veces o más)."""
+    key = nm + ("_DET" if det else "")
+    if key in SCAN_MAT:
+        return SCAN_MAT[key]
+    sc = SCAN[nm]
+    m, nt = new_mat("M_SCAN_BASALT_" + key)
+    uv = node(nt, "ShaderNodeUVMap", uv_map=sc["uv"])
+    dif = node(nt, "ShaderNodeTexImage", image=sc["img"]["diff"])
+    nt.links.new(uv.outputs["UV"], dif.inputs["Vector"])
+    hs = node(nt, "ShaderNodeHueSaturation")
+    hs.inputs["Saturation"].default_value = 0.15
+    nt.links.new(dif.outputs["Color"], hs.inputs["Color"])
+    col = mixc(nt, 1.0, hs.outputs["Color"], (sc["gain"], sc["gain"], sc["gain"], 1.0), blend="MULTIPLY")
+    oi = node(nt, "ShaderNodeObjectInfo")
+    vr = maprange(nt, oi.outputs["Random"], 0.0, 1.0, 0.85, 1.15)
+    wc = node(nt, "ShaderNodeCombineColor")
+    for k_ in range(3):
+        nt.links.new(vr, wc.inputs[k_])
+    col = mixc(nt, 1.0, col, wc.outputs[0], blend="MULTIPLY")
+    nim = node(nt, "ShaderNodeTexImage", image=sc["img"]["nor"])
+    nt.links.new(uv.outputs["UV"], nim.inputs["Vector"])
+    nmap = node(nt, "ShaderNodeNormalMap", uv_map=sc["uv"])
+    nt.links.new(nim.outputs["Color"], nmap.inputs["Color"])
+    nrm = nmap.outputs["Normal"]
+    if det:
+        geo = node(nt, "ShaderNodeNewGeometry")
+        wts = weights(nt, geo.outputs["Normal"])
+        h1 = tri_planar(nt, geo.outputs["Position"], wts, SCAN_DISP, 1.0 / 2.5, False)
+        h2 = tri_planar(nt, geo.outputs["Position"], wts, SCAN_DISP, 1.0 / 12.0, False)
+        bump = node(nt, "ShaderNodeBump")
+        bump.inputs["Strength"].default_value = 0.25
+        bump.inputs["Distance"].default_value = 0.05
+        nt.links.new(mixf(nt, 0.5, h1, h2), bump.inputs["Height"])
+        nt.links.new(nrm, bump.inputs["Normal"])
+        nrm = bump.outputs["Normal"]
+    arm = node(nt, "ShaderNodeTexImage", image=sc["img"]["arm"])
+    nt.links.new(uv.outputs["UV"], arm.inputs["Vector"])
+    sep = node(nt, "ShaderNodeSeparateColor")
+    nt.links.new(arm.outputs["Color"], sep.inputs[0])
+    bs = node(nt, "ShaderNodeBsdfPrincipled")
+    nt.links.new(col, bs.inputs["Base Color"])
+    nt.links.new(sep.outputs[1], bs.inputs["Roughness"])
+    nt.links.new(nrm, bs.inputs["Normal"])
+    bs.inputs["Specular IOR Level"].default_value = 0.35
+    haze_wrap(nt, bs.outputs["BSDF"])
+    SCAN_MAT[key] = m
+    return m
+
+
+def _foot_ground(x, y, r):
+    """Suelo medido con rayos (TER_) en el centro y en 8 puntos a radio r: (mínimo, máximo, centro)."""
+    x, y, r = np.broadcast_arrays(np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(y, float)),
+                                  np.atleast_1d(np.asarray(r, float)))
+    offs = [(0.0, 0.0)] + [(math.cos(a), math.sin(a)) for a in np.arange(8) * (math.pi / 4.0)]
+    P = np.concatenate([np.stack([x + r * dx, y + r * dy], -1) for dx, dy in offs])
+    z = _mesh_ground(P).reshape(9, -1)
+    return np.nanmin(z, 0), np.nanmax(z, 0), z[0]
+
+
+def scan_spec(nm, lod, loc, rz=0.0, tilt=(0.0, 0.0), s=1.0, mirror=False, tag="", det=False):
+    """Especificación de una instancia (se crea al final, cuando ya se han medido todos los rayos).
+    s: escala uniforme o (sx, sy, sz) en metros por unidad de malla; mirror invierte X; tag cambia el prefijo;
+    det fuerza el material de detalle (si no, sólo con escala >= DET_SCALE)."""
+    sc = tuple(float(v) for v in s) if isinstance(s, (tuple, list)) else (float(s),) * 3
+    return {"nm": nm, "lod": lod, "loc": (float(loc[0]), float(loc[1]), float(loc[2])),
+            "rot": (float(tilt[0]), float(tilt[1]), float(rz)), "sc": sc, "mirror": bool(mirror), "tag": tag,
+            "det": bool(det)}
+
+
+def face_rz(n_in):
+    """Giro en Z que lleva el frente local (0, -1) a la dirección n_in (vector horizontal unitario)."""
+    return math.atan2(n_in[0], -n_in[1])
+
+
+DET_MESH = {}   # (nombre, nivel) -> malla con el material de detalle en sus datos
+
+
+def _det_mesh(nm, lod):
+    """Copia de la malla del nivel con M_SCAN_BASALT_..._DET en sus datos. El material por objeto (OBJECT) haría que
+    Cycles duplicase la geometría en cada instancia (172 láminas hero: más de 15 GB al renderizar)."""
+    key = (nm, lod)
+    if key not in DET_MESH:
+        src_me = SCAN[nm]["lod"][lod]
+        me = src_me.copy()
+        me.name = src_me.name + "_DET"
+        _clear_slots(me)
+        me.materials.append(scan_mat(nm, True))
+        if nm == "mountainside":
+            me.materials.append(bpy.data.materials["M_CHARRED_BASALT"])
+        DET_MESH[key] = me
+    return DET_MESH[key]
+
+
+def place_all(coll, specs):
+    """Crea las instancias enlazadas (misma malla por recurso y nivel). Material de detalle si sp['det'] o si la
+    escala máxima es >= DET_SCALE."""
+    for sp in specs:
+        det = sp["det"] or max(sp["sc"]) >= DET_SCALE
+        me = _det_mesh(sp["nm"], sp["lod"]) if det else SCAN[sp["nm"]]["lod"][sp["lod"]]
+        ob = bpy.data.objects.new(f"SC_{sp['tag'] or sp['nm']}", me)
+        ob.location = sp["loc"]
+        ob.rotation_euler = sp["rot"]
+        sx, sy, sz = sp["sc"]
+        ob.scale = (-sx if sp["mirror"] else sx, sy, sz)
+        coll.objects.link(ob)
+        SCAN_DET_N[0] += int(det)
+    return len(specs)
+
+
+# Peñasco izquierdo (run.sh): malla, azimut (grados), distancia (m), elevación de la cima (grados sobre la cámara),
+# alto (m), rz, ty y tx (grados) y estirado xy. Valores de la prueba walls3.py.
+CRAG_PIECES = (
+    ("mountainside", -31.0, 150.0, 4.5, 180.0, 40.0, 10.0, -15.0, 0.6),
+    ("mountainside", -26.0, 140.0, -1.5, 140.0, 10.0, 25.0, -12.0, 0.35),
+    ("boulder_01", -21.5, 130.0, -9.5, 90.0, 60.0, 15.0, 0.0, 0.5),
+)
+WALL_SEED = 5            # semilla de las láminas de pared (walls3.py)
+
+
+def _placed(nm, eul, sc):
+    """Coordenadas de la malla hero (sin faldón) escalada y girada como lo hace Blender: escala, luego XYZ."""
+    R = np.array(eul.to_matrix())
+    return (SCAN[nm]["co"] * np.array(sc)) @ R.T
+
+
+def crag_specs(C):
+    """Peñasco izquierdo: las piezas de CRAG_PIECES. El centro de la caja cae en (x, y) según azimut y distancia;
+    la cima queda a la elevación pedida desde la cámara C. Material de detalle."""
+    specs = []
+    for nm, az, d, elev, size, rz, ty, tx, ex in CRAG_PIECES:
+        s = size / float(np.ptp(SCAN[nm]["co"][:, 2]))
+        sc = (s * ex, s * ex, s)
+        eul = Euler((math.radians(tx), math.radians(ty), math.radians(rz)))
+        r = _placed(nm, eul, sc)
+        m = (r.min(0) + r.max(0)) / 2
+        x, y = d * math.sin(math.radians(az)), d * math.cos(math.radians(az))
+        top = C.z + d * math.tan(math.radians(elev))
+        loc = (x - m[0], y - m[1], top - r[:, 2].max())
+        specs.append(scan_spec(nm, "hero", loc, rz=eul.z, tilt=(eul.x, eul.y), s=sc, tag="CRAG_" + nm, det=True))
+    return specs
+
+
+PED_N, PED_W0, PED_D0 = 4, 110.0, 45.0   # zócalo: piezas, ancho y fondo de la inferior (m); cada una 12 % menor
+PED_OVERLAP, PED_BURY = 30.0, 20.0       # solape vertical entre piezas (m); entierro bajo el suelo más bajo (m)
+
+
+def _spec_world(sp):
+    """Vértices en mundo de una especificación (misma transformación que place_all)."""
+    return _placed(sp["nm"], Euler(sp["rot"]), sp["sc"]) + np.array(sp["loc"])
+
+
+def _hero_pts(nm):
+    """Vértices de la malla hero (con faldón) en el marco centrado de SCAN."""
+    me = SCAN[nm]["lod"]["hero"]
+    co = np.empty(len(me.vertices) * 3)
+    me.vertices.foreach_get("co", co)
+    return co.reshape(-1, 3)
+
+
+def _spec_pts(sp, step=1):
+    """Vértices de una especificación en mundo (escala, luego XYZ, como place_all)."""
+    R = np.array(Euler(sp["rot"]).to_matrix())
+    return (_hero_pts(sp["nm"])[::step] * np.array(sp["sc"])) @ R.T + np.array(sp["loc"])
+
+
+def _in_silhouette(cam, crags, peds, step=7):
+    """True si ningún vértice del zócalo queda fuera del rango horizontal del peñasco en sus filas ni delante de él."""
+    scene = bpy.context.scene
+    Pc = np.array([tuple(world_to_camera_view(scene, cam, Vector(p))) for sp in crags for p in _spec_pts(sp, step)])
+    Pp = np.array([tuple(world_to_camera_view(scene, cam, Vector(p))) for sp in peds for p in _spec_pts(sp, step)])
+    x0, x1, y0, y1 = Pc[:, 0].min(), Pc[:, 0].max(), Pc[:, 1].min(), Pc[:, 1].max()
+    rows = (Pp[:, 1] >= y0) & (Pp[:, 1] <= y1)
+    bad_x = np.sum(rows & ((Pp[:, 0] < x0) | (Pp[:, 0] > x1)))
+    bad_front = np.sum(rows & (Pp[:, 0] >= x0) & (Pp[:, 0] <= x1) & (Pp[:, 2] < Pc[:, 2].min()))
+    return int(bad_x + bad_front) == 0
+
+
+def pedestal_specs(crags, cam):
+    """Zócalo bajo el peñasco: PED_N láminas mountainside (malla hero, material de detalle) apiladas con PED_OVERLAP m
+    de solape, más anchas en la base, enterradas PED_BURY m bajo el suelo más bajo medido con rayos bajo la huella,
+    con la pieza superior solapada PED_OVERLAP m con la base del peñasco, y sin salir de la silueta del peñasco en
+    CAM_Main. Se prueban anchuras y desplazamientos en x (el peñasco no se mueve) hasta que todo cabe."""
+    P = np.vstack([_spec_pts(sp, 7) for sp in crags])
+    zmin_c, zmax_c = float(P[:, 2].min()), float(P[:, 2].max())
+    cx0 = float((P[:, 0].min() + P[:, 0].max()) / 2)
+    cy = float((P[:, 1].min() + P[:, 1].max()) / 2)
+    dim = np.ptp(SCAN["mountainside"]["co"], axis=0)
+
+    def build(W0, cx):
+        gz = [_ground_under(cx + u, cy + v, zmax_c + 100.0)
+              for u in np.linspace(-W0 / 2, W0 / 2, 5) for v in np.linspace(-PED_D0 / 2, PED_D0 / 2, 3)]
+        if any(g is None for g in gz):
+            return None
+        zb0 = min(gz) - PED_BURY
+        h = (zmin_c + PED_OVERLAP - zb0 + PED_OVERLAP * (PED_N - 1)) / PED_N
+        out = []
+        for k in range(PED_N):
+            sc = ((W0 * (1 - 0.12 * k)) / dim[0], (PED_D0 * (1 - 0.12 * k)) / dim[1], h / dim[2])
+            rz = math.radians(40.0 + 70.0 * k)
+            r = _placed("mountainside", Euler((0.0, 0.0, rz)), sc)
+            m = (r.min(0) + r.max(0)) / 2
+            zb = zb0 + k * (h - PED_OVERLAP)
+            loc = (cx - m[0], cy - m[1], zb - r[:, 2].min())
+            out.append(scan_spec("mountainside", "hero", loc, rz=rz, s=sc, tag=f"PED_{k}", det=True))
+        return out
+
+    for W0 in (PED_W0, 90.0, 70.0, 50.0, 40.0):
+        for dx in (0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0):
+            specs = build(W0, cx0 + dx)
+            if specs is not None and _in_silhouette(cam, crags, specs):
+                print("ZOCALO ancho base", W0, "m, desplazamiento x", dx, flush=True)
+                return specs
+    raise AssertionError("zócalo: ninguna anchura ni desplazamiento queda sobre suelo medido dentro de la silueta")
+
+
+def _wall_dist(TW, sg, y, hf, hT):
+    """Distancia al eje (m) de la cara real de la pared a la altura de la lámina: mediana de rayos horizontales
+    desde el eje del cañón a z = -140 y -20 m, en y +-60 m, contra TER_Wall. Sin impacto: hf + 30 (abajo), hT - 5 (arriba)."""
+    r = []
+    for z in (-140.0, -20.0):
+        q = []
+        for yy in np.linspace(y - 60.0, y + 60.0, 9):
+            cx = float(cx_v(np.array(yy)))
+            ok, h, *_ = TW[sg].ray_cast(Vector((cx, float(yy), z)), Vector((sg, 0.0, 0.0)))
+            if ok:
+                q.append(abs(h.x - cx))
+        r.append(float(np.median(q)) if q else (hf + 30.0 if z < -100.0 else hT - 5.0))
+    return r[0] - 8.0, max(r[1] - 6.0, r[0] + 10.0)
+
+
+def wall_specs(TW):
+    """Láminas mountainside (malla hero, material de detalle) sobre las caras del cañón: lado izquierdo desde y = 330 m,
+    derecho desde y = 300 m, hasta y = 2600 m. Cada lámina: 178 m de alto (inclinada según la distancia medida),
+    130-200 m de ancho y 45-65 m de fondo; avanza 62-80 % de su ancho (+70 m con probabilidad 15 %)."""
+    rng = np.random.default_rng(WALL_SEED)
+    dim = np.ptp(SCAN["mountainside"]["co"], axis=0)
+    specs = []
+    for sg in (-1.0, 1.0):
+        y = 330.0 if sg < 0 else 300.0
+        while y < 2600.0:
+            g = canyon_geom(np.array([cx_v(np.array(y)) + sg]), np.array([y]))
+            hf, hT = float(g["hf"][0]), float(g["hT"][0])
+            a0, a1 = _wall_dist(TW, sg, y, hf, hT)
+            H = 178.0
+            L = math.hypot(H, a1 - a0) * 1.04
+            th = math.atan2(a1 - a0, H)
+            dx = float(cx_v(np.array(y + 5.0)) - cx_v(np.array(y - 5.0)))
+            T = np.array([dx, 10.0]) / math.hypot(dx, 10.0)
+            nin = -sg * np.array([T[1], -T[0]])
+            sz = L / dim[2]
+            W = rng.uniform(130.0, 200.0)
+            sx = W / dim[0] * (-1 if rng.random() < 0.5 else 1)
+            sy = rng.uniform(45.0, 65.0) / dim[1]
+            rz = face_rz(nin) + math.radians(rng.uniform(-10.0, 10.0))
+            ry = math.radians(rng.uniform(-6.0, 6.0))
+            eul = Euler((-th, ry, rz))
+            r = _placed("mountainside", eul, (sx, sy, sz))
+            m = (r.min(0) + r.max(0)) / 2
+            cx = float(cx_v(np.array(y))) + sg * (a0 + a1) / 2
+            loc = (cx - m[0], y - m[1], -83.0 - m[2] + rng.uniform(-6.0, 4.0))
+            specs.append(scan_spec("mountainside", "hero", loc, rz=rz, tilt=(-th, ry), s=(sx, sy, sz), det=True))
+            y += W * rng.uniform(0.62, 0.8) + (70.0 if rng.random() < 0.15 else 0.0)
+    return specs
+
+
+def _mound_edge(M, a, zc):
+    """Radio (m) del borde real de la mesa en el ángulo a: último punto de mound_profile por encima de zc."""
+    rs = np.arange(0.4 * M["R"], 1.6 * M["R"], 2.0)
+    z, _ = mound_profile(M["x"] + rs * math.cos(a), M["y"] + rs * math.sin(a), M)
+    idx = np.nonzero(z > zc)[0]
+    return float(rs[idx[-1]]) if idx.size else M["R"]
+
+
+def mound_specs(rng):
+    """Contorno de mesas y buttes: 6-10 láminas por mesa en el sector visible (+-40 grados), una por altura. Todas
+    mountainside (malla hero, material de detalle) con la caja de la lámina: alto 1.1 veces M['H'], ancho y fondo
+    según la proporción de mountainside, frente hacia fuera, sobresale 8-15 m del borde, fondo 25-40 m, base 10 % enterrada."""
+    specs = []
+    h = SCAN["mountainside"]["h"]
+    dy = SCAN["mountainside"]["dims"][1]
+    for M in MOUNDS:
+        if M["H"] < 8.0:
+            continue
+        ring = np.linspace(0.0, 2 * np.pi, 720, endpoint=False)
+        X = M["x"] + M["R"] * np.cos(ring)
+        Y = M["y"] + M["R"] * np.sin(ring)
+        vis = (np.abs(np.arctan2(X, Y)) < math.radians(40.0)) & (np.hypot(X, Y) >= 60.0)
+        cand = ring[vis]
+        if cand.size == 0:
+            continue
+        n = int(rng.integers(6, 11))
+        pick = cand[np.round(np.linspace(0, cand.size - 1, min(n, cand.size))).astype(int)]
+        Hp = 1.1 * M["H"]
+        sz = Hp / h
+        sx = sz * rng.uniform(0.8, 1.3)
+        depth = rng.uniform(25.0, 40.0)
+        P = rng.uniform(8.0, 15.0)
+        base_z = float(plat_v(np.array([M["x"]]), np.array([M["y"]]))[0]) - 0.10 * Hp
+        for a in pick:
+            n_out = np.array([math.cos(a), math.sin(a)])
+            rc = _mound_edge(M, a, base_z + 0.5 * Hp) + P - 0.5 * depth
+            specs.append(scan_spec("mountainside", "hero", (M["x"] + rc * n_out[0], M["y"] + rc * n_out[1], base_z),
+                                   rz=face_rz(n_out) + math.radians(rng.uniform(-8, 8)),
+                                   tilt=(math.radians(rng.uniform(-5, 5)), 0.0), s=(sx, depth / dy, sz),
+                                   mirror=bool(rng.random() < 0.5), det=True))
+    return specs
+
+
+def rim_specs(rng, n):
+    """Remate del borde superior: bloques sueltos de 3-8 m, apoyados en el borde de la meseta."""
+    specs = []
+    if n <= 0:
+        return specs
+    sg = rng.choice([-1.0, 1.0], n)
+    y = rng.uniform(WALL_Y[0], WALL_Y[1], n)
+    g = canyon_geom(cx_v(y) + sg, y)
+    a = g["hT"] - 2.0 + rng.uniform(0.0, 8.0, n)
+    x = cx_v(y) + sg * a
+    sz = rng.uniform(3.0, 8.0, n)
+    gmin, _, _ = _foot_ground(x, y, 0.5 * sz)
+    for k in range(n):
+        if np.isfinite(gmin[k]):
+            nm = SCAN_BLOCKS[int(rng.integers(len(SCAN_BLOCKS)))]
+            specs.append(scan_spec(nm, "lite", (x[k], y[k], gmin[k] - 0.2 * sz[k]), rz=rng.uniform(0, 6.28),
+                                   s=sz[k] / SCAN[nm]["maxdim"], mirror=bool(rng.random() < 0.5)))
+    return specs
+
+
+def scree_specs(rng, n):
+    """Escombro: 2-14 m (mediana 4 m) al pie de las paredes sobre el talud; densidad máxima contra la pared,
+    nunca dentro del cauce (a >= hf + 5) ni a menos de 40 m de la cámara. Siempre LITE."""
+    specs = []
+    sg = rng.choice([-1.0, 1.0], n)
+    y = rng.uniform(WALL_Y[0], 4800.0, n)
+    g = canyon_geom(cx_v(y) + sg, y)
+    span = np.maximum(g["ht"] - g["hf"] - 6.0, 1.0)
+    a = g["hf"] + 5.0 + span * (1.0 - rng.random(n) ** 2.2)
+    x = cx_v(y) + sg * a
+    far = np.hypot(x, y) >= 40.0
+    sz = np.clip(np.exp(np.log(4.0) + 0.55 * rng.standard_normal(n)), 2.0, 14.0)
+    gmin, gmax, _ = _foot_ground(x, y, 0.5 * sz)
+    nm_i = rng.integers(len(SCAN_BLOCKS), size=n)
+    for k in range(n):
+        if not (far[k] and np.isfinite(gmin[k])):
+            continue
+        nm = SCAN_BLOCKS[nm_i[k]]
+        specs.append(scan_spec(nm, "lite", (x[k], y[k], gmin[k] - 0.15 * sz[k]), rz=rng.uniform(0, 6.28),
+                               tilt=(math.radians(rng.uniform(-4, 4)), math.radians(rng.uniform(-4, 4))),
+                               s=sz[k] / SCAN[nm]["maxdim"], mirror=bool(rng.random() < 0.5)))
+    return specs
+
+
+def ledge_specs(rng, n):
+    """Repisa del primer plano: bloques escaneados de 1-3 m sobre la losa, a 12 m o más de la cámara."""
+    specs = []
+    if n <= 0:
+        return specs
+    x = rng.uniform(-62.0, 62.0, n)
+    y = rng.uniform(0.0, 40.0, n)
+    _, zone = altura(x, y)
+    ok = (zone == 5) & (np.hypot(x, y) >= 12.0)
+    x, y = x[ok], y[ok]
+    sz = rng.uniform(1.0, 3.0, len(x))
+    gmin, _, _ = _foot_ground(x, y, 0.5 * sz)
+    for k in range(len(x)):
+        if np.isfinite(gmin[k]):
+            nm = SCAN_BLOCKS[int(rng.integers(len(SCAN_BLOCKS)))]
+            specs.append(scan_spec(nm, "lite", (x[k], y[k], gmin[k] - 0.15 * sz[k]), rz=rng.uniform(0, 6.28),
+                                   s=sz[k] / SCAN[nm]["maxdim"], mirror=bool(rng.random() < 0.5)))
+    return specs
+
+
+def _in_channel(x, y):
+    """Dentro del cauce: entre el eje y hf (tramo 140-5000 m)."""
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
+    g = canyon_geom(x, y)
+    return (y >= 140.0) & (y <= 5000.0) & (g["a"] < g["hf"])
+
+
+def _ground_under(x, y, zstart):
+    """Primera superficie TER_ bajo (x, y) desde zstart; ignora escaneos y rocas."""
+    hit = ter_cast(Vector((float(x), float(y), float(zstart))), Vector((0.0, 0.0, -1.0)))
+    return None if hit is None else float(hit[0][2])
+
+
+def _river_pieces(objs, y0=200.0, y1=5000.0):
+    """Piezas cuyo volumen (vértices en mundo) entra en la franja del río (semiancho del río + 1 m) a cualquier
+    altura, entre y0 e y1. Mismo semiancho que self_checks: min(RIVER_HW, 0.8 * min(hf L, hf R))."""
+    Y = np.arange(0.0, 6000.5, 0.5)
+    cx = np.array([f1.cx_of(y) for y in Y])
+    hw = np.array([min(f1.RIVER_HW, 0.8 * min(f1.side_profile(f1.CANYON_SEGS["L"], y)[0],
+                                              f1.side_profile(f1.CANYON_SEGS["R"], y)[0])) for y in Y]) + 1.0
+    n = 0
+    for o in objs:
+        me = o.data
+        co = np.empty(len(me.vertices) * 3)
+        me.vertices.foreach_get("co", co)
+        M = np.array(o.matrix_world)
+        W = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+        sel = (W[:, 1] >= y0) & (W[:, 1] <= y1)
+        if not sel.any():
+            continue
+        Ws = W[sel]
+        if np.any(np.abs(Ws[:, 0] - np.interp(Ws[:, 1], Y, cx)) < np.interp(Ws[:, 1], Y, hw)):
+            n += 1
+    return n
+
+
+def scan_checks(scene, cam, n_sample=150):
+    """Escaneos y rocas: distancia mínima a CAM_Main, cauce libre, apoyo en una muestra, conteos y triángulos."""
+    sc = [o for o in bpy.data.objects if o.name.startswith(("SC_", "ROCK_"))]
+    locs = np.array([tuple(o.location) for o in sc])
+    cl = np.array(tuple(cam.location))
+    dmin = float(np.min(np.linalg.norm(locs - cl, axis=1)))
+    assert dmin >= 12.0, f"instancia a {dmin:.2f} m de CAM_Main"
+    in_riv = _river_pieces(sc)
+    assert in_riv == 0, f"piezas con volumen en la franja del río: {in_riv}"
+    lite = [o for o in sc if o.name.startswith("SC_") and o.data.name.endswith("_LITE")
+            and 140.0 <= o.location.y <= 5000.0]
+    in_ch = 0
+    if lite:
+        g = canyon_geom(np.array([o.location.x for o in lite]), np.array([o.location.y for o in lite]))
+        in_ch = int(np.sum(g["a"] < g["hf"]))
+    assert in_ch == 0, f"escombros LITE dentro del suelo del cauce: {in_ch}"
+    rng = np.random.default_rng(f1.SEED + 5)
+    pick = rng.choice(len(sc), min(n_sample, len(sc)), replace=False)
+    floating, nohit, flo_res = 0, 0, {}
+    for i in pick:
+        o = sc[i]
+        if not o.name.startswith("SC_"):
+            continue
+        # apoyo: el terreno bajo alguna esquina inferior o el centro llega al fondo del objeto (-1 m).
+        # Un bloque de pared cuelga de la cara; su origen queda en el aire, por eso no sirve sólo el origen.
+        W = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        zmin = min(p.z for p in W)
+        foot = sorted(W, key=lambda p: p.z)[:4] + [Vector(tuple(o.location))]
+        gzs = [_ground_under(p.x, p.y, p.z + 800.0) for p in foot]
+        gzs = [g for g in gzs if g is not None]
+        if not gzs:
+            nohit += 1
+        elif max(gzs) < zmin - 1.0:
+            floating += 1
+            flo_res[o.data.name] = flo_res.get(o.data.name, 0) + 1
+    by_lod, by_res = {"hero": 0, "lite": 0}, {}
+    for o in sc:
+        if o.name.startswith("SC_"):
+            nm = o.data.name
+            key = "lite" if "_LITE" in nm else "hero"
+            by_lod[key] += 1
+            res = o.name[3:]
+            by_res[res] = by_res.get(res, 0) + 1
+    uniq = {}
+    for o in sc:
+        uniq[o.data.name] = o.data
+    tri_u = int(sum(len(m.loops) - 2 * len(m.polygons) for m in uniq.values()))
+    tri_i = int(tri_count(sc))
+    out = {"instancias_SC": sum(by_lod.values()), "instancias_ROCK": len(sc) - sum(by_lod.values()),
+           "por_nivel_SC": by_lod, "por_recurso_SC": by_res, "distancia_min_CAM_m": round(dmin, 2),
+           "piezas_en_franja_rio": in_riv, "escombros_LITE_en_suelo_cauce": in_ch, "apoyo_muestra": len(pick), "sin_apoyo_terreno_muestra": floating,
+           "sin_suelo_bajo_muestra": nohit, "triangulos_mallas_unicas": tri_u,
+           "triangulos_instanciados_SC_mas_ROCK": tri_i, "ampliadas_10x_material_detalle": SCAN_DET_N[0],
+           "mallas_unicas": len(uniq)}
+    # diagnóstico, no aserción: una pieza de pila apoya en la pieza inferior, no en el terreno
+    print("APOYO_TERRENO_MUESTRA sin_superficie_bajo_base", floating, flo_res, "sin_rayo", nohit, flush=True)
+    return out
 
 
 # ---------------- Cañón, horizonte y suelo lejano ----------------
@@ -1568,9 +2376,45 @@ def check_blend(path):
     return out
 
 
+def backface_check(scene, cam):
+    """Caras invertidas visibles: el primer impacto de cada rayo de cámara tiene normal que mira a la cámara.
+    TER_ a 160 x 90 (rápido); escaneos y rocas con la escena completa a 64 x 36 (el coste crece con los objetos)."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    fr = cam.data.view_frame(scene=scene)
+    x0, x1 = min(v.x for v in fr), max(v.x for v in fr)
+    y0, y1 = min(v.y for v in fr), max(v.y for v in fr)
+    M = cam.matrix_world.to_3x3()
+    out = {"TER": 0, "SC_ROCK": 0, "by_object": {}}
+    for nx, ny, scene_rays in ((160, 90, False), (64, 36, True)):
+        for j in range(ny):
+            for i in range(nx):
+                lx = x0 + (x1 - x0) * (i + 0.5) / nx
+                ly = y1 - (y1 - y0) * (j + 0.5) / ny
+                d = (M @ Vector((lx, ly, -1.0))).normalized()
+                if not scene_rays:
+                    hit = ter_cast(cam.location, d)
+                    if hit is not None and hit[1].dot(d) > 0.0:
+                        out["TER"] += 1
+                        out["by_object"][hit[2].name] = out["by_object"].get(hit[2].name, 0) + 1
+                else:
+                    hit = scene.ray_cast(dg, cam.location, d)
+                    if hit[0] and hit[4] is not None and hit[4].name.startswith(("SC_", "ROCK_")) and hit[2].dot(d) > 0.0:
+                        out["SC_ROCK"] += 1
+                        out["by_object"][hit[4].name] = out["by_object"].get(hit[4].name, 0) + 1
+    return out
+
+
 def self_checks(scene, cam, before, after, ter, rstat, nprisms):
     """Autocomprobaciones: cámara/estrella/KEY iguales a fase 1, rayos traseros, río libre, cumbres, materiales."""
     res = {}
+    # el .blend se ha vuelto a abrir y la malla hero (sin instancias) ya no existe: se comprueba la copia DET usada
+    mh = SCAN["mountainside"]
+    me_h = bpy.data.meshes["SCAN_mountainside_DET"]
+    mi = np.empty(len(me_h.polygons), np.int32)
+    me_h.polygons.foreach_get("material_index", mi)
+    assert int((mi == 1).sum()) == mh["faldon"], f"caras del faldón con índice 1: {int((mi == 1).sum())} != {mh['faldon']}"
+    assert me_h.materials[1].name == "M_CHARRED_BASALT", f"ranura 1 del faldón: {me_h.materials[1].name}"
+    res["faldon_caras_slot1"] = mh["faldon"]
     for k in before:
         a, b = before[k], after[k]
         if isinstance(a, list):
@@ -1580,25 +2424,12 @@ def self_checks(scene, cam, before, after, ter, rstat, nprisms):
     res["cam_star_key_equal_phase1"] = True
     assert not [o.name for o in bpy.data.objects if o.name.startswith("BLK_")], "quedan BLK_"
     res["blk_leftovers"] = 0
-    dg = bpy.context.evaluated_depsgraph_get()
-    fr = cam.data.view_frame(scene=scene)
-    x0, x1 = min(v.x for v in fr), max(v.x for v in fr)
-    y0, y1 = min(v.y for v in fr), max(v.y for v in fr)
-    M = cam.matrix_world.to_3x3()
-    back = 0
-    by_obj = {}
-    for j in range(90):
-        for i in range(160):
-            lx = x0 + (x1 - x0) * (i + 0.5) / 160
-            ly = y1 - (y1 - y0) * (j + 0.5) / 90
-            d = (M @ Vector((lx, ly, -1.0))).normalized()
-            hit = scene.ray_cast(dg, cam.location, d)
-            if hit[0] and hit[4] is not None and hit[4].name.startswith("TER_") and hit[2].dot(d) > 0.0:
-                back += 1
-                by_obj[hit[4].name] = by_obj.get(hit[4].name, 0) + 1
-    res["camera_rays_backface_TER_of_14400"] = back
-    res["camera_rays_backface_by_object"] = by_obj
-    assert back == 0, f"caras invertidas visibles: {back}"
+    bf = backface_check(scene, cam)
+    res["camera_rays_backface_TER_of_14400"] = bf["TER"]
+    res["camera_rays_backface_by_object"] = bf["by_object"]
+    res["camera_rays_backface_SC_ROCK_of_2304"] = bf["SC_ROCK"]
+    assert bf["TER"] == 0, f"caras invertidas visibles en terreno: {bf}"
+    print("BACKFACE_SC_ROCK_DIAG", bf["SC_ROCK"], "de 2304 rayos; objetos:", len(bf["by_object"]), flush=True)
     # río: ningún vértice del relieve dentro de la huella del río sube más de 1.6 m por encima del fondo
     me = bpy.data.objects["TER_Relief"].data
     vv = np.empty(len(me.vertices) * 3, np.float32)
@@ -1636,9 +2467,26 @@ def self_checks(scene, cam, before, after, ter, rstat, nprisms):
     return res
 
 
+def min_hit_dist(scene, cam, nx=160, ny=90):
+    """Distancia mínima (m) desde la cámara a cualquier impacto de TER_ en el encuadre (rayos de 160 x 90)."""
+    fr = cam.data.view_frame(scene=scene)
+    x0, x1 = min(v.x for v in fr), max(v.x for v in fr)
+    y0, y1 = min(v.y for v in fr), max(v.y for v in fr)
+    M = cam.matrix_world.to_3x3()
+    best = 1e9
+    for j in range(ny):
+        for i in range(nx):
+            lx = x0 + (x1 - x0) * (i + 0.5) / nx
+            ly = y1 - (y1 - y0) * (j + 0.5) / ny
+            d = (M @ Vector((lx, ly, -1.0))).normalized()
+            hit = ter_cast(cam.location, d)
+            if hit is not None:
+                best = min(best, (hit[0] - cam.location).length)
+    return best
+
+
 def wall_hit_pct(scene, cam, tag):
-    """Rayos de la cámara que golpean una banda de pared (cañón o mesa) y caen en TER_Columns, en %."""
-    dg = bpy.context.evaluated_depsgraph_get()
+    """Rayos que caen en la sección de pared (CL_WALL): % que golpean la lámina TER_Wall y % que golpean relieve."""
     fr = cam.data.view_frame(scene=scene)
     x0, x1 = min(v.x for v in fr), max(v.x for v in fr)
     y0, y1 = min(v.y for v in fr), max(v.y for v in fr)
@@ -1649,26 +2497,139 @@ def wall_hit_pct(scene, cam, tag):
             lx = x0 + (x1 - x0) * (i + 0.5) / 160
             ly = y1 - (y1 - y0) * (j + 0.5) / 90
             d = (M @ Vector((lx, ly, -1.0))).normalized()
-            hit = scene.ray_cast(dg, cam.location, d)
-            if hit[0] and hit[4] is not None and hit[4].name in ("TER_Relief", "TER_Columns"):
-                names.append(hit[4].name)
-                pts.append((hit[1].x, hit[1].y))
+            hit = ter_cast(cam.location, d)
+            if hit is not None and hit[2].name.startswith(("TER_Relief", "TER_Wall", "TER_Columns")):
+                names.append(hit[2].name)
+                pts.append((hit[0].x, hit[0].y))
     if not pts:
-        print(f"WALL_RAYS {tag}: sin impactos", flush=True)
+        print(f"PARED_LISA {tag}: sin impactos", flush=True)
         return None
     xs, ys = np.array(pts).T
     band = np.isin(cliff_code(xs, ys), (CL_WALL, CL_MOUND))
-    cols = sum(1 for n, b in zip(names, band) if b and n == "TER_Columns")
-    tot = int(band.sum())
-    pct = 100.0 * cols / max(tot, 1)
-    print(f"WALL_RAYS {tag}: {pct:.1f} % TER_Columns de {tot} rayos en banda de pared", flush=True)
-    return pct
+    nm = np.array(names)
+    tot = max(int(band.sum()), 1)
+    wall = int((band & np.char.startswith(nm, "TER_Wall")).sum())
+    rel = int((band & (nm == "TER_Relief")).sum())
+    print(f"PARED_LISA {tag}: relieve liso {100.0 * rel / tot:.1f} %, lámina {100.0 * wall / tot:.1f} % de {tot} rayos de pared", flush=True)
+    return 100.0 * wall / tot
+
+
+def _world_verts(o, step=1):
+    co = np.empty(len(o.data.vertices) * 3)
+    o.data.vertices.foreach_get("co", co)
+    W = co.reshape(-1, 3)[::step]
+    return W @ np.array(o.matrix_world)[:3, :3].T + np.array(o.matrix_world)[:3, 3]
+
+
+def crag_group_checks(scene, cam):
+    """Peñasco con zócalo, en CAM_Main: (1) ningún vértice del zócalo en las filas del peñasco sale de su rango
+    horizontal ni queda delante de él; (2) la pieza inferior del zócalo está enterrada >= 15 m bajo el suelo medido
+    bajo su huella; (3) cada pieza corta en altura con otra o con el terreno. Devuelve los números."""
+    crag = [o for o in bpy.data.objects if o.name.startswith("SC_CRAG_")]
+    ped = sorted([o for o in bpy.data.objects if o.name.startswith("SC_PED_")], key=lambda o: o.location.z)
+    assert crag and ped, "peñasco o zócalo ausentes"
+    def proj(W):
+        return np.array([tuple(world_to_camera_view(scene, cam, Vector(p))) for p in W])
+    Pc = np.vstack([proj(_world_verts(o, 9)) for o in crag])
+    Pp = np.vstack([proj(_world_verts(o, 9)) for o in ped])
+    cx0, cx1 = Pc[:, 0].min(), Pc[:, 0].max()
+    cy0, cy1 = Pc[:, 1].min(), Pc[:, 1].max()
+    cdep = Pc[:, 2].min()
+    rows = (Pp[:, 1] >= cy0) & (Pp[:, 1] <= cy1)
+    out_x = int(np.sum(rows & ((Pp[:, 0] < cx0) | (Pp[:, 0] > cx1))))
+    inside = (Pp[:, 0] >= cx0) & (Pp[:, 0] <= cx1) & rows
+    in_front = int(np.sum(inside & (Pp[:, 2] < cdep)))
+    assert out_x == 0, f"zócalo fuera de la silueta del peñasco en CAM_Main: {out_x} vértices"
+    assert in_front == 0, f"zócalo delante del peñasco en CAM_Main: {in_front} vértices"
+    boxes = []
+    for o in crag + ped:
+        W = _world_verts(o, 1)
+        boxes.append((o.name, W[:, 2].min(), W[:, 2].max(), W[:, 0].mean(), W[:, 1].mean()))
+    gb = [g for g in _ped_ground(ped)]
+    assert boxes[len(crag)][1] <= min(gb) - PED_BURY_CHECK, "zócalo no enterrado 15 m bajo el suelo medido"
+    untouched = []
+    for i, (n, a, b, x, y) in enumerate(boxes):
+        meet = any(min(b, bj) - max(a, aj) > 0.0 for j, (_, aj, bj, _, _) in enumerate(boxes) if j != i)
+        g = _ground_under(x, y, 1e4)
+        if not meet and (g is None or a >= g):
+            untouched.append(n)
+    assert not untouched, f"piezas sin contacto en altura: {untouched}"
+    return {"zocalo_vertices_fuera_silueta": out_x, "zocalo_vertices_delante": in_front,
+            "zocalo_piezas": len(ped), "zocalo_enterrado_min_m": round(min(gb) - boxes[len(crag)][1], 2)}
+
+
+PED_BURY_CHECK = 15.0
+
+
+def _ped_ground(ped):
+    """Suelo medido bajo la huella de cada pieza del zócalo (rejilla), para la comprobación de enterramiento."""
+    out = []
+    for o in ped:
+        W = _world_verts(o, 97)
+        x0, x1, y0, y1 = W[:, 0].min(), W[:, 0].max(), W[:, 1].min(), W[:, 1].max()
+        for u in np.linspace(x0, x1, 5):
+            for v in np.linspace(y0, y1, 3):
+                g = _ground_under(u, v, W[:, 2].max() + 100.0)
+                if g is not None:
+                    out.append(g)
+    return out
+
+
+def crag_side_render(scene, cam, path, samples):
+    """Render lateral del peñasco desde una cámara temporal, a 260 m perpendicular a la visual de CAM_Main."""
+    crag = [o for o in bpy.data.objects if o.name.startswith("SC_CRAG_") or o.name.startswith("SC_PED_")]
+    P = np.vstack([_world_verts(o, 9) for o in crag])
+    C0 = Vector(((P[:, 0].min() + P[:, 0].max()) / 2, (P[:, 1].min() + P[:, 1].max()) / 2,
+                 (P[:, 2].min() + P[:, 2].max()) / 2))
+    v = Vector((C0.x - cam.location.x, C0.y - cam.location.y, 0.0)).normalized()
+    loc = C0 + Vector((-v.y, v.x, 0.0)) * 260.0
+    cd = bpy.data.cameras.new("TMP_Side_Cam")
+    cd.lens, cd.sensor_width, cd.clip_end = 35.0, 36.0, 60000.0
+    ob = bpy.data.objects.new("TMP_Side_Cam", cd)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.location = loc
+    ob.rotation_euler = (C0 - loc).to_track_quat("-Z", "Y").to_euler()
+    scene.camera = ob
+    render_to(scene, path, samples)
+    scene.camera = cam
+    bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.data.cameras.remove(cd)
+
+
+def crag_frame_check(scene, cam, nx=160, ny=90):
+    """Comprobación por rayos desde CAM_Main (diagnóstico): extensión del peñasco SC_CRAG_ en el encuadre."""
+    fr = cam.data.view_frame(scene=scene)
+    x0, x1 = min(v.x for v in fr), max(v.x for v in fr)
+    y0, y1 = min(v.y for v in fr), max(v.y for v in fr)
+    M = cam.matrix_world.to_3x3()
+    dg = bpy.context.evaluated_depsgraph_get()
+    hits = np.zeros((ny, nx), bool)
+    for j in range(ny):
+        for i in range(nx):
+            lx = x0 + (x1 - x0) * (i + 0.5) / nx
+            ly = y1 - (y1 - y0) * (j + 0.5) / ny
+            d = (M @ Vector((lx, ly, -1.0))).normalized()
+            hit = scene.ray_cast(dg, cam.location, d)
+            if hit[0] and hit[4] is not None and hit[4].name.startswith("SC_CRAG_"):
+                hits[j, i] = True
+    if not hits.any():
+        out = {"peñasco_visible": False}
+    else:
+        cols, rows = np.where(hits.any(0))[0], np.where(hits.any(1))[0]
+        out = {"peñasco_visible": True, "borde_izq_frac": round(float(cols.min()) / nx, 3),
+               "borde_der_frac": round((float(cols.max()) + 1.0) / nx, 3),
+               "cima_desde_arriba_frac": round((float(rows.min()) + 0.5) / ny, 3),
+               "pixeles_peñasco_de_%d" % (nx * ny): int(hits.sum())}
+    print("PENASCO_FRAME", out, flush=True)
+    return out
 
 
 def main():
+    global TER_OBJS
     ap = argparse.ArgumentParser()
     ap.add_argument("--in", dest="inp", default="")
     ap.add_argument("--tex", default="")
+    ap.add_argument("--ph", default="", help="carpeta ph/ con los escaneos CC0 de Poly Haven")
     ap.add_argument("--out", default="")
     ap.add_argument("--samples", type=int, default=64)
     ap.add_argument("--check", default="")
@@ -1679,6 +2640,7 @@ def main():
     ap.add_argument("--tune-fill", action="store_true", help="ajusta FILL_Sky a los rangos de sombra")
     ap.add_argument("--fill-energy", type=float, default=FILL_ENERGY)
     ap.add_argument("--only", default="", help="renders separados por coma: main,clay,fg,canyon")
+    ap.add_argument("--crag-side", default="", help="PNG del render lateral del peñasco con zócalo (cámara temporal)")
     args, _ = ap.parse_known_args(sys.argv[1:])
     if args.check:
         check_blend(args.check)
@@ -1718,6 +2680,10 @@ def main():
     mats_d = make_materials(tex)
     MATS = [mats_d[n] for n in M_NAMES]
     print("MATERIALES OK", flush=True)
+    ph_dir = os.path.abspath(args.ph)
+    assert os.path.isdir(ph_dir), f"falta la carpeta de escaneos: {ph_dir}"
+    load_scans(ph_dir, tex_out, tex)
+    print("ESCANOS CARGADOS", len(SCAN), flush=True)
 
     build_profiles()
     global SPIRES
@@ -1736,12 +2702,38 @@ def main():
     V, groups, nprisms = columns_geo()
     build_obj("TER_Columns", V, groups, coll_t, MATS)
     print("COLUMNAS OK", nprisms, "prismas", flush=True)
+    TER_OBJS[:] = [o for o in bpy.data.objects if o.name.startswith("TER_")]
+    pcx = np.concatenate([np.asarray(p[0], float) for p in PRISM_BASE])
+    pcy = np.concatenate([np.asarray(p[1], float) for p in PRISM_BASE])
+    pzb = np.concatenate([np.asarray(p[2], float) for p in PRISM_BASE])
+    sub = slice(None, None, 3)
+    G = _mesh_ground(np.stack([pcx[sub], pcy[sub]], -1))
+    print(f"PRISMAS_FLOTANTES {int(np.sum(pzb[sub] > G))} de {len(G)} muestreados", flush=True)
+    rng_w = np.random.default_rng(f1.SEED + 71)
+    for nm, sgn in (("L", -1.0), ("R", 1.0)):
+        Vs, grp = wall_blocks(sgn, rng_w)
+        build_obj(f"TER_Wall_{nm}", Vs, grp, coll_t, MATS)
+    print("PARED_OK", flush=True)
     V, gs = horizon_geo()
     build_obj("TER_Horizon_Ridge", V, gs, coll_t, MATS)
     V, gs = far_ground_geo()
     build_obj("TER_Far_Ground", V, gs, coll_t, MATS)
-    rocks = build_rocks(coll_t, MATS[I_CHAR], MATS[I_OBS])
+    TER_OBJS[:] = [o for o in bpy.data.objects if o.name.startswith("TER_")]
+    rng_s = np.random.default_rng(f1.SEED + 101)
+    walls = wall_specs({-1.0: bpy.data.objects["TER_Wall_L"], 1.0: bpy.data.objects["TER_Wall_R"]})
+    crags = crag_specs(cam.matrix_world.translation)
+    groups = {"peñasco": crags + pedestal_specs(crags, cam), "pared": walls, "mesa": mound_specs(rng_s),
+              "remate": rim_specs(rng_s, 1000), "escombro": scree_specs(rng_s, 3400), "repisa": ledge_specs(rng_s, 600)}
+    print("PIEZAS", {k: len(v) for k, v in groups.items()}, flush=True)
+    specs = [sp for g in groups.values() for sp in g]
+    cam_xyz = np.array(tuple(bpy.data.objects["CAM_Main"].location))
+    near = [sp for sp in specs if np.linalg.norm(np.array(sp["loc"]) - cam_xyz) < 13.0]
+    specs = [sp for sp in specs if np.linalg.norm(np.array(sp["loc"]) - cam_xyz) >= 13.0]
+    print("ESCANOS PLANEADOS", len(specs), "descartados < 13 m de CAM_Main:", len(near), flush=True)
+    rocks = build_rocks(coll_t, MATS[I_CHAR])
     print("ROCKS OK", len(rocks), flush=True)
+    n_sc = place_all(coll_t, specs)
+    print("ESCANOS OK", n_sc, "instancias; ampliadas >= 10x:", SCAN_DET_N[0], flush=True)
 
     human = bpy.data.objects["GUIDE_Human_1m80"]
     hz = float(altura(np.array([6.0]), np.array([22.0]))[0][0])
@@ -1762,16 +2754,20 @@ def main():
     fill_energy = fill.data.energy
 
     # texturas relativas al .blend; se guarda y se vuelve a abrir: todos los renders salen de ese archivo
-    for k, im in tex.items():
-        im.filepath = "//texturas/" + TEX_FILES[k]
-    blend_path = os.path.join(out, "gliese_163b_fase2_v001.blend")
+    for im in bpy.data.images:
+        if im.source == "FILE":
+            im.filepath = "//texturas/" + os.path.basename(im.filepath)
+    blend_path = os.path.join(out, "gliese_163b_fase2_v002.blend")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path, relative_remap=False)
     print("BLEND GUARDADO:", blend_path, flush=True)
+    result["blend_MB"] = round(os.path.getsize(blend_path) / 1e6, 1)
+    assert result["blend_MB"] <= 250.0, f"blend de {result['blend_MB']} MB"
     bpy.ops.wm.open_mainfile(filepath=blend_path)
     scene = bpy.context.scene
     cam = bpy.data.objects["CAM_Main"]
     key = bpy.data.objects["KEY_Gliese163"]
     human = bpy.data.objects["GUIDE_Human_1m80"]
+    TER_OBJS[:] = [o for o in bpy.data.objects if o.name.startswith("TER_")]
     fill = bpy.data.objects["FILL_Sky"]
     coll_cam = bpy.data.collections[COLL_CAM]
     setup_render(scene, args.samples)
@@ -1828,9 +2824,10 @@ def main():
         render_to(scene, os.path.join(out, "f2_detail_fg.png"), detail_samples)
     cx9 = f1.cx_of(900.0)
     tmp_cam_data.lens = 35.0
-    tmp.location = (cx9 + 40.0, 560.0, -40.0)
+    tmp.location = (float(f1.cx_of(560.0)) - 15.0, 560.0, -40.0)     # dentro del cañón, 15 m del eje
     tgt2 = Vector((cx9, 1400.0, -90.0))
     tmp.rotation_euler = (tgt2 - tmp.location).normalized().to_track_quat("-Z", "Y").to_euler()
+    print("CAM_DETALLE_MIN_HIT_M", round(min_hit_dist(scene, tmp), 1), flush=True)
     result["wall_rays_canyon_pct"] = wall_hit_pct(scene, tmp, "canyon")
     if not args.no_render and not args.quick and want("canyon"):
         render_to(scene, os.path.join(out, "f2_detail_canyon.png"), detail_samples)
@@ -1839,6 +2836,11 @@ def main():
     bpy.data.cameras.remove(tmp_cam_data)
 
     result["fill_energy_final"] = fill_energy
+    result['crag_group'] = crag_group_checks(scene, cam)
+    if args.crag_side and not args.no_render:
+        crag_side_render(scene, cam, args.crag_side, max(16, args.samples // 2))
+    result['scan'] = scan_checks(scene, cam)
+    result['crag_frame'] = crag_frame_check(scene, cam)
     result.update(self_checks(scene, cam, before, after, ter, rstat, nprisms))
     chk = subprocess.run([sys.executable, os.path.abspath(__file__), "--check", blend_path],
                          capture_output=True, text=True)
