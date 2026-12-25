@@ -1026,7 +1026,7 @@
     // sin bandas verticales: el ruido de la cortina es de baja frecuencia en azimut
     "  float cur=smoothstep(.34,.80,fbm(vec2(an*3.+uT*.02,y*2.)))*(.7+.3*rr(vec2(an*5.,y*3.-uT*.05)));",
     "  vec3 ac=mix(vec3(.047,.72,.43),vec3(.25,.20,1.0),smoothstep(.3,.55,y+.2*rr(vec2(an*2.,uT*.03))));",
-    "  col+=ac*cur*zona*vy*(.05+.55*uNoche);",
+    "  col+=ac*cur*zona*vy*(.05+.55*uNoche+.9*uAgu);",
     // cirros finos y blancos, más arriba; van detrás del gigante
     "  float ci=smoothstep(.62,.88,fbm(vec2(an*2.2,y*14.)+vec2(uT*.02,0.)))*smoothstep(.12,.35,y)*(1.-smoothstep(.5,.75,y))*.42;",
     "  col=mix(col,vec3(.96,.97,1.),ci);",
