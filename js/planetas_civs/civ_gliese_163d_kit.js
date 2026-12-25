@@ -48,11 +48,11 @@
     zorro: { glb: "zorro_artico", lod: "zorro_artico_lod1", clip: "Walk", vel: VEL_ZORRO, vista: VISTA.zorro, manadas: 2, por: 4, radio: 8 },
     ave:   { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: VEL_AVE, vista: VISTA.ave, bandadas: 2, por: 10, radio: 42, aire: true },
     // fauna de la lámina «Xenobiología y fauna»: sin esqueleto, sin clip; se mueve por código (ver montar) y va instanciada
-    kryo:  { glb: "gliesfauna_kryo_estrider", lod: "gliesfauna_kryo_estrider_lod1", clip: null, vel: 0.9, vista: VISTA.fauna, manadas: 1, por: 2, radio: 16 },
+    kryo:  { glb: "gliesfauna_kryo_estrider", lod: "gliesfauna_kryo_estrider_lod1", clip: null, vel: 0.9, vista: VISTA.fauna, manadas: 1, por: 2, radio: 9 },
     deslizador: { glb: "gliesfauna_deslizador_ventisca", lod: "gliesfauna_deslizador_ventisca_lod1", clip: null, vel: 1.4, vista: VISTA.fauna, manadas: 1, por: 3, radio: 12 },
-    taladrador: { glb: "gliesfauna_taladrador_subterraneo", lod: "gliesfauna_taladrador_subterraneo_lod1", clip: null, vel: 0.5, vista: VISTA.fauna, manadas: 1, por: 2, radio: 8 },
-    tripodo: { glb: "gliesfauna_tripodopodo_escarcha", lod: "gliesfauna_tripodopodo_escarcha_lod1", clip: null, vel: 0.7, vista: VISTA.fauna, manadas: 1, por: 3, radio: 10 },
-    cryo:  { glb: "gliesfauna_cryo_sifido", lod: "gliesfauna_cryo_sifido_lod1", clip: null, vel: 1.0, vista: VISTA.fauna, manadas: 1, por: 3, radio: 9 }
+    taladrador: { glb: "gliesfauna_taladrador_subterraneo", lod: "gliesfauna_taladrador_subterraneo_lod1", clip: null, vel: 0.5, vista: VISTA.fauna, manadas: 1, por: 2, radio: 5 },
+    tripodo: { glb: "gliesfauna_tripodopodo_escarcha", lod: "gliesfauna_tripodopodo_escarcha_lod1", clip: null, vel: 0.7, vista: VISTA.fauna, manadas: 1, por: 3, radio: 6 },
+    cryo:  { glb: "gliesfauna_cryo_sifido", lod: "gliesfauna_cryo_sifido_lod1", clip: null, vel: 1.0, vista: VISTA.fauna, manadas: 1, por: 3, radio: 6 }
   };
   var SIN_PASO = /^(plataforma|oruga|ascensor|torre_ventilacion|estacion_orugas)$/;
 
@@ -389,10 +389,10 @@
           }
         });
       }
-      function buscarManadas(clave, cuantas, r, por) {
+      function buscarManadas(clave, cuantas, r, por, desplaz) {
         var cs = [];
         // la primera manada, a la vista desde el punto de llegada
-        if (INI) [[-14, -1], [-20, 8], [-26, 14], [-34, 20], [16, 20]].some(function (q) {
+        if (INI) (desplaz || [[-14, -1], [-20, 8], [-26, 14], [-34, 20], [16, 20]]).some(function (q) {
           var x = INI.x + q[0], z = INI.z + q[1];
           if (!centroValido(x, z, r) || primeras.some(function (u) { return Math.hypot(u.x - x, u.z - z) < r + 8; })) return false;
           primeras.push({ x: x, z: z }); cs.push({ x: x, z: z }); return true;
@@ -403,6 +403,11 @@
           if (!centroValido(cx, cz, r)) continue;
           if (cs.some(function (u) { return Math.hypot(u.x - cx, u.z - cz) < 45; })) continue;
           cs.push({ x: cx, z: cz });
+        }
+        // si el anillo completo no cabe en ningún sitio, basta con un centro en tierra firme
+        for (var q = 0; q < 400 && cs.length < cuantas && CANDIDATOS.length; q++) {
+          var c3 = CANDIDATOS[Math.floor(rnd() * CANDIDATOS.length)];
+          if (pisa(c3.x, c3.z) && !cs.some(function (u) { return Math.hypot(u.x - c3.x, u.z - c3.z) < 45; })) cs.push({ x: c3.x, z: c3.z });
         }
         cs.forEach(function (cc) {
           var grupoM = { r: r, actores: [] }; manadas.push(grupoM);
@@ -417,7 +422,21 @@
       }
       buscarManadas("zorro", ESPECIES.zorro.manadas, ESPECIES.zorro.radio, ESPECIES.zorro.por);
       buscarManadas("buey", ESPECIES.buey.manadas, ESPECIES.buey.radio, ESPECIES.buey.por);
-      ["kryo", "deslizador", "taladrador", "tripodo", "cryo"].forEach(function (k) { buscarManadas(k, ESPECIES[k].manadas, ESPECIES[k].radio, ESPECIES[k].por); });
+      // fauna nueva: otros puntos de llegada, para no pisar a buey y zorro
+      var DESPLAZ_FAUNA = [[-8, -14], [-12, -20], [-4, -26], [-18, -28], [10, -16], [-40, -4], [-44, 6], [6, -34]];
+      // cada especie nueva en un punto en tierra firme junto a una manada de buey o zorro (o la primera de la llegada)
+      var OFFS_FAUNA = [[12, -10], [-10, 12], [16, 14], [-16, -14], [20, 2]];
+      ["kryo", "deslizador", "taladrador", "tripodo", "cryo"].forEach(function (k, i) {
+        var base = primeras.length ? primeras[i % primeras.length] : null;
+        if (!base) return;
+        var cx = base.x + OFFS_FAUNA[i][0], cz = base.z + OFFS_FAUNA[i][1];
+        if (!pisa(cx, cz)) return;
+        var r = ESPECIES[k].radio, por = ESPECIES[k].por;
+        for (var j = 0; j < por; j++) {
+          var rad = r * (0.6 + 0.2 * (j % 2));
+          especies[k].push({ esp: k, cx: cx, cz: cz, r: rad, theta: j / por * Math.PI * 2, omega: (ESPECIES[k].vel / rad) * (j % 2 === 0 ? 1 : -1), alt: 0 });
+        }
+      });
   
       // bandadas: lejos de las torres y del ascensor, a 70 m sobre el terreno
       var bandadas = [];
@@ -522,7 +541,7 @@
           var base = sueltos[ESPECIES[k].glb];
           var lod = sueltos[ESPECIES[k].lod];
           if (base && ESPECIES[k].clip) animada(k, base, ESPECIES[k].clip, POOL_ANIMAL); // sin clip: solo instanciada
-          if (lod && especies[k].length) lodAnimal[k] = instanciada(lod, especies[k].length, true);
+          if (lod && especies[k].length) { lodAnimal[k] = instanciada(lod, especies[k].length, true); if (lodAnimal[k]) lodAnimal[k].name = "fauna_" + k; }
         });
         // vehiculos: mallas de un material, una por vehiculo
         if (sueltos.oruga_ligera) orugas.forEach(function (r, i) {
