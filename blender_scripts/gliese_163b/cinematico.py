@@ -50,7 +50,7 @@ class G:
         else: s.t.links.new(dens, v.inputs["Density"])
         if emis is not None:
             s.t.links.new(emis, v.inputs["Emission Strength"]); v.inputs["Emission Color"].default_value = ecol
-        s.t.links.new(v.outputs[0], o.inputs["Volume"])
+        s.t.links.new(v.outputs[0], o.inputs["Volume"]); return v
 
 def caja(nombre, lo, hi, origen=(0, 0, 0)):
     vs = [(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]
@@ -69,54 +69,57 @@ def excluir(luz, objs):
         if o.name not in c.objects: c.objects.link(o)
     for e in c.collection_objects: e.light_linking.link_state = "EXCLUDE"
 
+# Un único volumen para todo: con cajas superpuestas, Cycles dejaba rectángulos oscuros en el cielo
+AIRE, g = caja("VOL_Aire", (-9000, 900, -180), (9000, 17000, 2560))
+X, Y, Z = g.xyz(); DENS, EMIS = [], []   # DENS: (densidad, color)
+def suma(vs):
+    t = vs[0]
+    for v in vs[1:]: t = g.m("ADD", t, v)
+    return t
+
 if "nubes" in PASOS:
     # Manto de nubes: base irregular, bancos alargados y huecos por los que se ve la estrella
-    o, g = caja("VOL_Nubes", (-9000, 2500, 0), (9000, 17000, 1500), (0, 0, 1050))
-    x, y, z = g.xyz()
+    x, y, z = X, Y, g.m("SUBTRACT", Z, 1050)
     big = g.noise(g.m("DIVIDE", x, 1500), g.m("DIVIDE", y, 2100), g.m("DIVIDE", z, 800), 8, .62, .25)
-    perfil = g.m("MULTIPLY", g.paso(z, 0, 450), g.m("SUBTRACT", 1.0, g.paso(z, 1100, 1500)))
+    perfil = g.m("MULTIPLY", g.m("MULTIPLY", g.paso(z, 0, 450), g.paso(y, 2500, 2900)), g.m("SUBTRACT", 1.0, g.paso(z, 1100, 1500)))
     # Claro en dirección a la estrella (azimut -6 grados desde la cámara) para que se vea el disco
     lado = g.m("ABSOLUTE", g.m("ADD", g.m("DIVIDE", x, y), .105))
     claro = g.m("MULTIPLY", g.m("SUBTRACT", 1.0, g.paso(lado, .10, .27)), .15)
     d = g.paso(g.m("SUBTRACT", g.m("ADD", big, g.m("MULTIPLY", perfil, .16)), claro), .61, .76)
-    g.volumen(g.m("MULTIPLY", g.m("MULTIPLY", d, perfil), .0050), (.86, .72, .66, 1), .5)
+    DENS.append((g.m("MULTIPLY", g.m("MULTIPLY", d, perfil), .0050), (.86, .72, .66)))
     # Columnas de humo de los volcanes: nacen en el cráter, se abren y las inclina el viento
     for nom, h, r0, viento in (("BLK_Volcano_Hero", 1500, 150, .45), ("BLK_Volcano_Left", 1200, 120, .40),
                                ("BLK_Volcano_Far", 900, 110, .45)):
         v = bpy.data.objects.get(nom) or bpy.data.objects[nom.replace("BLK_", "TER_")]   # fase 1 o fase 2
         pts = [v.matrix_world @ p.co for p in v.data.vertices]; top = max(p.z for p in pts)
         crat = [p for p in pts if p.z > top - 60]; c = sum(crat, Vector()) / len(crat)
-        R = r0 + .40 * h + 60; dx = viento * h
-        o, g = caja("VOL_Humo_" + nom[12:], (-R, -R, 0), (R + dx, R, h), (c.x, c.y, top - 70))
-        x, y, z = g.xyz()
+        dx = viento * h
+        x, y, z = g.m("SUBTRACT", X, c.x), g.m("SUBTRACT", Y, c.y), g.m("SUBTRACT", Z, top - 70)
         px = g.m("SUBTRACT", x, g.m("MULTIPLY", g.m("POWER", g.m("DIVIDE", g.m("MAXIMUM", z, 0), h), 1.5), dx))
         r = g.m("SQRT", g.m("ADD", g.m("MULTIPLY", px, px), g.m("MULTIPLY", y, y)))
-        rel = g.m("DIVIDE", r, g.m("ADD", g.m("MULTIPLY", z, .36), r0 * .6))
+        rel = g.m("DIVIDE", r, g.m("ADD", g.m("MULTIPLY", g.m("MAXIMUM", z, 0), .36), r0 * .6))
         n = g.noise(g.m("DIVIDE", px, 170), g.m("DIVIDE", y, 170), g.m("DIVIDE", z, 210), 7, .6, .5)
         d = g.paso(g.m("ADD", g.m("SUBTRACT", 1.0, rel), g.m("MULTIPLY", g.m("SUBTRACT", n, .5), 2.6)), .15, .75)
-        d = g.m("MULTIPLY", d, g.m("SUBTRACT", 1.0, g.paso(z, h * .55, h)))
+        d = g.m("MULTIPLY", d, g.m("MULTIPLY", g.paso(z, 0, 25), g.m("SUBTRACT", 1.0, g.paso(z, h * .55, h))))
         luz = g.m("MULTIPLY", d, g.m("MULTIPLY", g.m("SUBTRACT", 1.0, g.paso(z, 40, 230)), .0022))
-        g.volumen(g.m("MULTIPLY", d, .030), (.34, .27, .25, 1), .2, luz)
+        DENS.append((g.m("MULTIPLY", d, .030), (.34, .27, .25))); EMIS.append(luz)
 
     # Las nubes no oscurecen el terreno: KEY las ignora y un sol gemelo, solo para volumen, les da su propia sombra
     KEY.visible_volume_scatter = False
     kn = bpy.data.objects.new("KEY_Nubes", KEY.data.copy()); kn.data.energy *= .6; kn.rotation_euler = KEY.rotation_euler
     kn.data.color = (1, .27, .12); COL.objects.link(kn)
     kn.visible_diffuse = kn.visible_glossy = kn.visible_transmission = False
-    vols = [o for o in COL.objects if o.name.startswith("VOL_")]
-    for luz in [o for o in sc.objects if o.type == "LIGHT" and o is not kn]: excluir(luz, vols)
+    for luz in [o for o in sc.objects if o.type == "LIGHT" and o is not kn]: excluir(luz, [AIRE])
     c = bpy.data.collections.new("SOLO_KEY_Nubes"); kn.light_linking.receiver_collection = c
-    for o in vols: c.objects.link(o)
+    c.objects.link(AIRE)
 
 if "rayos" in PASOS:
     # Haces paralelos a la dirección de la estrella: en perspectiva se abren en abanico desde el disco.
     # shortcut: es bruma que emite, no luz dispersada; los volcanes no recortan los haces. Cambiar si la cámara se aleja del eje.
-    o, g = caja("VOL_Rayos", (-9000, 900, -180), (9000, 10300, 1050))
-    o.visible_diffuse = o.visible_glossy = o.visible_shadow = False
     cam = sc.camera.location; az, el = math.radians(-6), math.radians(4.5)
     eje = Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
     lat = eje.cross(Vector((0, 0, 1))).normalized(); ver = lat.cross(eje)
-    x, y, z = g.xyz()
+    x, y, z = X, Y, Z
     def comp(v): return g.m("ADD", g.m("ADD", g.m("MULTIPLY", x, v.x), g.m("MULTIPLY", y, v.y)),
                             g.m("ADD", g.m("MULTIPLY", z, v.z), -cam.dot(v)))
     a, b, t = comp(lat), comp(ver), comp(eje)
@@ -126,7 +129,16 @@ if "rayos" in PASOS:
                          g.m("ADD", g.m("MULTIPLY", t, 1 / 9000), SEMILLA), 2, .5), .44, .68)
     caida = g.m("POWER", g.m("SUBTRACT", 1.0, g.paso(rho, .02, ALCANCE)), 1.3)
     entra = g.m("MULTIPLY", g.paso(rho, .02, .20), g.m("SUBTRACT", 1.0, g.paso(g.m("DIVIDE", b, r), -.05, .25)))
-    g.volumen(0.0, (1, 1, 1, 1), 0, g.m("MULTIPLY", g.m("MULTIPLY", haz, g.m("MULTIPLY", caida, entra)), FUERZA), (1, .20, .07, 1))
+    zona = g.m("MULTIPLY", g.m("SUBTRACT", 1.0, g.paso(z, 950, 1050)), g.m("SUBTRACT", 1.0, g.paso(y, 10000, 10300)))
+    EMIS.append(g.m("MULTIPLY", g.m("MULTIPLY", haz, g.m("MULTIPLY", g.m("MULTIPLY", caida, entra), zona)), FUERZA))
+
+# Color medio ponderado por densidad
+v = g.volumen(suma([d for d, _ in DENS]) if DENS else 0.0, (1, 1, 1, 1), .45, suma(EMIS), (1, .18, .06, 1))
+if DENS:
+    tot = g.m("ADD", suma([d for d, _ in DENS]), 1e-9); cc = g.n.new("ShaderNodeCombineColor")
+    for i in range(3): g.t.links.new(g.m("DIVIDE", suma([g.m("MULTIPLY", d, col[i]) for d, col in DENS]), tot), cc.inputs[i])
+    g.t.links.new(cc.outputs[0], v.inputs["Color"])
+AIRE.visible_diffuse = AIRE.visible_glossy = False
 
 sc.cycles.volume_bounces = 2; sc.cycles.transparent_max_bounces = 32
 if A.guardar: bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(A.guardar))
