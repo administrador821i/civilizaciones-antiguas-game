@@ -15,6 +15,7 @@
   var EA = window.EfectosAgua; // olas, mar cercano y cascadas reutilizables (efectos_agua.js, antes de este archivo)
   if (!EA) { console.warn("[gliese_163d] falta efectos_agua.js"); return; }
   EA.enlazar(U);
+  var AM = window.AndarMundo; // piso y paredes para ir a pie (andar_mundo.js, antes de este archivo)
 
   // ---------- plano del planeta (x derecha, z hacia el espectador) ----------
   // La bahía de la lámina, medida sobre ella con una cámara en (-5, 62, 110) que mira al norte: base y nave en lo alto
@@ -110,7 +111,7 @@
   // tramos de 10 m entre módulos: [x, z, ax, az, bx, bz] (extremos de la unión); giran hacia el eje de los módulos
   var PASARELAS = [[70, 91, 60, 90, 80, 92], [62, 128, 62, 118, 62, 138]];
   // disposición expuesta para comprobar solapes con los GLB reales (no la usa el juego)
-  var DISPOSICION = { EDIF: EDIF, PASARELAS: PASARELAS, PUENTES_ARCO: PUENTES_ARCO, PUENTES_PASARELA: PUENTES_PASARELA, PUENTE: PUENTE, ISLAS: ISLAS, NAVE: NAVE, INICIO: INICIO, PIEZAS: piezas };
+  var DISPOSICION = { EDIF: EDIF, PASARELAS: PASARELAS, PUENTES_ARCO: PUENTES_ARCO, PUENTES_PASARELA: PUENTES_PASARELA, PUENTE: PUENTE, ISLAS: ISLAS, SENDAS: SENDAS, NAVE: NAVE, INICIO: INICIO, PIEZAS: piezas };
 
   // ---------- utilidades del terreno ----------
   var segCosta = 0;
@@ -392,7 +393,7 @@
       ao: "mix(.45,1.,vAO.r)"
     });
     var m = new THREE.Mesh(yield* losetas(THREE, mat), mat); m.receiveShadow = true; m.name = "frio_suelo";
-    estado.suelo.add(m); estado.grupo.add(estado.suelo);
+    estado.suelo.add(m); estado.grupo.add(estado.suelo); estado.mallaSuelo = [{ geo: m.geometry }]; AM.indexar(estado.mallaSuelo);
   }
   /** pesos del suelo por vértice: x nieve, y roca (pendiente), z hielo (orilla y pie del glaciar), w nieve pisada (caminos) */
   function* losetas(THREE, mat) {
@@ -557,7 +558,7 @@
       // el gigante y sus anillos no entran en el reflejo: su disco pardo, teñido por el agua, dejaba una cuña oscura
       var pl = estado.cielo ? estado.cielo.uniforms.uPlaneta : null; if (pl) pl.value = 0;
       R.setRenderTarget(rt); R.clear(); R.render(escena, cam);
-      if (pl) pl.value = 1;
+      if (pl) pl.value = estado.agujero ? 0 : 1; // Sgr A* Glacies: sin gigante anillado en el cielo
       R.shadowMap.autoUpdate = sombra; R.setRenderTarget(antes); estado.agua.visible = true;
       oc.forEach(function (o, i) { o.visible = vis[i]; });
       if (camara.viewport) R.state.viewport(camara.viewport);
@@ -620,7 +621,7 @@
       mesh.castShadow = !/^(vidrio|luz)/.test(pt.mat); mesh.receiveShadow = m !== "banquisa"; // la sombra del acantilado dejaba las placas de hielo casi negras
       g.add(mesh);
     });
-    estado.grupo.add(g); estado.edificios.push(g); return g;
+    estado.grupo.add(g); estado.edificios.push(g); g.userData.solido = estado.andar.solido(partes, x, y, z, rot, esc); return g;
   }
   /** modelos que se repiten en la ciudad: van en InstancedMesh (construirCiudadLotes), no como grupos sueltos */
   var INSTANCIADOS = { torre_b: 1, torre_c: 1, bloque_a: 1, bloque_b: 1, bloque_habitacional: 1, barrio: 1 };
@@ -688,7 +689,7 @@
     Object.keys(grupos).forEach(function (t) {
       var lista = grupos[t], partes = GLB[t], mArr = [], cArr = [], n = lista.length;
       lista.forEach(function (d) {
-        e.set(0, d.rot || 0, 0); q.setFromEuler(e); p.set(d.x, altura(d.x, d.z) + 0.02, d.z); s.setScalar(d.esc || 1);
+        e.set(0, d.rot || 0, 0); q.setFromEuler(e); p.set(d.x, altura(d.x, d.z) + 0.02, d.z); s.setScalar(d.esc || 1); estado.andar.solido(partes, d.x, p.y, d.z, d.rot, d.esc);
         mt.compose(p, q, s); mArr.push(mt.clone()); var v = 0.76 + 0.24 * RT(), cal = RT() < 0.22 ? 0.05 : -0.03; // tono propio: blancos, grises azulados y algún crema
         cArr.push(/^torre/.test(t) ? new THREE.Color(1, 1, 1).multiplyScalar(0.9 + 0.1 * RT()) : new THREE.Color(v + cal, v, v - cal));
       });
@@ -790,7 +791,7 @@
     geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute("aAO", new THREE.Float32BufferAttribute(ao, 3));
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    var m = new THREE.Mesh(geo, M.hormigon_claro); m.receiveShadow = true; m.name = "frio_muelle";
+    var m = new THREE.Mesh(geo, M.hormigon_claro); m.receiveShadow = true; m.name = "frio_muelle"; estado.andar.solido([{ geo: geo }], 0, 0, 0, 0, 1);
     estado.grupo.add(m);
   }
 
@@ -898,6 +899,12 @@
     g.setAttribute("uv", new THREE.Float32BufferAttribute(T, 2)); g.setAttribute("aAO", new THREE.Float32BufferAttribute(A, 3)); g.setIndex(I);
     return [{ nombre: "arbol_verde", mat: "jardin", geo: g }];
   }
+  /** lo que frena al que va a pie: las rocas y el hielo con su malla; de los árboles y farolas, el tronco */
+  function obstaculo(estado, tipo, partes, x, y, z, rot, s) {
+    if (/^(roca|aguja|bloque|iceberg)/.test(tipo)) estado.andar.solido(partes, x, y, z, rot, s);
+    else if (/^(abeto|arbol_desnudo)/.test(tipo)) estado.andar.cilindro(x, y, z, 0.3 * s, 6 * s);
+    else if (tipo === "farola_hielo") estado.andar.cilindro(x, y, z, 0.15, 4);
+  }
   /** instancia cada tipo en niveles de detalle y lo registra como lote de repartir() */
   function construirLotes(THREE, M, GLB, estado, L) {
     var lotes = [], g = estado.grupo, mt = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
@@ -916,7 +923,7 @@
       var mArr = [], cArr = [];
       lista.forEach(function (v) {
         e.set(0, v.ry, 0); q.setFromEuler(e); p.set(v.x, v.y - 0.05, v.z); s.set(v.s, v.s, v.s);
-        mt.compose(p, q, s); mArr.push(mt.clone());
+        mt.compose(p, q, s); mArr.push(mt.clone()); obstaculo(estado, t, p0, v.x, v.y - 0.05, v.z, v.ry, v.s);
         var k = 0.82 + Math.random() * 0.3; col.setRGB(k * 0.95, k, k * 1.02); if (v.tono) col.setRGB(k * v.tono[0], k * v.tono[1], k * v.tono[2]); cArr.push(col.clone());
       });
       var niveles = p1 ? [{ d: c.d0, im: malla(p0, c.cupo) }, { d: Infinity, im: malla(p1, c.cupo) }] : [{ d: Infinity, im: malla(p0, c.cupo) }];
@@ -975,6 +982,8 @@
     "uniform float uT, uPlaneta, uLunas; uniform vec3 uSolDir; uniform sampler2D tNube, tLuna, tGig; varying vec3 vD;",
     // noche, atardecer, cielo cubierto y color del brillo solar: los maneja gliese_163d_clima.js (en el día valen 0, 0, 0 y blanco cálido)
     "uniform float uNoche, uOcaso, uCub; uniform vec3 uGlare;",
+    // agujero negro (Glacies de Sagitario A): uAgu=0 lo apaga; uBH es su direccion en el cielo
+    "uniform float uAgu; uniform vec3 uBH;",
     GT.RUIDO_GLSL,
     "float fbm(vec2 p){ float a=0.,w=.5; for(int i=0;i<4;i++){ a+=w*rr(p); p=p*2.03+vec2(17.1,9.3); w*=.5; } return a/.9375; }",
     "float hsh(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }",
@@ -1006,6 +1015,10 @@
     "  vec3 H=vec3(.47,.58,.67), M=vec3(.085,.185,.315), A=vec3(.014,.028,.046);",
     "  vec3 col=mix(H,M,smoothstep(-.02,.30,y)); col=mix(col,A,smoothstep(.20,.62,y));",
     "  col+=uGlare*(pow(cs,900.)*8.+pow(cs,40.)*.22)*(1.-uNoche)*(1.-uCub);",
+    "  if(uAgu>.5){ float ab=acos(clamp(dot(d,normalize(uBH)),-1.,1.)); float rs=.085;",
+    "    col+=vec3(.5,.28,.10)*exp(-ab/(rs*3.))*.22;",
+    "    col+=vec3(1.,.55,.18)*(exp(-pow((ab-rs*1.55)/(rs*.22),2.))*1.6+exp(-pow((ab-rs*2.3)/(rs*.6),2.))*.35);",
+    "    col*=1.-smoothstep(rs*1.02,rs*.9,ab); }",
     "  float an=atan(d.x,-d.z);",
     // aurora: cortinas verde-violeta a la derecha-centro, entre y .25 y .6
     "  float zona=smoothstep(-.1,.4,an)*(1.-smoothstep(1.1,1.7,an));",
@@ -1013,7 +1026,7 @@
     // sin bandas verticales: el ruido de la cortina es de baja frecuencia en azimut
     "  float cur=smoothstep(.34,.80,fbm(vec2(an*3.+uT*.02,y*2.)))*(.7+.3*rr(vec2(an*5.,y*3.-uT*.05)));",
     "  vec3 ac=mix(vec3(.047,.72,.43),vec3(.25,.20,1.0),smoothstep(.3,.55,y+.2*rr(vec2(an*2.,uT*.03))));",
-    "  col+=ac*cur*zona*vy*(.05+.55*uNoche);",
+    "  col+=ac*cur*zona*vy*(.05+.55*uNoche+.9*uAgu);",
     // cirros finos y blancos, más arriba; van detrás del gigante
     "  float ci=smoothstep(.62,.88,fbm(vec2(an*2.2,y*14.)+vec2(uT*.02,0.)))*smoothstep(.12,.35,y)*(1.-smoothstep(.5,.75,y))*.42;",
     "  col=mix(col,vec3(.96,.97,1.),ci);",
@@ -1091,12 +1104,12 @@
     "  gl_FragColor=vec4(col,1.);",
     "}"
   ].join("\n");
-  function crearCielo(THREE, sol) {
+  function crearCielo(THREE, sol, agujero) {
     // la banda de nubes da la vuelta en azimut: sin mipmaps evitamos la costura de atan en el filtrado (la imagen
     // se amplía en pantalla, así que no hace falta mip). Antes de llegar la textura, three samplea negro transparente
     var nubes = textura(THREE, "nubes"); nubes.generateMipmaps = false; nubes.minFilter = THREE.LinearFilter;
     return new THREE.ShaderMaterial({
-      uniforms: { uT: U.uT, uSolDir: { value: sol }, uPlaneta: { value: 1 }, uLunas: { value: 1 }, tNube: { value: nubes }, tLuna: { value: textura(THREE, "luna") }, tGig: { value: textura(THREE, "gigante") }, uNoche: { value: 0 }, uOcaso: { value: 0 }, uCub: { value: 0 }, uGlare: { value: new THREE.Vector3(1, 0.90, 0.78) } },
+      uniforms: { uT: U.uT, uSolDir: { value: sol }, uPlaneta: { value: agujero ? 0 : 1 }, uLunas: { value: 1 }, tNube: { value: nubes }, tLuna: { value: textura(THREE, "luna") }, tGig: { value: textura(THREE, "gigante") }, uNoche: { value: 0 }, uOcaso: { value: 0 }, uCub: { value: 0 }, uGlare: { value: new THREE.Vector3(1, 0.90, 0.78) }, uAgu: { value: agujero ? 1 : 0 }, uBH: { value: agujero ? new THREE.Vector3().fromArray(agujero) : new THREE.Vector3(0, 0, -1) } },
       vertexShader: "varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
       fragmentShader: CIELO_FRAG, side: THREE.BackSide, depthWrite: false, fog: false
     });
@@ -1107,7 +1120,7 @@
     // sol fijo, detrás y a la derecha de quien mira al norte: ilumina el glaciar y la ciudad (c.sunDir se ignora)
     var sol = new THREE.Vector3(0.55, 0.48, 0.62).normalize();
     U.uSolDir.value = sol.clone(); U.uSolCol.value = new THREE.Color(1.0, 0.90, 0.78); estado.luzSol = new THREE.Color();
-    var cielo = crearCielo(THREE, sol);
+    var cielo = crearCielo(THREE, sol, estado.agujero);
     // la luna pequeña blanca moteada del cielo (l2 y l3 del shader) no encaja aquí: se apaga solo en este planeta
     cielo.uniforms.uLunas.value = 0;
     c.skyMesh.material.dispose(); c.skyMesh.material = cielo; c.skyStars.visible = false; estado.cielo = cielo;
@@ -1167,7 +1180,7 @@
       await GT.porTramos(lejania(THREE, estado), vivo); estado.avance = 0.3;
       if (!vivo()) return;
       var GLB = await modelos; estado.avance = 0.4;
-      if (estado.lejos) estado.lejos.preparar(GLB, estado.M); // reserva de abetos, rocas e icebergs del terreno lejano
+      if (estado.lejos) estado.lejos.preparar(GLB, estado.M, function (m, x, y, z, rot, s) { obstaculo(estado, m, GLB[m], x, y, z, rot, s); }); // reserva de abetos, rocas e icebergs del terreno lejano
       await GT.porTramos(ciudad(THREE, estado.M, GLB, estado), vivo);
       crearCascadas(THREE, estado);
       nieveVuela(THREE, estado); estado.avance = 0.5;
@@ -1198,9 +1211,9 @@
     oleaje: 0,
     NAVE: NAVE, INICIO: INICIO, PISTA: PISTA, PUENTE: PUENTE, DISPOSICION: DISPOSICION, TRINCHERA: TRINCHERA, precargar: precargar, altura: altura, hondo: hondo,
     /** monta el planeta en grupo y devuelve los ganchos que usa el planeta (mismo contrato que gliese_trozo) */
-    crear: function (THREE, grupo) {
+    crear: function (THREE, grupo, alturaExt, opc) {
       ARBOLES = {};
-      var estado = { n: 0, nivel: 0, cuadros: 0, ms: 0, cadaSombra: 3, alcance: 1, edificios: [], brotes: 0, avance: 0, previo: 0, matAgua: null, lotes: null };
+      var estado = { n: 0, nivel: 0, cuadros: 0, ms: 0, cadaSombra: 3, alcance: 1, edificios: [], brotes: 0, avance: 0, previo: 0, matAgua: null, lotes: null, agujero: opc && opc.agujero || null };
       var rt = new THREE.WebGLRenderTarget(512, 288, { type: THREE.HalfFloatType, samples: 0 }), MR = new THREE.Matrix4();
       estado.agua = new THREE.Group(); estado.agua.name = "frio_agua";
       estado.agua.userData = { ocultar: [], cada: 2, rt: rt, cuadro: 0 };
@@ -1211,13 +1224,20 @@
       estado.reflejar = crearReflejo(THREE, estado, rt, MR);
       estado.mar.malla.onBeforeRender = estado.reflejar; estado.mar.malla.renderOrder = 1;
       estado.agua.add(estado.mar.malla);
+      /** el suelo que se ve: la malla cercana, las casillas lejanas o, mientras no están, la fórmula */
+      function sueloVisto(x, z) {
+        if (Math.max(Math.abs(x), Math.abs(z)) >= LADO) return estado.lejos ? estado.lejos.suelo(x, z) : altura(x, z);
+        var h = estado.mallaSuelo ? AM.alturaEn(estado.mallaSuelo.indice, x, z, Infinity) : -Infinity;
+        return h > -Infinity ? h : altura(x, z);
+      }
+      estado.andar = AM.crear({ suelo: sueloVisto, agua: AGUA, ola: function (x, z) { return EA.alturaOla(x, z, U.uT.value); }, limite: 5000 });
       estado.suelo = new THREE.Group(); estado.suelo.name = "frio_suelo_grupo";
       var g = new THREE.Group(); g.name = "Gliese_163d_mundo"; grupo.add(g);
       estado.grupo = g; g.add(estado.agua);
       return {
         nivel: function () { return estado.nivel; },
         listo: function () { return !!estado.listo; }, fallo: function () { return !!estado.fallo; }, avance: function () { return estado.avance; },
-        choque: choque, agua: AGUA, hondo: hondo, altura: altura, libre: libre, alturaPaseo: alturaPaseo,
+        choque: choque, agua: AGUA, hondo: hondo, altura: sueloVisto, andar: estado.andar, libre: libre, alturaPaseo: alturaPaseo,
         ajustarEscena: function (c) { ajustarEscena(THREE, c, estado); },
         update: function (t, dt, camara) {
           U.uT.value = t;
@@ -1236,7 +1256,7 @@
           if (estado.bruma) estado.bruma.position.set(0, 0, 0);
           // témpanos: suben y bajan con la misma ola que ve el mar; se inclinan según la pendiente en su punto
           if (estado.tempanos) estado.tempanos.forEach(function (ti) {
-            ti.g.position.y = AGUA + EA.alturaOla(ti.x, ti.z, t);
+            ti.g.position.y = AGUA + EA.alturaOla(ti.x, ti.z, t); if (ti.g.userData.solido) ti.g.userData.solido.y = ti.g.position.y;
             ti.g.rotation.z = Math.atan((EA.alturaOla(ti.x + 1, ti.z, t) - EA.alturaOla(ti.x - 1, ti.z, t)) * 0.5) * 0.6;
           });
           if (estado.lotes) { camara.updateMatrixWorld(); GT.repartir(estado, camara); GT.moverSombra(estado, camara); }
