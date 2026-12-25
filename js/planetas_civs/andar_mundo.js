@@ -121,9 +121,13 @@
     };
     /** ¿algo sólido corta el segmento? devuelve el primer corte {t, nx, ny, nz} o null */
     A.tramo = function (ax, ay, az, bx, by, bz, soloPared) {
-      golpe.t = 1; var toca = null, L = cerca(ax, az), L2 = cerca(bx, bz), n = L.length;
-      for (var i = 0; i < n + (L2 === L ? 0 : L2.length); i++) {
-        var s = i < n ? L[i] : L2[i - n]; if (!s.p) continue;
+      golpe.t = 1; var toca = null, L = [], visto = new Set(), pasos = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 16));
+      for (var k = 0; k <= pasos; k++) { // todas las casillas que cruza el tramo, no solo la inicial y la final
+        var t0 = k / pasos, C = cerca(ax + (bx - ax) * t0, az + (bz - az) * t0);
+        for (var c0 = 0; c0 < C.length; c0++) if (!visto.has(C[c0])) { visto.add(C[c0]); L.push(C[c0]); }
+      }
+      for (var i = 0; i < L.length; i++) {
+        var s = L[i]; if (!s.p) continue;
         var dx = ax - s.x, dz = az - s.z, ex = bx - s.x, ez = bz - s.z, m = s.r + Math.hypot(bx - ax, bz - az); if (dx * dx + dz * dz > m * m) continue;
         if (cortar(indexar(s.p), (s.c * dx - s.s * dz) / s.ex, (ay - s.y) / s.ey, (s.s * dx + s.c * dz) / s.ez, (s.c * ex - s.s * ez) / s.ex, (by - s.y) / s.ey, (s.s * ex + s.c * ez) / s.ez, soloPared, golpe)) {
           var lx = golpe.nx / s.ex, ly = golpe.ny / s.ey, lz = golpe.nz / s.ez, l = Math.hypot(lx, ly, lz) || 1;
