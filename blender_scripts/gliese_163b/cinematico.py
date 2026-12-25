@@ -1,20 +1,20 @@
 """Gliese 163 b - capa cinematográfica: nubes y humo volumétricos + rayos de luz (bpy 5.0).
 
 Se aplica encima de cualquier .blend de la escena; no modifica terreno, cámara ni luces existentes.
-Uso: python cinematico.py --blend in.blend --pasos nubes[,rayos] --png out.png [--guardar out.blend]
+Uso: python cinematico.py --blend in.blend --pasos nubes[,humo][,rayos] --png out.png [--guardar out.blend]
 """
 import argparse, math, os, sys
 import bpy
 from mathutils import Vector
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--blend", required=True); ap.add_argument("--pasos", default="nubes,rayos")
+ap.add_argument("--blend", required=True); ap.add_argument("--pasos", default="nubes,humo,rayos")
 ap.add_argument("--png"); ap.add_argument("--guardar")
 ap.add_argument("--samples", type=int, default=64); ap.add_argument("--ancho", type=int, default=960)
 A = ap.parse_args(sys.argv[1:])
 HAZ, SEMILLA, ALCANCE, FUERZA = 4.5, 4.3, .75, 1.5e-4   # finura, dibujo, alcance angular y fuerza de los rayos
 PASOS = A.pasos.split(",")
-assert set(PASOS) <= {"nubes", "rayos"}, PASOS
+assert set(PASOS) <= {"nubes", "humo", "rayos"}, PASOS
 bpy.ops.wm.open_mainfile(filepath=os.path.abspath(A.blend))
 sc = bpy.context.scene
 assert "05_CINEMATICO" not in bpy.data.collections, "la capa ya está aplicada en este archivo"
@@ -90,6 +90,7 @@ if "nubes" in PASOS:
     # Columnas de humo de los volcanes: nacen en el cráter, se abren y las inclina el viento
     for nom, h, r0, viento in (("BLK_Volcano_Hero", 1500, 150, .45), ("BLK_Volcano_Left", 1200, 120, .40),
                                ("BLK_Volcano_Far", 900, 110, .45), ("LAVA_Crater_04", 620, 70, .40)):
+        if "humo" not in PASOS: break   # la fase 4 trae su propio humo
         if nom.startswith("LAVA_") and nom not in bpy.data.objects: continue   # solo existe desde la fase 3 v002
         v = bpy.data.objects.get(nom) or bpy.data.objects[nom.replace("BLK_", "TER_")]   # fase 1 o fase 2
         pts = [v.matrix_world @ p.co for p in v.data.vertices]; top = max(p.z for p in pts)
