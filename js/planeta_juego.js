@@ -409,7 +409,7 @@
 
     var enTrozo = p.id === "gliese-667-c-c" && window.GlieseTrozo;
     if (enTrozo) mat = window.GlieseTrozo.cristal(THREE);
-    var enHielo = p.id === "gliese-163-d"; // mundo helado: prismas de hielo azul en lugar del naranja de las estrellas M
+    var enHielo = p.id === "gliese-163-d" || p.id === "sgr-a-glacies"; // mundo helado: prismas de hielo azul en lugar del naranja de las estrellas M
     if (enHielo) { col = 0x8fdcff; mat = new THREE.MeshStandardMaterial({ color: 0xbfe6f5, emissive: 0x2f8fb8, emissiveIntensity: 0.12, roughness: 0.12, metalness: 0, flatShading: true, transparent: true, opacity: 0.9 }); }
 
     if (p.gasGiant) {
@@ -1037,7 +1037,7 @@
     var rnd = mulberry(ctx.planet.seed ^ 0x455645);
     var used = [new THREE.Vector2(0, 16), new THREE.Vector2(0, 0)];
     // en Gliese 163 d el origen es agua: los objetivos se reparten alrededor de la base
-    var centro = ctx.planet.id === "gliese-163-d" && window.Gliese163D ? window.Gliese163D.NAVE : { x: 0, z: 0 };
+    var centro = (ctx.planet.id === "gliese-163-d" || ctx.planet.id === "sgr-a-glacies") && window.Gliese163D ? window.Gliese163D.NAVE : { x: 0, z: 0 };
     function pickSpot(minR, maxR) {
       for (var tries = 0; tries < 40; tries++) {
         var ang = rnd() * Math.PI * 2;

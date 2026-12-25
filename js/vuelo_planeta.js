@@ -24,6 +24,7 @@
       ciudad: { a: [0.20, 0.96, -0.20], n0: 0.22, nf: 0.05, hf: 0.03, desp: 0.68, tilt: 0.17, escala: 9, duracion: 14, K: 0.03, zoom: [[0.05, 1.8], [0.2, 1.8], [0.35, 1.75], [0.5, 1.5], [0.65, 1.55], [0.72, 1.45], [0.95, 1.45]] }
     }
   };
+  PLANETAS["sgr-a-glacies"] = PLANETAS["gliese-163-d"];
   var CRUCERO = 38, TURBO = 85, ROCE = 1.95; // m/s, m/s y altura del tren bajo el centro de la nave
   var MAX_V = 11, MAX_H = 20, MAX_GOLPE = 16; // lo que aguanta: caída, arrastre y golpe contra algo
   var CRUCE_MIN = 11; // segundos

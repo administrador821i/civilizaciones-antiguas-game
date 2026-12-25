@@ -2398,7 +2398,7 @@
     if (bloomPass) { bloomPass.strength = 0.03; bloomPass.threshold = 1.65; }
     var sys = getSelectedSystem();
     if (window.GlieseTrozo && sys.planets.some(function (p) { return p.id === "gliese-667-c-c"; })) setTimeout(function () { window.GlieseTrozo.precargar(THREE); }, 1200);
-    if (window.Gliese163D && sys.planets.some(function (p) { return p.id === "gliese-163-d"; })) setTimeout(function () { window.Gliese163D.precargar(THREE); }, 1200);
+    if (window.Gliese163D && sys.planets.some(function (p) { return p.id === "gliese-163-d" || p.id === "sgr-a-glacies"; })) setTimeout(function () { window.Gliese163D.precargar(THREE); }, 1200);
     var gal = getSelectedGalaxy();
     worldRoot.add(createStarfield(3000, 520, 2400, 1.55));
 
@@ -2875,7 +2875,7 @@
     if (!state.surfNoise) return 0;
     var p = planet || getSelectedPlanet();
     if (p && p.gasGiant) return -8;
-    if (p && p.id === "gliese-163-d" && window.Gliese163D) return window.Gliese163D.altura(x, z);
+    if (p && (p.id === "gliese-163-d" || p.id === "sgr-a-glacies") && window.Gliese163D) return window.Gliese163D.altura(x, z);
     var d = Math.hypot(x, z);
     if (p && p.id === "proxima-centauri-b") {
       // Canon volcanico serpenteante con paredes estratificadas y picos montanosos hacia la enana roja
@@ -2960,7 +2960,7 @@
     var isSolarpunkUtopia = isGliese;
     var isBioWorld = isGliese || isKepler;
     var isCalidoArido = (p.id === "sgr-a-arenis");
-    var isFrio = p.id === "gliese-163-d" && !!window.Gliese163D;
+    var isFrio = (p.id === "gliese-163-d" || p.id === "sgr-a-glacies") && !!window.Gliese163D;
     var isFullPlanetKit = isBioWorld || isCalidoArido || isProxima || isFrio;
 
     var sky = isFrio ? { top: 0x0b1d3a, hor: 0xb9cfe0, sun: 0xffd2a8, fog: 0xc4d6e2, hemiSky: 0xdfeeff, hemiGnd: 0x9fb4c4 }
