@@ -67,7 +67,7 @@ civilizaciones-antiguas-game/
    - Debe existir `assets/planetas_draco/manifiesto_planetas.json` y los 11 `.glb` comprimidos con una reducción de peso de entre 70% y 85%.
 
 ### Vista previa rápida de renders
-Mientras se ajusta una escena de Blender, lanzar el script con `python blender_scripts/borrador.py <script.py> [argumentos]`: mismo resultado a la mitad de tamaño y con menos muestras, sin tocar el script. El render completo se hace una sola vez, al final, y es el que se compara con la lámina y se entrega.
+Mientras se ajusta una escena de Blender, lanzar el script con `python blender_scripts/borrador.py <script.py> [argumentos]`: la misma imagen calculada a la mitad de resolución y con menos muestras, sin tocar el script. El render completo se hace una sola vez, al final, y es el que se compara con la lámina y se entrega.
 
 ### Fase 2: Integración de Módulos JS y Estilos
 1. Copiar las carpetas `js/` y `ui/` dentro del proyecto respetando las rutas relativas (`../three.min.js`).

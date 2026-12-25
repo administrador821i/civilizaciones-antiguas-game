@@ -4,7 +4,8 @@ Uso: python blender_scripts/borrador.py <script.py> [los argumentos de siempre]
 Ejemplo: python blender_scripts/borrador.py blender_scripts/gliese_163b/cinematico.py --blend a.blend --png prueba.png
 Autocomprobación: python blender_scripts/borrador.py --probar
 
-Cada render sale a la mitad de ancho y alto y con pocas muestras: sirve para juzgar forma, color y encuadre.
+Cada render se calcula a la mitad de ancho y alto y con pocas muestras: sirve para juzgar forma, color y encuadre.
+El archivo se amplía a su tamaño original, porque varios scripts miden después sus propios renders por píxeles.
 La imagen que se entrega se hace con el script directamente. No se reducen los renders con fondo transparente
 (hojas y atlas) ni los que se guardan en assets/, porque son piezas del juego. Los horneados no cambian.
 """
@@ -35,6 +36,18 @@ def aligerar(sc):
     return antes
 
 
+def ampliar(sc):
+    """Devuelve la imagen fija recién guardada al tamaño que pidió el script."""
+    r = sc.render
+    ruta = bpy.path.abspath(r.filepath)
+    if r.use_file_extension:
+        ruta = bpy.path.ensure_ext(ruta, r.file_extension)
+    im = bpy.data.images.load(ruta, check_existing=False)
+    im.scale(r.resolution_x * r.resolution_percentage // 100, r.resolution_y * r.resolution_percentage // 100)
+    im.save()
+    bpy.data.images.remove(im)
+
+
 def instalar():
     original = bpy.ops.render.render
 
@@ -44,10 +57,13 @@ def instalar():
             return original(*a, **k)
         antes = aligerar(sc)
         try:
-            return original(*a, **k)
+            fin = original(*a, **k)
         finally:
             for o, n, v in antes:
                 setattr(o, n, v)
+        if k.get("write_still"):
+            ampliar(sc)
+        return fin
 
     class Render:
         def __getattr__(self, n):
@@ -57,18 +73,21 @@ def instalar():
 
 
 def probar():
-    """Render normal a la mitad, fondo transparente entero, y la calidad final intacta después."""
+    """Los archivos conservan su tamaño, solo se aligera el render opaco y la calidad final queda intacta."""
     import tempfile
     sc = bpy.context.scene
     sc.render.engine, sc.cycles.samples = "CYCLES", 64
     sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 64, 32, 100
+    vistos = []
+    bpy.app.handlers.render_pre.append(lambda *_: vistos.append((sc.render.resolution_percentage, sc.cycles.samples)))
     with tempfile.TemporaryDirectory() as d:
-        for transparente, ancho in ((False, 32), (True, 64)):
+        for transparente in (False, True):
             sc.render.film_transparent = transparente
-            sc.render.filepath = os.path.join(d, f"{ancho}.png")
+            sc.render.filepath = os.path.join(d, f"{transparente}.png")
             bpy.ops.render.render(write_still=True)
-            assert bpy.data.images.load(sc.render.filepath).size[0] == ancho
+            assert tuple(bpy.data.images.load(sc.render.filepath).size) == (64, 32)
             assert (sc.render.resolution_percentage, sc.cycles.samples) == (100, 64)
+    assert vistos == [(50, MUESTRAS), (100, 64)], vistos
     print("BORRADOR OK")
 
 
