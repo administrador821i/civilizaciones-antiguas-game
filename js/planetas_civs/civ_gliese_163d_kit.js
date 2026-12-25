@@ -34,17 +34,25 @@
   var VEL_NAVE = 14.0;
 
   // distancias de vision (m) y de animacion: <60 animado completo, 60-120 cadencia reducida, mas lejos instanciado
-  var VISTA = { buey: 350, ave: 350, zorro: 200, humano: 250 };
+  var VISTA = { buey: 350, ave: 350, zorro: 200, humano: 250, fauna: 250 };
   var ANIM_CERCA = 60;
   var ANIM_MEDIA = 120;
   var POOL_HUMANO = 3;           // mallas animadas por variante (1 dibujo cada una)
   var POOL_ANIMAL = 1;           // mallas animadas por especie
 
   var VARIANTES = ["paseante", "tecnico", "investigador"];
+  // habitantes de la lámina «Habitantes inteligentes»: gliesano_* (Walk e Idle) sustituyen a habitante_*
+  var HABITANTE_GLB = { paseante: "gliesano_explorador", tecnico: "gliesano_natural", investigador: "gliesano_erudito" };
   var ESPECIES = {
     buey:  { glb: "buey_lanudo", lod: "buey_lanudo_lod1", clip: "Walk", vel: VEL_BUEY, vista: VISTA.buey, manadas: 4, por: 4, radio: 10 },
     zorro: { glb: "zorro_artico", lod: "zorro_artico_lod1", clip: "Walk", vel: VEL_ZORRO, vista: VISTA.zorro, manadas: 2, por: 4, radio: 8 },
-    ave:   { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: VEL_AVE, vista: VISTA.ave, bandadas: 2, por: 10, radio: 42, aire: true }
+    ave:   { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: VEL_AVE, vista: VISTA.ave, bandadas: 2, por: 10, radio: 42, aire: true },
+    // fauna de la lámina «Xenobiología y fauna»: sin esqueleto, sin clip; se mueve por código (ver montar) y va instanciada
+    kryo:  { glb: "gliesfauna_kryo_estrider", lod: "gliesfauna_kryo_estrider_lod1", clip: null, vel: 0.9, vista: VISTA.fauna, manadas: 1, por: 2, radio: 16 },
+    deslizador: { glb: "gliesfauna_deslizador_ventisca", lod: "gliesfauna_deslizador_ventisca_lod1", clip: null, vel: 1.4, vista: VISTA.fauna, manadas: 1, por: 3, radio: 12 },
+    taladrador: { glb: "gliesfauna_taladrador_subterraneo", lod: "gliesfauna_taladrador_subterraneo_lod1", clip: null, vel: 0.5, vista: VISTA.fauna, manadas: 1, por: 2, radio: 8 },
+    tripodo: { glb: "gliesfauna_tripodopodo_escarcha", lod: "gliesfauna_tripodopodo_escarcha_lod1", clip: null, vel: 0.7, vista: VISTA.fauna, manadas: 1, por: 3, radio: 10 },
+    cryo:  { glb: "gliesfauna_cryo_sifido", lod: "gliesfauna_cryo_sifido_lod1", clip: null, vel: 1.0, vista: VISTA.fauna, manadas: 1, por: 3, radio: 9 }
   };
   var SIN_PASO = /^(plataforma|oruga|ascensor|torre_ventilacion|estacion_orugas)$/;
 
@@ -409,6 +417,7 @@
       }
       buscarManadas("zorro", ESPECIES.zorro.manadas, ESPECIES.zorro.radio, ESPECIES.zorro.por);
       buscarManadas("buey", ESPECIES.buey.manadas, ESPECIES.buey.radio, ESPECIES.buey.por);
+      ["kryo", "deslizador", "taladrador", "tripodo", "cryo"].forEach(function (k) { buscarManadas(k, ESPECIES[k].manadas, ESPECIES[k].radio, ESPECIES[k].por); });
   
       // bandadas: lejos de las torres y del ascensor, a 70 m sobre el terreno
       var bandadas = [];
@@ -432,7 +441,7 @@
   
       // ---------- carga de mallas y montaje ----------
       var nombres = [];
-      VARIANTES.forEach(function (v) { nombres.push("habitante_" + v, "habitante_" + v + "_lod1"); });
+      VARIANTES.forEach(function (v) { nombres.push(HABITANTE_GLB[v], HABITANTE_GLB[v] + "_lod1"); });
       Object.keys(ESPECIES).forEach(function (k) { nombres.push(ESPECIES[k].glb, ESPECIES[k].lod); });
       nombres.push("oruga_ligera", "barco", "nave_ligera");
   
@@ -502,8 +511,8 @@
       function montar() {
         // humanos: pool animado por variante y LOD1 instanciado (sin balanceo: estan de pie o andando)
         VARIANTES.forEach(function (v) {
-          var base = sueltos["habitante_" + v];
-          var lod = sueltos["habitante_" + v + "_lod1"];
+          var base = sueltos[HABITANTE_GLB[v]];
+          var lod = sueltos[HABITANTE_GLB[v] + "_lod1"];
           var n = humanos.filter(function (h) { return h.v === VARIANTES.indexOf(v); }).length;
           if (base) animada(v, base, "Walk", POOL_HUMANO);
           if (lod) lodHumano[v] = instanciada(lod, n, false);
@@ -512,7 +521,7 @@
         Object.keys(ESPECIES).forEach(function (k) {
           var base = sueltos[ESPECIES[k].glb];
           var lod = sueltos[ESPECIES[k].lod];
-          if (base) animada(k, base, ESPECIES[k].clip, POOL_ANIMAL);
+          if (base && ESPECIES[k].clip) animada(k, base, ESPECIES[k].clip, POOL_ANIMAL); // sin clip: solo instanciada
           if (lod && especies[k].length) lodAnimal[k] = instanciada(lod, especies[k].length, true);
         });
         // vehiculos: mallas de un material, una por vehiculo
