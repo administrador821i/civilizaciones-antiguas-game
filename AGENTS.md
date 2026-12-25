@@ -66,6 +66,9 @@ civilizaciones-antiguas-game/
    - Debe existir `assets/monumentos/civilizaciones_modulares.glb` con las mallas `Era1_Monolito`, `Era2_Zigurat` y `Era4_Observatorio`, todas con pivote en `(0, 0, 0)` y eje `+Y` arriba.
    - Debe existir `assets/planetas_draco/manifiesto_planetas.json` y los 11 `.glb` comprimidos con una reducción de peso de entre 70% y 85%.
 
+### Vista previa rápida de renders
+Mientras se ajusta una escena de Blender, lanzar el script con `python blender_scripts/borrador.py <script.py> [argumentos]`: mismo resultado a la mitad de tamaño y con menos muestras, sin tocar el script. El render completo se hace una sola vez, al final, y es el que se compara con la lámina y se entrega.
+
 ### Fase 2: Integración de Módulos JS y Estilos
 1. Copiar las carpetas `js/` y `ui/` dentro del proyecto respetando las rutas relativas (`../three.min.js`).
 2. En `index.html` y `Tierra-Civilizaciones-Antiguas-3D.html`, incorporar el `<script type="importmap">` definido en `plantillas/integracion_index.html` para resolver `three` y `three/addons/`.
