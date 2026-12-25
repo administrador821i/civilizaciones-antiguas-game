@@ -3077,7 +3077,8 @@
     }
 
     // Agujero Negro Supermasivo Sagitario A* visible en el cielo de sus mundos!
-    if (sys.binaryMode === "black_hole") {
+    // Glacies de Sagitario A dibuja su propio agujero en el sombreador del cielo (gliese_163d_mundo.js): no duplicar
+    if (sys.binaryMode === "black_hole" && p.id !== "sgr-a-glacies") {
       var skyBH = createBlackHoleGroup(40, true, "Sagitario A* · Horizonte de Sucesos");
       skyBH.position.set(78, 210, -540);
       skyBH.rotation.set(0.28, -0.18, 0.14);
