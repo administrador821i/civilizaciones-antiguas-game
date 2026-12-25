@@ -34,17 +34,25 @@
   var VEL_NAVE = 14.0;
 
   // distancias de vision (m) y de animacion: <60 animado completo, 60-120 cadencia reducida, mas lejos instanciado
-  var VISTA = { buey: 350, ave: 350, zorro: 200, humano: 250 };
+  var VISTA = { buey: 350, ave: 350, zorro: 200, humano: 250, fauna: 250 };
   var ANIM_CERCA = 60;
   var ANIM_MEDIA = 120;
   var POOL_HUMANO = 3;           // mallas animadas por variante (1 dibujo cada una)
   var POOL_ANIMAL = 1;           // mallas animadas por especie
 
   var VARIANTES = ["paseante", "tecnico", "investigador"];
+  // habitantes de la lámina «Habitantes inteligentes»: gliesano_* (Walk e Idle) sustituyen a habitante_*
+  var HABITANTE_GLB = { paseante: "gliesano_explorador", tecnico: "gliesano_natural", investigador: "gliesano_erudito" };
   var ESPECIES = {
     buey:  { glb: "buey_lanudo", lod: "buey_lanudo_lod1", clip: "Walk", vel: VEL_BUEY, vista: VISTA.buey, manadas: 4, por: 4, radio: 10 },
     zorro: { glb: "zorro_artico", lod: "zorro_artico_lod1", clip: "Walk", vel: VEL_ZORRO, vista: VISTA.zorro, manadas: 2, por: 4, radio: 8 },
-    ave:   { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: VEL_AVE, vista: VISTA.ave, bandadas: 2, por: 10, radio: 42, aire: true }
+    ave:   { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: VEL_AVE, vista: VISTA.ave, bandadas: 2, por: 10, radio: 42, aire: true },
+    // fauna de la lámina «Xenobiología y fauna»: sin esqueleto, sin clip; se mueve por código (ver montar) y va instanciada
+    kryo:  { glb: "gliesfauna_kryo_estrider", lod: "gliesfauna_kryo_estrider_lod1", clip: null, vel: 0.9, vista: VISTA.fauna, manadas: 1, por: 2, radio: 9 },
+    deslizador: { glb: "gliesfauna_deslizador_ventisca", lod: "gliesfauna_deslizador_ventisca_lod1", clip: null, vel: 1.4, vista: VISTA.fauna, manadas: 1, por: 3, radio: 12 },
+    taladrador: { glb: "gliesfauna_taladrador_subterraneo", lod: "gliesfauna_taladrador_subterraneo_lod1", clip: null, vel: 0.5, vista: VISTA.fauna, manadas: 1, por: 2, radio: 5 },
+    tripodo: { glb: "gliesfauna_tripodopodo_escarcha", lod: "gliesfauna_tripodopodo_escarcha_lod1", clip: null, vel: 0.7, vista: VISTA.fauna, manadas: 1, por: 3, radio: 6 },
+    cryo:  { glb: "gliesfauna_cryo_sifido", lod: "gliesfauna_cryo_sifido_lod1", clip: null, vel: 1.0, vista: VISTA.fauna, manadas: 1, por: 3, radio: 6 }
   };
   var SIN_PASO = /^(plataforma|oruga|ascensor|torre_ventilacion|estacion_orugas)$/;
 
@@ -381,10 +389,10 @@
           }
         });
       }
-      function buscarManadas(clave, cuantas, r, por) {
+      function buscarManadas(clave, cuantas, r, por, desplaz) {
         var cs = [];
         // la primera manada, a la vista desde el punto de llegada
-        if (INI) [[-14, -1], [-20, 8], [-26, 14], [-34, 20], [16, 20]].some(function (q) {
+        if (INI) (desplaz || [[-14, -1], [-20, 8], [-26, 14], [-34, 20], [16, 20]]).some(function (q) {
           var x = INI.x + q[0], z = INI.z + q[1];
           if (!centroValido(x, z, r) || primeras.some(function (u) { return Math.hypot(u.x - x, u.z - z) < r + 8; })) return false;
           primeras.push({ x: x, z: z }); cs.push({ x: x, z: z }); return true;
@@ -395,6 +403,11 @@
           if (!centroValido(cx, cz, r)) continue;
           if (cs.some(function (u) { return Math.hypot(u.x - cx, u.z - cz) < 45; })) continue;
           cs.push({ x: cx, z: cz });
+        }
+        // si el anillo completo no cabe en ningún sitio, basta con un centro en tierra firme
+        for (var q = 0; q < 400 && cs.length < cuantas && CANDIDATOS.length; q++) {
+          var c3 = CANDIDATOS[Math.floor(rnd() * CANDIDATOS.length)];
+          if (pisa(c3.x, c3.z) && !cs.some(function (u) { return Math.hypot(u.x - c3.x, u.z - c3.z) < 45; })) cs.push({ x: c3.x, z: c3.z });
         }
         cs.forEach(function (cc) {
           var grupoM = { r: r, actores: [] }; manadas.push(grupoM);
@@ -409,6 +422,22 @@
       }
       buscarManadas("zorro", ESPECIES.zorro.manadas, ESPECIES.zorro.radio, ESPECIES.zorro.por);
       buscarManadas("buey", ESPECIES.buey.manadas, ESPECIES.buey.radio, ESPECIES.buey.por);
+      // fauna nueva: otros puntos de llegada, para no pisar a buey y zorro
+      var DESPLAZ_FAUNA = [[-8, -14], [-12, -20], [-4, -26], [-18, -28], [10, -16], [-40, -4], [-44, 6], [6, -34]];
+      // cada especie nueva en un punto en tierra firme junto a una manada de buey o zorro (o la primera de la llegada)
+      var OFFS_FAUNA = [[12, -10], [-10, 12], [16, 14], [-16, -14], [20, 2]];
+      ["kryo", "deslizador", "taladrador", "tripodo", "cryo"].forEach(function (k, i) {
+        var base = primeras.length ? primeras[i % primeras.length] : null;
+        if (!base) return;
+        var cx = base.x + OFFS_FAUNA[i][0], cz = base.z + OFFS_FAUNA[i][1];
+        if (!pisa(cx, cz)) return;
+        var r = ESPECIES[k].radio, por = ESPECIES[k].por, grupoF = { r: r, actores: [] }; manadas.push(grupoF); // registrada para acercarManadas
+        for (var j = 0; j < por; j++) {
+          var rad = r * (0.6 + 0.2 * (j % 2));
+          especies[k].push({ esp: k, cx: cx, cz: cz, r: rad, theta: j / por * Math.PI * 2, omega: (ESPECIES[k].vel / rad) * (j % 2 === 0 ? 1 : -1), alt: 0 });
+          grupoF.actores.push(especies[k][especies[k].length - 1]);
+        }
+      });
   
       // bandadas: lejos de las torres y del ascensor, a 70 m sobre el terreno
       var bandadas = [];
@@ -432,8 +461,8 @@
   
       // ---------- carga de mallas y montaje ----------
       var nombres = [];
-      VARIANTES.forEach(function (v) { nombres.push("habitante_" + v, "habitante_" + v + "_lod1"); });
-      Object.keys(ESPECIES).forEach(function (k) { nombres.push(ESPECIES[k].glb, ESPECIES[k].lod); });
+      VARIANTES.forEach(function (v) { nombres.push(HABITANTE_GLB[v], HABITANTE_GLB[v] + "_lod1"); });
+      Object.keys(ESPECIES).forEach(function (k) { if (ESPECIES[k].clip) nombres.push(ESPECIES[k].glb); nombres.push(ESPECIES[k].lod); }); // sin clip solo hace falta el LOD
       nombres.push("oruga_ligera", "barco", "nave_ligera");
   
       var sueltos = {};
@@ -502,8 +531,8 @@
       function montar() {
         // humanos: pool animado por variante y LOD1 instanciado (sin balanceo: estan de pie o andando)
         VARIANTES.forEach(function (v) {
-          var base = sueltos["habitante_" + v];
-          var lod = sueltos["habitante_" + v + "_lod1"];
+          var base = sueltos[HABITANTE_GLB[v]];
+          var lod = sueltos[HABITANTE_GLB[v] + "_lod1"];
           var n = humanos.filter(function (h) { return h.v === VARIANTES.indexOf(v); }).length;
           if (base) animada(v, base, "Walk", POOL_HUMANO);
           if (lod) lodHumano[v] = instanciada(lod, n, false);
@@ -512,8 +541,8 @@
         Object.keys(ESPECIES).forEach(function (k) {
           var base = sueltos[ESPECIES[k].glb];
           var lod = sueltos[ESPECIES[k].lod];
-          if (base) animada(k, base, ESPECIES[k].clip, POOL_ANIMAL);
-          if (lod && especies[k].length) lodAnimal[k] = instanciada(lod, especies[k].length, true);
+          if (base && ESPECIES[k].clip) animada(k, base, ESPECIES[k].clip, POOL_ANIMAL); // sin clip: solo instanciada
+          if (lod && especies[k].length) { lodAnimal[k] = instanciada(lod, especies[k].length, true); if (lodAnimal[k]) lodAnimal[k].name = "fauna_" + k; }
         });
         // vehiculos: mallas de un material, una por vehiculo
         if (sueltos.oruga_ligera) orugas.forEach(function (r, i) {
@@ -636,11 +665,11 @@
       var yo = null;
       function moverPersonaje(camara, paso) {
         if (!andar) return;
-        if (!yo && sueltos.habitante_investigador) {
-          yo = { obj: configurarSombras(clonarSkin(THREE, sueltos.habitante_investigador.scene), false), estado: "" };
+        if (!yo && sueltos[HABITANTE_GLB.investigador]) {
+          yo = { obj: configurarSombras(clonarSkin(THREE, sueltos[HABITANTE_GLB.investigador].scene), false), estado: "" };
           yo.obj.name = "jugador_a_pie"; group.add(yo.obj); yo.mixer = new THREE.AnimationMixer(yo.obj); yo.acts = {};
           yo.obj.traverse(function (n) { n.frustumCulled = false; });
-          sueltos.habitante_investigador.animations.forEach(function (a) { yo.acts[a.name] = yo.mixer.clipAction(a); });
+          sueltos[HABITANTE_GLB.investigador].animations.forEach(function (a) { yo.acts[a.name] = yo.mixer.clipAction(a); });
         }
         if (!yo) return;
         yo.obj.visible = andar.activo && andar.dist > 0.9; // con la cámara pegada a la espalda taparía la vista
@@ -674,7 +703,9 @@
       root.userData.ajustarEscena = mundo && mundo.ajustarEscena;
       root.userData.getWalkHeight = alturaPaseo;
       root.userData.andar = andar;
-      if (andar) andar.moviles = humanos.concat(especies.buey.map(function (b) { b.radio = 1.1; return b; }), especies.zorro);
+      // fauna nueva también choca con el jugador (sus radios se fijan como el buey)
+      var faunaNueva = ["kryo", "deslizador", "taladrador", "tripodo", "cryo"].reduce(function (a, k) { return a.concat(especies[k]); }, []);
+      if (andar) andar.moviles = humanos.concat(especies.buey.map(function (b) { b.radio = 1.1; return b; }), especies.zorro, faunaNueva.map(function (b) { b.radio = 1.1; return b; }));
   
       // las cúpulas están cerradas: junto a su base se entra al jardín, y desde el cristal se vuelve a salir por donde se entró
       var CUPULAS = (DISP.EDIF || []).filter(function (e) { return /^cupula/.test(e.m); }), salida = null;
