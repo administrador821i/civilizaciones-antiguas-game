@@ -82,11 +82,14 @@ def estrella():
     foco.interpolation_type = "SMOOTHERSTEP"
     foco.name = foco.label = "LLAMARADA"
     nt.links.new(dist.outputs["Value"], foco.inputs["Value"])
-    for k, v in (("From Min", 0.0), ("From Max", 0.075 * R), ("To Min", 1.0), ("To Max", 0.0)):
+    for k, v in (("From Min", 0.0), ("From Max", 0.16 * R), ("To Min", 1.0), ("To Max", 0.0)):
         foco.inputs[k].default_value = v
     em = nt.nodes.new("ShaderNodeEmission")
     em.inputs["Color"].default_value = (1.0, 0.42, 0.16, 1)
-    nt.links.new(t.mth(nt, "MULTIPLY", t.mth(nt, "POWER", foco.outputs["Result"], 5.0), 25.0), em.inputs["Strength"])
+    # núcleo de pocos píxeles más un resplandor ancho y suave, para que no parezca un óvalo pegado
+    f = foco.outputs["Result"]
+    nt.links.new(t.mth(nt, "ADD", t.mth(nt, "MULTIPLY", t.mth(nt, "POWER", f, 90.0), 25.0),
+                       t.mth(nt, "MULTIPLY", t.mth(nt, "POWER", f, 3.0), 0.9)), em.inputs["Strength"])
     suma, sal = nt.nodes.new("ShaderNodeAddShader"), nt.nodes["Material Output"].inputs["Surface"]
     nt.links.new(sal.links[0].from_socket, suma.inputs[0])
     nt.links.new(em.outputs[0], suma.inputs[1])
@@ -110,7 +113,7 @@ def compositor(sc):
         return n.outputs["Image"]
 
     s = glare("GLARE_FogGlow", "Fog Glow", rl.outputs["Image"], Threshold=0.75, Strength=0.8, Size=0.8)
-    s = glare("GLARE_Streaks", "Streaks", s, Threshold=10.0, Strength=0.55, Streaks=2,
+    s = glare("GLARE_Streaks", "Streaks", s, Threshold=10.0, Strength=0.7, Streaks=2,
               Streaks_Angle=0.0, Iterations=5, Fade=0.985, Color_Modulation=0.0, Tint=(1.0, 0.45, 0.3, 1.0))
     g.links.new(s, g.nodes.new("NodeGroupOutput").inputs[0])
     sc.compositing_node_group = g
@@ -156,7 +159,7 @@ def main():
     t.setup_render(sc, a.samples)
     if a.save:
         shutil.copytree(a.tex, os.path.join(out, "texturas"), dirs_exist_ok=True)
-        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "gliese_163b_fase5_v001.blend"), relative_remap=False)
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "gliese_163b_fase5_v002.blend"), relative_remap=False)
     sc.render.resolution_percentage = a.escala
     png = os.path.join(out, "f5_main.png")
     t.render_to(sc, png, a.samples)
