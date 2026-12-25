@@ -461,7 +461,7 @@
       // ---------- carga de mallas y montaje ----------
       var nombres = [];
       VARIANTES.forEach(function (v) { nombres.push(HABITANTE_GLB[v], HABITANTE_GLB[v] + "_lod1"); });
-      Object.keys(ESPECIES).forEach(function (k) { nombres.push(ESPECIES[k].glb, ESPECIES[k].lod); });
+      Object.keys(ESPECIES).forEach(function (k) { if (ESPECIES[k].clip) nombres.push(ESPECIES[k].glb); nombres.push(ESPECIES[k].lod); }); // sin clip solo hace falta el LOD
       nombres.push("oruga_ligera", "barco", "nave_ligera");
   
       var sueltos = {};
@@ -664,11 +664,11 @@
       var yo = null;
       function moverPersonaje(camara, paso) {
         if (!andar) return;
-        if (!yo && sueltos.habitante_investigador) {
-          yo = { obj: configurarSombras(clonarSkin(THREE, sueltos.habitante_investigador.scene), false), estado: "" };
+        if (!yo && sueltos[HABITANTE_GLB.investigador]) {
+          yo = { obj: configurarSombras(clonarSkin(THREE, sueltos[HABITANTE_GLB.investigador].scene), false), estado: "" };
           yo.obj.name = "jugador_a_pie"; group.add(yo.obj); yo.mixer = new THREE.AnimationMixer(yo.obj); yo.acts = {};
           yo.obj.traverse(function (n) { n.frustumCulled = false; });
-          sueltos.habitante_investigador.animations.forEach(function (a) { yo.acts[a.name] = yo.mixer.clipAction(a); });
+          sueltos[HABITANTE_GLB.investigador].animations.forEach(function (a) { yo.acts[a.name] = yo.mixer.clipAction(a); });
         }
         if (!yo) return;
         yo.obj.visible = andar.activo && andar.dist > 0.9; // con la cámara pegada a la espalda taparía la vista
@@ -702,7 +702,9 @@
       root.userData.ajustarEscena = mundo && mundo.ajustarEscena;
       root.userData.getWalkHeight = alturaPaseo;
       root.userData.andar = andar;
-      if (andar) andar.moviles = humanos.concat(especies.buey.map(function (b) { b.radio = 1.1; return b; }), especies.zorro);
+      // fauna nueva también choca con el jugador (sus radios se fijan como el buey)
+      var faunaNueva = ["kryo", "deslizador", "taladrador", "tripodo", "cryo"].reduce(function (a, k) { return a.concat(especies[k]); }, []);
+      if (andar) andar.moviles = humanos.concat(especies.buey.map(function (b) { b.radio = 1.1; return b; }), especies.zorro, faunaNueva.map(function (b) { b.radio = 1.1; return b; }));
   
       // las cúpulas están cerradas: junto a su base se entra al jardín, y desde el cristal se vuelve a salir por donde se entró
       var CUPULAS = (DISP.EDIF || []).filter(function (e) { return /^cupula/.test(e.m); }), salida = null;
