@@ -169,7 +169,6 @@ def build_lava_material():
         return M("MULTIPLY", M("ABSOLUTE", M("SUBTRACT", noi(v, det, 0.5, d).outputs["Fac"], 0.5)), 2.0)
 
     lo = noi(scl(P, 45, 110), 2.0).outputs["Fac"]
-    cen = M("SUBTRACT", 1.0, edge)
     # filamentos fundidos sinuosos de anchura variable
     r1 = ridge(scl(Q, 22, 70), 5.0)
     wd = M("ADD", M("MULTIPLY", mr(nt, lo, 0.4, 0.65, 0.0, 1.0), 0.11), 0.018)
@@ -283,50 +282,50 @@ def ribbon(name, pts, w0, w1, z0, seed, coll, mat, cool=None, boost0=0.0, wob=1.
 
 def drape(name, p0, p1, w0, w1, seed, coll, mat):
     """Caída sobre la superficie real vista desde arriba: perfil monótono (no sube) y suavizado, sin seguir
-    escalones finos. Es una malla sobre el plano XY, así que sus normales son siempre verticales."""
+    escalones finos. Las orillas se ciñen a la garganta (sin trepar a los bloques de al lado) y ondulan suaves."""
     p0, p1 = np.array(p0, float), np.array(p1, float)
     L = np.linalg.norm(p1 - p0)
     d = (p1 - p0) / L
     n = np.array([-d[1], d[0]])
     H = np.arange(0, L + 1, 1.5)
-    J = 17
+    J = 25
     u = np.linspace(-1, 1, J)
     rng = np.random.default_rng(seed)
     ph = rng.uniform(0, 6.3, 4)
-    Z = np.zeros((len(H), J))
-    XY = np.zeros((len(H), J, 2))
-    O = np.zeros((len(H), J))
-    for k, h in enumerate(H):
-        f = h / L
-        hw = (w0 + (w1 - w0) * f) / 2 * (1 + 0.18 * math.sin(h / 11 + ph[0]) + 0.1 * math.sin(h / 4 + ph[1]))
-        c = p0 + d * h + n * 4 * math.sin(h / 23 + ph[2]) * min(1, h / 20)
-        for j in range(J):
-            q = c + n * u[j] * hw
-            XY[k, j] = q
-            O[k, j] = u[j] * hw
-            g = ground(q[0], q[1], 70.0)
-            Z[k, j] = g if g is not None else f1.FLOOR_Z
-    Z = np.maximum.accumulate(Z[::-1], axis=0)[::-1]                    # aguas abajo nunca por debajo
-    Z = np.maximum(Z, np.stack([np.convolve(np.pad(r, 3, mode="edge"), np.ones(7) / 7, "valid") for r in Z]))
-    Z = (np.maximum(Z, np.stack([np.convolve(np.pad(c_, 5, mode="edge"), np.ones(11) / 11, "valid")
-                                 for c_ in Z.T], 1))
-         + 0.8 * (1 - np.abs(u) ** 4)[None] + 0.2)
+    f = H / L
+    hw = (w0 + (w1 - w0) * f) / 2
+    C = p0 + d * H[:, None] + n * (4 * np.sin(H / 23 + ph[2]) * np.minimum(1, H / 20))[:, None]
+
+    def blur(A, k, axis):
+        return np.apply_along_axis(lambda r: np.convolve(np.pad(r, k, mode="edge"), np.ones(2 * k + 1) / (2 * k + 1),
+                                                         "valid"), axis, A)
+
+    def sample(left, right):
+        O = np.where(u < 0, u * left[:, None], u * right[:, None])
+        XY = C[:, None] + n * O[:, :, None]
+        G = np.array([[f1.FLOOR_Z if (g := ground(q[0], q[1], 70.0)) is None else g for q in row] for row in XY])
+        return O, XY, np.maximum.accumulate(G[::-1], axis=0)[::-1]          # aguas abajo nunca por debajo
+
+    O, _xy, G = sample(hw, hw)
+    ok = G - G[:, J // 2:J // 2 + 1] < 7.0
+    side = []
+    for k_, (idx, a) in enumerate(((range(J // 2, -1, -1), ph[0]), (range(J // 2, J), ph[1]))):
+        run = np.cumprod(ok[:, list(idx)], axis=1).sum(1) - 1                # anchura libre desde el centro
+        lim = np.maximum(run / (J // 2), 0.3)
+        lim = np.array([lim[max(0, i - 3):i + 4].min() for i in range(len(lim))])
+        side.append(blur(lim, 5, 0) * hw * (0.88 + 0.1 * np.sin(H / 9 + a) + 0.06 * np.sin(H / 3.7 + 2 * a)))
+    O, XY, G = sample(*side)
+    Z = G
+    for _ in range(4):                                                       # manto liso por encima de la roca
+        Z = np.maximum(G, blur(blur(Z, 3, 0), 3, 1))
+    Z = Z + 0.8 * (1 - np.abs(u) ** 4)[None] + 0.2
     V = np.concatenate([XY, Z[:, :, None]], 2)
     ds = np.r_[0, np.cumsum(np.hypot(1.5, np.abs(np.diff(Z[:, J // 2]))))]
     U = np.stack([O, np.repeat(ds[:, None], J, 1)], 2)
     A = np.ones((len(H), J, 4))
     A[:, :, 0] = np.abs(u)
-    dz = np.abs(np.gradient(Z.mean(1), H))
-    A[:, :, 1] = np.clip(dz / 0.8, 0.25, 1)[:, None]
-    # orillas deshilachadas: cada lado se retira hasta un 45 % con ruido suave a lo largo de la caída
-    lim = np.stack([0.78 + 0.22 * np.convolve(np.pad(rng.uniform(-1, 1, len(H)), 3, mode="edge"), np.ones(7) / 7, "valid")
-                    * 2.2 for _ in (0, 1)], 1)
-    A[:, :, 0] = np.clip(np.where(u < 0, -u / lim[:, :1], u / lim[:, 1:]), 0, 1)
-    F = grid_faces(len(H), J)
-    side = (Z - Z[:, J // 2:J // 2 + 1]).ravel()               # la lava no trepa a los bloques de al lado
-    F = F[(A[:, :, 0].ravel()[F].min(1) < 1) & (side[F].max(1) < 7.0)]
-    add_mesh(name, V.reshape(-1, 3), F, U.reshape(-1, 2), A.reshape(-1, 4), (0, 0, 1),
-             coll, mat)
+    A[:, :, 1] = np.clip(np.abs(np.gradient(Z.mean(1), H)) / 0.8, 0.25, 1)[:, None]
+    add_mesh(name, V.reshape(-1, 3), grid_faces(len(H), J), U.reshape(-1, 2), A.reshape(-1, 4), (0, 0, 1), coll, mat)
 
 
 def system(tag, up, p1, w, wf, seed, coll, mat):
@@ -485,68 +484,86 @@ def angdiff(a, b):
     return abs((a - b + math.pi) % (2 * math.pi) - math.pi)
 
 
+def rim_notches(V, cam_loc, n):
+    """Ángulos de las n muescas más bajas del borde del cráter en la cara que mira a la cámara."""
+    cr = V["rim0"] * V["R"]
+    ac = math.atan2(cam_loc.y - V["y"], cam_loc.x - V["x"])
+    A = ac + np.radians(np.arange(-75, 76, 3))
+    h = np.array([max(gz(V["x"] + r * cr * math.cos(a), V["y"] + r * cr * math.sin(a), ZO_VOLC)
+                      for r in (0.5, 0.65, 0.8)) for a in A])
+    picks = []
+    for k in np.argsort(h):
+        if all(angdiff(A[k], q) > 0.45 for q in picks):
+            picks.append(float(A[k]))
+        if len(picks) == n:
+            break
+    return picks
+
+
 def volcano_plan(cam_loc, log):
-    """Por volcán: las 2-3 coladas con mayor fracción visible desde CAM_Main (rayos). El Cinder añade una colada
-    que llega a la cabeza de R1/R2."""
+    """Por volcán: coladas que nacen dentro del cráter, salen por las muescas que mira la cámara y bajan por la
+    pendiente. El Cinder añade una que llega a la cabeza de R1/R2."""
     plan = []
     for vi, V in enumerate(t.VOLC[:t.N_MAIN]):
         cr = V["rim0"] * V["R"]
-        cands = []
-        for a in np.linspace(0, 2 * math.pi, 36, endpoint=False):
-            P = flow_path(V["x"] + 0.92 * cr * math.cos(a), V["y"] + 0.92 * cr * math.sin(a))
-            if len(P) < 12:
-                continue
-            L = float(np.sum(np.linalg.norm(np.diff(P, axis=0), axis=1)))
-            if L < 120.0:
-                continue
-            S = P[::8]
-            vis = float(np.mean([visible(p, cam_loc) for p in S]))
-            cands.append({"a": float(a), "P": P, "L": L, "vis": vis, "end": P[-1]})
-        cands.sort(key=lambda c_: (-round(c_["vis"], 1), -c_["L"]))
         picks = []
-        for c_ in cands:
-            if c_["vis"] >= 0.3 and all(angdiff(c_["a"], q["a"]) > 0.35 for q in picks):
-                picks.append(c_)
-            if len(picks) >= (3 if vi == 0 else 2):
-                break
+        for a in rim_notches(V, cam_loc, 4 if vi == 0 else 3):
+            u = np.array([math.cos(a), math.sin(a)])
+            c = np.array([V["x"], V["y"]])
+            inner = [c + u * r * cr for r in np.linspace(0.35, 0.95, 8)]
+            picks.append(np.vstack([inner, flow_path(*(c + u * cr))]))
         if "Cinder" in V["name"]:                       # colada de unión: desde el flanco oeste a R1/R2
-            a_j = math.pi
-            x0, y0 = V["x"] + 0.92 * cr * math.cos(a_j), V["y"] + 0.92 * cr * math.sin(a_j)
-            P_j = join_path((x0, y0), JOIN_CINDER, 7)
-            picks.append({"a": a_j, "P": P_j, "vis": -1.0, "L": float(np.sum(np.linalg.norm(np.diff(P_j, axis=0),
-                                                                                              axis=1)))})
+            picks.append(join_path((V["x"] - 0.6 * cr, V["y"]), JOIN_CINDER, 7))
         plan.append((vi, V, picks))
-        log.setdefault("volcanes", []).append({"nombre": V["name"], "candidatas": len(cands),
-                                               "mejor_visibilidad": [round(c_["vis"], 2) for c_ in cands[:4]],
-                                               "coladas": [round(q["vis"], 2) for q in picks],
-                                               "longitudes_m": [round(q["L"]) for q in picks]})
+        log.setdefault("volcanes", []).append(
+            {"nombre": V["name"], "visibles": [round(float(np.mean([visible(p, cam_loc) for p in P[::8]])), 2)
+                                               for P in picks],
+             "longitudes_m": [round(float(np.linalg.norm(np.diff(P, axis=0), axis=1).sum())) for P in picks]})
     return plan
+
+
+def fountain(name, V, seed, mat, coll):
+    """Lava en ebullición dentro del cráter: domo de chorros irregulares que asoma por encima del borde. La cámara
+    mira desde abajo, así que un lago plano no se vería."""
+    cr = V["rim0"] * V["R"]
+    rng = np.random.default_rng(seed)
+    K, J = 30, 96
+    r = np.linspace(0.02, 0.62, K) * cr
+    th = np.linspace(0, 2 * np.pi, J, endpoint=False)
+    R, TH = np.meshgrid(r, th, indexing="ij")
+    X, Y = V["x"] + R * np.cos(TH), V["y"] + R * np.sin(TH)
+    G = np.array([[gz(X[i, j], Y[i, j], ZO_VOLC) for j in range(J)] for i in range(K)])
+    crest = float(np.percentile(G[-1], 75))                # borde casi entero: si no, los picos tapan los chorros
+    H = np.zeros_like(R)                                   # haz central de chorros desiguales y gotas alrededor
+    for n in range(46):
+        core = n < 12
+        d = (0.24 if core else 0.45) * cr * math.sqrt(rng.uniform())
+        a = rng.uniform(0, 6.3)
+        h = rng.uniform(0.25, 0.62) * (1 - d / (0.5 * cr)) if core else rng.uniform(0.08, 0.26)
+        q = np.hypot(X - V["x"] - d * math.cos(a), Y - V["y"] - d * math.sin(a)) / (rng.uniform(0.03, 0.085) * cr)
+        H = np.maximum(H, h * cr * np.exp(-q ** 1.6))
+    Z = np.maximum(G + 0.3, crest - 0.10 * cr + H)
+    Z[-1] = G[-1] - 1.0
+    P = np.stack([X, Y, Z], -1).reshape(-1, 3)
+    k, j = np.meshgrid(np.arange(K - 1), np.arange(J), indexing="ij")
+    j1 = (j + 1) % J
+    F = np.stack([k * J + j, (k + 1) * J + j, (k + 1) * J + j1, k * J + j1], -1).reshape(-1, 4)
+    A = np.ones((K * J, 4))
+    A[:, 0] = (R / r[-1] * 0.7).ravel()
+    UV = np.stack([(TH * 0.3 * cr).ravel(), Z.ravel()], 1)
+    return add_mesh(name, P, F, UV, A, (0, 0, 1), coll, mat)
 
 
 def volcano_geo(plan, mat, coll):
     out = []
     for vi, V, picks in plan:
         cr = V["rim0"] * V["R"]
-        for k, q in enumerate(picks):
-            out.append(ribbon(f"LAVA_Flow_{vi + 1:02d}_{k + 1}", q["P"], 26.0, 14.0, ZO_VOLC, 40 + 10 * vi + k,
-                              coll, mat, cool=lambda f: np.clip(1 - f / 0.85, 0, 1), boost0=0.7, wob=0.3, smooth=12))
-        if picks:
-            a = picks[0]["a"]
-            arc = [(V["x"] + 0.9 * cr * math.cos(th), V["y"] + 0.9 * cr * math.sin(th))
-                   for th in np.linspace(a - 0.14, a + 0.14, 6)]
-            out.append(ribbon(f"LAVA_Notch_{vi + 1:02d}", arc, 6.0, 6.0, ZO_VOLC, 70 + vi, coll, mat,
-                              boost0=0.7, wob=0.0, step=2.0))
-        zc = gz(V["x"], V["y"], ZO_VOLC)
-        th = np.linspace(0, 2 * np.pi, 16, endpoint=False)
-        rg = 0.45 * cr
-        ring = [(V["x"] + rg * math.cos(a_), V["y"] + rg * math.sin(a_)) for a_ in th]
-        zr = [gz(px, py, ZO_VOLC) for px, py in ring]
-        if zc is not None and all(v is not None for v in zr):
-            Vc = [[V["x"], V["y"], zc + 0.25]] + [[px, py, z_ + 0.25] for (px, py), z_ in zip(ring, zr)]
-            Ac = [[0.0, 0.2, 1.0, 1.0]] + [[1.0, 0.2, 1.0, 1.0]] * 16
-            Uc = [[0.0, 0.0]] + [[rg * math.cos(a_), rg * math.sin(a_)] for a_ in th]
-            out.append(add_mesh(f"LAVA_Crater_{vi + 1:02d}", np.array(Vc), fan_faces(16), np.array(Uc),
-                                np.array(Ac), (0, 0, 1), coll, mat))
+        for k, P in enumerate(picks):
+            w = cr * (0.42 if k < 2 else 0.28)              # dos coladas anchas y el resto más finas
+            out.append(ribbon(f"LAVA_Flow_{vi + 1:02d}_{k + 1}", P, w, 0.15 * w, ZO_VOLC, 40 + 10 * vi + k, coll, mat,
+                              cool=lambda f: np.clip((1 - f) / 0.35, 0, 1), wob=0.3, smooth=6, lift=2.5,
+                              boost=lambda f: np.interp(f, [0, 0.15, 0.6, 0.95], [1.0, 0.95, 0.6, 0.0])))
+        out.append(fountain(f"LAVA_Crater_{vi + 1:02d}", V, 90 + vi, mat, coll))
     GROUPS["volc"] = out
     return out
 
@@ -925,7 +942,7 @@ def main():
         for im in bpy.data.images:
             if im.source == "FILE":
                 im.filepath = "//texturas/" + os.path.basename(im.filepath)
-        blend_path = os.path.join(out, "gliese_163b_fase3_v001.blend")
+        blend_path = os.path.join(out, "gliese_163b_fase3_v002.blend")
         bpy.ops.wm.save_as_mainfile(filepath=blend_path, relative_remap=False)
         log["blend_MB"] = round(os.path.getsize(blend_path) / 1e6, 1)
         assert log["blend_MB"] < 250.0, "blend demasiado grande"
