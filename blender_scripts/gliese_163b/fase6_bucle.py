@@ -193,6 +193,7 @@ def main():
     ap.add_argument("--frames", default="1,120,240")
     ap.add_argument("--save", action="store_true")
     ap.add_argument("--tex", default="")
+    ap.add_argument("--eevee", action="store_true", help="motor EEVEE: minutos en vez de horas, aspecto distinto a Cycles")
     ap.add_argument("--anim", action="store_true", help="renderiza el rango 1-240 de una vez (PNG f6_NNNN.png)")
     a = ap.parse_args()
     if a.save and not a.tex:
@@ -214,6 +215,9 @@ def main():
     assert checks["max_dif_1_241"] < 1e-6, "el fotograma 241 no coincide con el 1"
     t.setup_render(sc, a.samples)
     sc.render.resolution_percentage = a.escala
+    if a.eevee:
+        sc.render.engine = "BLENDER_EEVEE"
+        sc.eevee.taa_render_samples = a.samples
     sc.render.use_persistent_data = True  # sin esto cada fotograma vuelve a sincronizar la escena (~55 s)
     if a.save:
         shutil.copytree(a.tex, os.path.join(out, "texturas"), dirs_exist_ok=True)
