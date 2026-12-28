@@ -11,6 +11,7 @@ Brasas y ceniza usan el "Ciclo" de sus modificadores; la estrella pulsa con W; l
 """
 import argparse
 import json
+import math
 import os
 import shutil
 import sys
@@ -31,7 +32,6 @@ MATS_FLUJO = {"M_LAVA": ((0, -1, 0), A_LAVA, ["LAVA_W_"]),
               "M_VOL_Cerca": ((0, 0, 1), A_HUMO, ["HUMO_W_"]),
               **{f"M_VOL_Vapor_{i:02d}": ((0, 0, 1), A_HUMO, ["HUMO_W_"]) for i in range(1, 11)}}
 drivers_creados = []
-claves = []  # (árbol, ruta, None) de cada valor con clave, para la comprobación de bucle
 
 
 def drv(owner, path, expr, index=-1):
@@ -65,13 +65,47 @@ def fases(f):
     return p0, p1, 1.0 - abs(2.0 * p1 - 1.0)
 
 
+def ctrl_pixel(f):
+    """RGBA del control del fotograma f: R = p0, G = p1, B = peso w1, A = pulso de la estrella."""
+    p0, p1, w1 = fases(f)
+    return (p0, p1, w1, ESTRELLA_W * math.sin(TH(f)))
+
+
+def TH(f):
+    return 2 * math.pi * ((f - 1) % FRAMES) / FRAMES
+
+
+def ctrl_imagen():
+    """Una imagen de 1x1 que cambia cada fotograma: las lecturas de imagen no recompilan el shader de Cycles."""
+    img = bpy.data.images.get("FB_CTRL") or bpy.data.images.new("FB_CTRL", 1, 1, alpha=True, float_buffer=True)
+    img.colorspace_settings.name = "Non-Color"
+    return img
+
+
+def set_ctrl(img, f):
+    img.pixels[:] = ctrl_pixel(f)
+    img.update()
+
+
 def sock(node, nombre, tipo, salida=False):
     lista = node.outputs if salida else node.inputs
     return next(s for s in lista if s.name == nombre and s.type == tipo)
 
 
-def par_flujo(nt, n, direccion, amp, w1_node, origen_ok):
-    """Duplica el ruido n con su propio desplazamiento y mezcla las salidas consumidas."""
+def lector_ctrl(nt, img):
+    """Nodo de imagen + separador: devuelve (p0, p1, w1, pulso) como salidas vinculadas."""
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    tex.interpolation = "Closest"
+    tex.extension = "EXTEND"
+    tex.name = "FB_TEX"
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(tex.outputs["Color"], sep.inputs["Color"])
+    return sep.outputs["Red"], sep.outputs["Green"], sep.outputs["Blue"], tex.outputs["Alpha"]
+
+
+def par_flujo(nt, n, direccion, amp, p0, p1, w1):
+    """Duplica el ruido n con su desplazamiento y mezcla las salidas consumidas."""
     enlace = next(l for l in nt.links if l.to_node == n and l.to_socket.name == "Vector")
     fuente = enlace.from_socket
     nt.links.remove(enlace)
@@ -81,21 +115,16 @@ def par_flujo(nt, n, direccion, amp, w1_node, origen_ok):
     for s in n.inputs:
         if s.name != "Vector" and not s.is_linked and hasattr(s, "default_value") and s.name in n1.inputs:
             n1.inputs[s.name].default_value = s.default_value
-    adds = []
-    for nodo, pf in ((n, 0), (n1, 1)):
+    for nodo, fase in ((n, p0), (n1, p1)):
+        esc = nt.nodes.new("ShaderNodeVectorMath")
+        esc.operation = "SCALE"
+        esc.inputs[0].default_value = tuple(c * amp for c in direccion)
+        nt.links.new(fase, esc.inputs["Scale"])
         add = nt.nodes.new("ShaderNodeVectorMath")
         add.operation = "ADD"
         nt.links.new(fuente, add.inputs[0])
+        nt.links.new(esc.outputs["Vector"], add.inputs[1])
         nt.links.new(add.outputs[0], nodo.inputs["Vector"])
-        adds.append((add, pf))
-    for f in range(1, FRAMES + 2):
-        p0, p1, _ = fases(f)
-        for add, pf in adds:
-            p = p0 if pf == 0 else p1
-            add.inputs[1].default_value = (direccion[0] * amp * p, direccion[1] * amp * p, direccion[2] * amp * p)
-            add.inputs[1].keyframe_insert("default_value", frame=f)
-    for add, _ in adds:
-        claves.append((nt, f'nodes["{add.name}"].inputs[1].default_value', None))
     for salida in list(n.outputs):
         consumidores = [l for l in nt.links if l.from_node == n and l.from_socket == salida]
         if not consumidores:
@@ -103,7 +132,7 @@ def par_flujo(nt, n, direccion, amp, w1_node, origen_ok):
         tipo = salida.type
         mez = nt.nodes.new("ShaderNodeMix")
         mez.data_type = "RGBA" if tipo == "RGBA" else "FLOAT"
-        nt.links.new(w1_node.outputs[0], mez.inputs["Factor"])
+        nt.links.new(w1, mez.inputs["Factor"])
         nt.links.new(sock(n, salida.name, tipo, True), sock(mez, "A", tipo))
         nt.links.new(sock(n1, salida.name, tipo, True), sock(mez, "B", tipo))
         destinos = [l.to_socket for l in consumidores]
@@ -113,7 +142,7 @@ def par_flujo(nt, n, direccion, amp, w1_node, origen_ok):
             nt.links.new(sock(mez, "Result", tipo, True), dst)
 
 
-def bucle_flujos():
+def bucle_flujos(img):
     """Lava, humo y nubes: cada nodo de ruido se duplica con su desplazamiento y se mezcla."""
     total = 0
     for nombre, (direc, amp, prefijos) in MATS_FLUJO.items():
@@ -122,28 +151,23 @@ def bucle_flujos():
             continue
         nt = m.node_tree
         quitar_drivers(nt)
-        w1 = nt.nodes.new("ShaderNodeValue")
-        w1.name = "FB_W1"
-        for f in range(1, FRAMES + 2):
-            w1.outputs[0].default_value = fases(f)[2]
-            w1.outputs[0].keyframe_insert("default_value", frame=f)
-        claves.append((nt, 'nodes["FB_W1"].outputs[0].default_value', None))
-        for n in [x for x in nt.nodes if x.type == "TEX_NOISE" and any(x.name.startswith(p) for p in prefijos)]:
-            par_flujo(nt, n, direc, amp, w1, True)
+        p0, p1, w1, _ = lector_ctrl(nt, img)
+        for n in [x for x in nt.nodes if x.type == "TEX_NOISE" and any(x.name.startswith(q) for q in prefijos)]:
+            par_flujo(nt, n, direc, amp, p0, p1, w1)
             total += 1
-    # nubes bajas: viento lateral en -X, en las dos nubes de M_VOL_Aire
     m = bpy.data.materials["M_VOL_Aire"].node_tree
-    w1 = m.nodes["FB_W1"]
+    p0, p1, w1, _ = lector_ctrl(m, img)
     for nombre in ("Noise Texture", "Noise Texture.001"):
-        par_flujo(m, m.nodes[nombre], (-1, 0, 0), A_NUBE, w1, True)
+        par_flujo(m, m.nodes[nombre], (-1, 0, 0), A_NUBE, p0, p1, w1)
         total += 1
     return total
 
 
-def bucle_estrella():
+def bucle_estrella(img):
     nt = bpy.data.materials["M_STAR_Gliese163"].node_tree
-    n = nt.nodes["ESTRELLA_W"]
-    drv(nt, f'nodes["{n.name}"].inputs["W"].default_value', f"{ESTRELLA_W}*sin(2*pi*(f-1)/240)")
+    quitar_drivers(nt)
+    _, _, _, pulso = lector_ctrl(nt, img)
+    nt.links.new(pulso, nt.nodes["ESTRELLA_W"].inputs["W"])
 
 
 def bucle_particulas():
@@ -167,21 +191,11 @@ def bucle_camara():
     drv(cam, "delta_location", f"{CAM_Z}*sin(4*pi*(f-1)/240)", 2)
 
 
-def comprobar(sc):
-    """Lo que cambia en el bucle, en el fotograma 1, 120 y 241."""
-    def leer(f):
-        sc.frame_set(f)
-        bpy.context.view_layer.update()
-        vals = []
-        for tree, path, _ in claves:
-            v = eval("tree." + path)
-            vals.extend(list(v) if hasattr(v, "__len__") else [v])
-        return vals
-    a, b, c = leer(1), leer(241), leer(120)
-    sc.frame_set(1)
-    diff = max(abs(x - y) for x, y in zip(a, b)) if a else 0.0
-    cambian = sum(1 for x, y in zip(a, c) if abs(x - y) > 1e-6)
-    return {"valores_con_clave": len(claves), "max_dif_1_241": diff, "valores_que_cambian_1_120": cambian}
+def comprobar():
+    """El fotograma 241 tiene que dar exactamente el control del 1, y el 120 tiene que ser distinto."""
+    a, b, c = ctrl_pixel(1), ctrl_pixel(241), ctrl_pixel(120)
+    return {"max_dif_1_241": max(abs(x - y) for x, y in zip(a, b)),
+            "cambia_1_120": any(abs(x - y) > 1e-6 for x, y in zip(a, c))}
 
 
 def main():
@@ -190,11 +204,9 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--samples", type=int, default=16)
     ap.add_argument("--escala", type=int, default=100)
-    ap.add_argument("--frames", default="1,120,240")
+    ap.add_argument("--frames", default="1,120,240", help="lista (1,120) o 'todos' para 1-240")
     ap.add_argument("--save", action="store_true")
     ap.add_argument("--tex", default="")
-    ap.add_argument("--eevee", action="store_true", help="motor EEVEE: minutos en vez de horas, aspecto distinto a Cycles")
-    ap.add_argument("--anim", action="store_true", help="renderiza el rango 1-240 de una vez (PNG f6_NNNN.png)")
     a = ap.parse_args()
     if a.save and not a.tex:
         ap.error("--save necesita --tex: el .blend guardado busca las imágenes en //texturas/")
@@ -204,28 +216,25 @@ def main():
     sc = bpy.context.scene
     assert "04_REBOTE_LAVA_FASE5" in bpy.data.collections, "falta la fase 5"
     sc.frame_start, sc.frame_end, sc.render.fps = 1, FRAMES, 24
-    bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
-    nodos = bucle_flujos()
-    bucle_estrella()
+    img = ctrl_imagen()
+    set_ctrl(img, 1)
+    nodos = bucle_flujos(img)
+    bucle_estrella(img)
     bucle_particulas()
     bucle_camara()
     bpy.context.view_layer.update()
-    checks = {"nodos_con_flujo": nodos, **comprobar(sc)}
+    checks = {"nodos_con_flujo": nodos, **comprobar()}
     print("CHECK", json.dumps(checks), flush=True)
-    assert checks["max_dif_1_241"] < 1e-6, "el fotograma 241 no coincide con el 1"
+    assert checks["max_dif_1_241"] < 1e-9, "el fotograma 241 no coincide con el 1"
     t.setup_render(sc, a.samples)
     sc.render.resolution_percentage = a.escala
-    if a.eevee:
-        sc.render.engine = "BLENDER_EEVEE"
-        sc.eevee.taa_render_samples = a.samples
     sc.render.use_persistent_data = True  # sin esto cada fotograma vuelve a sincronizar la escena (~55 s)
     if a.save:
         shutil.copytree(a.tex, os.path.join(out, "texturas"), dirs_exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, "gliese_163b_fase6_v001.blend"), relative_remap=False)
-    if a.anim:
-        sc.render.filepath = os.path.join(out, "f6_")
-        bpy.ops.render.render(animation=True)
-    for f in ([] if a.anim else [int(x) for x in a.frames.split(",") if x]):
+    lista = range(1, FRAMES + 1) if a.frames == "todos" else [int(x) for x in a.frames.split(",") if x]
+    for f in lista:
+        set_ctrl(img, f)
         sc.frame_set(f)
         t.render_to(sc, os.path.join(out, f"f6_{f:03d}.png"), a.samples)
     with open(os.path.join(out, "fase6_checks.json"), "w", encoding="utf-8") as fh:
