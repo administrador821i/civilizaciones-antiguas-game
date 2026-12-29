@@ -51,9 +51,28 @@
     group.name = "Civ_Tenochtitlan_Mexica";
     if (root && typeof root.add === "function") root.add(group);
 
-    // Materiales PBR luminosos (metalness <= 0.08 en piedra/tierra/madera)
-    var matPlaza = new THREE.MeshStandardMaterial({ color: 0xe6dcc8, roughness: 0.78, metalness: 0.02 });
-    var matCauseway = new THREE.MeshStandardMaterial({ color: 0xdccfb8, roughness: 0.76, metalness: 0.02 });
+    // Materiales PBR luminosos (losas mexicas con normal map real Rock020)
+    var tenNorm = new THREE.TextureLoader().load("assets/textures/pbr_real/rock020_normal.png");
+    tenNorm.wrapS = tenNorm.wrapT = THREE.RepeatWrapping;
+    tenNorm.repeat.set(12, 12);
+    var tenCan = document.createElement("canvas");
+    tenCan.width = 512; tenCan.height = 512;
+    var tc = tenCan.getContext("2d");
+    tc.fillStyle = "#dfd4be"; tc.fillRect(0, 0, 512, 512);
+    for (var tr = 0; tr < 12; tr++) {
+      var toff = (tr % 2) * 32;
+      for (var tk = -1; tk <= 8; tk++) {
+        var tt = 216 + (((tr * 19 + tk * 23) & 15) - 7) * 2;
+        tc.fillStyle = "rgb(" + (tt + 8) + "," + (tt + 2) + "," + (tt - 11) + ")";
+        tc.fillRect(tk * 64 + toff + 2, tr * 42 + 2, 60, 38);
+      }
+    }
+    var tenSlabTex = new THREE.CanvasTexture(tenCan);
+    tenSlabTex.wrapS = tenSlabTex.wrapT = THREE.RepeatWrapping;
+    tenSlabTex.repeat.set(10, 10);
+    if (THREE.SRGBColorSpace) tenSlabTex.colorSpace = THREE.SRGBColorSpace;
+    var matPlaza = new THREE.MeshStandardMaterial({ color: 0xebe1ce, map: tenSlabTex, normalMap: tenNorm, normalScale: new THREE.Vector2(0.42, 0.42), roughness: 0.76, metalness: 0.02 });
+    var matCauseway = new THREE.MeshStandardMaterial({ color: 0xe2d5be, map: tenSlabTex, normalMap: tenNorm, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.78, metalness: 0.02 });
     var matChinampa = new THREE.MeshStandardMaterial({ color: 0x4f7d36, roughness: 0.86, metalness: 0.01 });
     var matSoilRim = new THREE.MeshStandardMaterial({ color: 0x7b5c3e, roughness: 0.88, metalness: 0.02 });
     var matWall = new THREE.MeshStandardMaterial({ color: 0xebe2d0, roughness: 0.74, metalness: 0.02 });
@@ -118,12 +137,19 @@
     }
 
     // -------------------------------------------------------------------------
-    // 1. LAGO DE TEXCOCO REFLECTANTE (y = -0.35, radio 145 m)
+    // 1. LAGO DE TEXCOCO FLUIDO 7 PILARES (y = -0.35, radio 148 m, subdividido)
     // -------------------------------------------------------------------------
-    var lake = new THREE.Mesh(new THREE.CircleGeometry(148, 48), matWater);
+    var lakeOpts = { flowX: 0.18, flowZ: -0.25, flowSpeed: 0.85, waveAmp: 0.085, deepColor: 0x074b5a, shallowColor: 0x1eb3b8, opacity: 0.94 };
+    var lakeMat = (window.GameGraphics && window.GameGraphics.createFluidWaterMaterial)
+      ? window.GameGraphics.createFluidWaterMaterial(true, lakeOpts)
+      : matWater;
+    var lake = new THREE.Mesh(new THREE.RingGeometry(0.2, 148, 72, 22), lakeMat);
     lake.rotation.x = -Math.PI * 0.5;
     lake.position.y = -0.35;
-    lake.receiveShadow = !!enableShadows;
+    lake.name = "Lago_Texcoco_Agua";
+    lake.userData._gfxWaterKind = "turq";
+    lake.userData._gfxWaterOpts = lakeOpts;
+    lake.receiveShadow = false;
     group.add(lake);
 
     // -------------------------------------------------------------------------

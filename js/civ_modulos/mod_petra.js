@@ -167,22 +167,28 @@
     theater.lod.position.set(48, 0, 14);
     group.add(theater.lod);
 
-    // 3. Nabataean Oasis Reflecting Pool on West side (-28, 0, 6) + Incense Altars
-    var waterMat = new THREE.MeshStandardMaterial({
-      color: 0x32b5bd,
-      roughness: 0.14,
-      metalness: 0.14,
-      emissive: 0x0d3d45,
-      emissiveIntensity: 0.24,
-    });
+    // 3. Nabataean Oasis Fluid Reflecting Pool on West side (-28, 0, 6) + Incense Altars
+    var oasisOpts = { flowX: 0.12, flowZ: 0.30, flowSpeed: 0.50, waveAmp: 0.03, deepColor: 0x0d5c66, shallowColor: 0x30c2c9, opacity: 0.90 };
+    var waterMat = (window.GameGraphics && window.GameGraphics.createFluidWaterMaterial)
+      ? window.GameGraphics.createFluidWaterMaterial(true, oasisOpts)
+      : new THREE.MeshStandardMaterial({
+          color: 0x32b5bd,
+          roughness: 0.14,
+          metalness: 0.14,
+          emissive: 0x0d3d45,
+          emissiveIntensity: 0.24,
+        });
     var rimMat = new THREE.MeshStandardMaterial({ color: 0xe0a484, roughness: 0.74, metalness: 0.04 });
     var oasisRim = new THREE.Mesh(new THREE.BoxGeometry(16, 0.55, 22), rimMat);
     oasisRim.position.set(-30, 0.275, 4);
     oasisRim.receiveShadow = true;
     group.add(oasisRim);
-    var oasisWater = new THREE.Mesh(new THREE.PlaneGeometry(14, 20), waterMat);
+    var oasisWater = new THREE.Mesh(new THREE.PlaneGeometry(14, 20, 12, 16), waterMat);
     oasisWater.rotation.x = -Math.PI / 2;
     oasisWater.position.set(-30, 0.58, 4);
+    oasisWater.name = "Oasis_Agua_Petra";
+    oasisWater.userData._gfxWaterKind = "turq";
+    oasisWater.userData._gfxWaterOpts = oasisOpts;
     group.add(oasisWater);
 
     // 4 Nabataean incense braziers flanking the Treasury plaza

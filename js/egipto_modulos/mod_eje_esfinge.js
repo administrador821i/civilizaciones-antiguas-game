@@ -339,10 +339,15 @@
       floor.receiveShadow = true;
       pGroup.add(floor);
 
-      // Reflective turquoise water surface
-      var water = new THREE.Mesh(new THREE.PlaneGeometry(lenX - 0.12, lenZ - 0.12), waterMat);
+      // Reflective turquoise fluid water surface (subdivided for live wave swell)
+      var poolMat = (window.GameGraphics && window.GameGraphics.createFluidWaterMaterial)
+        ? window.GameGraphics.createFluidWaterMaterial(true, { flowX: 0.15, flowZ: 0.12, flowSpeed: 0.45, waveAmp: 0.025, deepColor: 0x0b6c7a, shallowColor: 0x26d2dc })
+        : waterMat;
+      var water = new THREE.Mesh(new THREE.PlaneGeometry(lenX - 0.12, lenZ - 0.12, 16, 10), poolMat);
       water.rotation.x = -Math.PI / 2;
       water.position.y = 0.17;
+      water.name = "Estanque_Sagrado_Agua_" + i;
+      water.userData._gfxWaterKind = "turq";
       water.receiveShadow = true;
       pGroup.add(water);
 
@@ -453,23 +458,28 @@
     sphinxApron.receiveShadow = true;
     group.add(sphinxApron);
 
-    // Reflective Turquoise Nile Water Surface (x in [78, 145], y = -0.35)
-    var nileMat = new THREE.MeshPhysicalMaterial({
-      color: 0x16a2b8,
-      map: nileTex,
-      roughness: 0.09,
-      metalness: 0.22,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      reflectivity: 0.92,
-      transparent: true,
-      opacity: 0.92,
-    });
-    var nileMesh = new THREE.Mesh(new THREE.PlaneGeometry(riverW, riverL, 1, 1), nileMat);
+    // Reflective Turquoise Fluid Nile Water Surface (x in [78, 145], y = -0.35, subdivided for 3D current)
+    var nileOpts = { flowX: 0.04, flowZ: -1.0, flowSpeed: 1.85, waveAmp: 0.095, deepColor: 0x0a5e70, shallowColor: 0x1fc3cf, opacity: 0.93 };
+    var nileMat = (window.GameGraphics && window.GameGraphics.createFluidWaterMaterial)
+      ? window.GameGraphics.createFluidWaterMaterial(true, nileOpts)
+      : new THREE.MeshPhysicalMaterial({
+          color: 0x16a2b8,
+          map: nileTex,
+          roughness: 0.09,
+          metalness: 0.22,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.08,
+          reflectivity: 0.92,
+          transparent: true,
+          opacity: 0.92,
+        });
+    var nileMesh = new THREE.Mesh(new THREE.PlaneGeometry(riverW, riverL, 32, 64), nileMat);
     nileMesh.rotation.x = -Math.PI / 2;
     nileMesh.position.set(78.0 + riverW * 0.5, -0.35, 0);
-    nileMesh.receiveShadow = true;
+    nileMesh.receiveShadow = false;
     nileMesh.name = "Rio_Nilo_Agua";
+    nileMesh.userData._gfxWaterKind = "river";
+    nileMesh.userData._gfxWaterOpts = nileOpts;
     group.add(nileMesh);
 
     // Subtle shimmering shoreline foam strip along x = 78.1

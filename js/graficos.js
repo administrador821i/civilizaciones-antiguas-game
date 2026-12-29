@@ -821,19 +821,30 @@
     }
   }
 
-  /* ==================== 6. SHADER DE AGUA FÍSICA GLSL (OLAS, FRESNEL, REFLEJO SOLAR Y CÁUSTICAS) ==================== */
-  function createPhysicalWaterMaterial(isTurquoise){
+  /* ==================== 6. SHADER DE AGUA FÍSICA FLUIDA GLSL (CORRIENTE, GERSTNER 6 OCTAVAS, FRESNEL, CÁUSTICAS Y ESPUMA) ==================== */
+  function createPhysicalWaterMaterial(isTurquoise, opts){
+    opts = opts || {};
+    var fx = opts.flowX != null ? opts.flowX : (isTurquoise ? 0.35 : 0.22);
+    var fz = opts.flowZ != null ? opts.flowZ : (isTurquoise ? -0.85 : -0.45);
+    var fSpd = opts.flowSpeed != null ? opts.flowSpeed : (isTurquoise ? 1.35 : 0.95);
+    var waveAmp = opts.waveAmp != null ? opts.waveAmp : (isTurquoise ? 0.085 : 0.11);
+    var deepHex = opts.deepColor != null ? opts.deepColor : (isTurquoise ? 0x075668 : 0x062544);
+    var shallowHex = opts.shallowColor != null ? opts.shallowColor : (isTurquoise ? 0x1fc4c2 : 0x137ca3);
+
     var uniforms = {
       uTime: { value: 0.0 },
       uSunDir: { value: new THREE.Vector3(0.4, 0.78, -0.45).normalize() },
       uSunColor: { value: new THREE.Color(0xfff5dc) },
       uSkyColor: { value: new THREE.Color(0x7fb8f0) },
       uHorizonColor: { value: new THREE.Color(0xd2e8fa) },
-      uDeepColor: { value: new THREE.Color(isTurquoise ? 0x096070 : 0x072b4d) },
-      uShallowColor: { value: new THREE.Color(isTurquoise ? 0x1fc7c4 : 0x12789e) },
+      uDeepColor: { value: new THREE.Color(deepHex) },
+      uShallowColor: { value: new THREE.Color(shallowHex) },
       uFogColor: { value: new THREE.Color(0xc5ddf5) },
       uFogDensity: { value: 0.00055 },
-      uOpacity: { value: isTurquoise ? 0.90 : 0.95 }
+      uOpacity: { value: opts.opacity != null ? opts.opacity : (isTurquoise ? 0.91 : 0.95) },
+      uFlowDir: { value: new THREE.Vector2(fx, fz) },
+      uFlowSpeed: { value: fSpd },
+      uWaveAmp: { value: waveAmp }
     };
 
     var mat = new THREE.ShaderMaterial({
@@ -841,11 +852,19 @@
       transparent: true,
       vertexShader: [
         "uniform float uTime;",
+        "uniform vec2 uFlowDir;",
+        "uniform float uFlowSpeed;",
+        "uniform float uWaveAmp;",
         "varying vec3 vWorldPos;",
+        "varying vec2 vUv;",
         "void main(){",
+        "  vUv = uv;",
         "  vec4 wp = modelMatrix * vec4(position, 1.0);",
-        "  float swell = sin(wp.x * 0.14 + uTime * 1.15) * cos(wp.z * 0.13 - uTime * 0.95) * 0.07;",
-        "  wp.y += swell;",
+        "  vec2 p = wp.xz + uFlowDir * (uTime * uFlowSpeed * 0.65);",
+        "  float w1 = sin(p.x * 0.16 + p.y * 0.11 + uTime * 1.45) * 0.55;",
+        "  float w2 = cos(p.x * -0.11 + p.y * 0.21 - uTime * 1.18) * 0.35;",
+        "  float w3 = sin(p.x * 0.34 - p.y * 0.28 + uTime * 2.15) * 0.18;",
+        "  wp.y += (w1 + w2 + w3) * uWaveAmp;",
         "  vWorldPos = wp.xyz;",
         "  gl_Position = projectionMatrix * viewMatrix * wp;",
         "}"
@@ -861,53 +880,94 @@
         "uniform vec3 uFogColor;",
         "uniform float uFogDensity;",
         "uniform float uOpacity;",
+        "uniform vec2 uFlowDir;",
+        "uniform float uFlowSpeed;",
         "varying vec3 vWorldPos;",
+        "varying vec2 vUv;",
         "",
         "float waveH(vec2 p, float t){",
+        "  vec2 fp = p + uFlowDir * (t * uFlowSpeed);",
+        "  vec2 fp2 = p + uFlowDir * (t * uFlowSpeed * 0.62) + vec2(sin(p.y * 0.22 + t * 0.7), cos(p.x * 0.22 - t * 0.6)) * 0.35;",
         "  float h = 0.0;",
-        "  h += sin(p.x * 0.55 + p.y * 0.35 + t * 1.45) * 0.36;",
-        "  h += sin(p.x * -0.42 + p.y * 0.72 + t * 1.85) * 0.28;",
-        "  h += sin(p.x * 1.35 - p.y * 1.15 - t * 2.40) * 0.16;",
-        "  h += sin(p.x * 2.85 + p.y * 2.45 + t * 3.10) * 0.09;",
-        "  h += cos(p.x * 5.20 - p.y * 4.70 - t * 3.80) * 0.045;",
+        "  h += sin(fp.x * 0.52 + fp.y * 0.38 + t * 1.55) * 0.32;",
+        "  h += sin(fp.x * -0.44 + fp.y * 0.76 + t * 1.95) * 0.25;",
+        "  h += sin(fp2.x * 1.25 - fp2.y * 1.18 - t * 2.55) * 0.16;",
+        "  h += sin(fp2.x * 2.65 + fp2.y * 2.35 + t * 3.25) * 0.095;",
+        "  h += cos(fp.x * 4.90 - fp.y * 4.45 - t * 4.10) * 0.052;",
+        "  h += sin(fp2.x * 8.40 + fp2.y * 7.60 + t * 5.20) * 0.026;",
         "  return h;",
         "}",
         "",
         "void main(){",
         "  vec2 p = vWorldPos.xz;",
-        "  float eps = 0.18;",
+        "  float eps = 0.15;",
         "  float hC = waveH(p, uTime);",
         "  float hX = waveH(p + vec2(eps, 0.0), uTime);",
         "  float hZ = waveH(p + vec2(0.0, eps), uTime);",
-        "  vec3 N = normalize(vec3((hC - hX) * 0.42, 1.0, (hC - hZ) * 0.42));",
+        "  vec3 N = normalize(vec3((hC - hX) * 0.52, 1.0, (hC - hZ) * 0.52));",
         "  vec3 V = normalize(cameraPosition - vWorldPos);",
         "  vec3 L = normalize(uSunDir);",
         "",
         "  // Fresnel de Schlick real",
         "  float NdotV = max(dot(N, V), 0.0);",
-        "  float fresnel = 0.03 + 0.97 * pow(1.0 - NdotV, 4.2);",
+        "  float fresnel = 0.035 + 0.965 * pow(1.0 - NdotV, 4.0);",
         "",
-        "  // Color de refracción + cáusticas solares animadas",
-        "  float causticA = sin(p.x * 1.7 + uTime * 1.9 + sin(p.y * 1.4 - uTime * 1.2));",
-        "  float causticB = cos(p.y * 1.9 - uTime * 1.6 + cos(p.x * 1.6 + uTime * 1.1));",
-        "  float caustics = pow(max(0.0, (causticA * causticB) * 0.5 + 0.5), 4.0) * max(L.y, 0.15);",
-        "  float depthFade = clamp(length(vWorldPos.xz) / 135.0, 0.0, 1.0);",
-        "  vec3 waterBody = mix(uShallowColor, uDeepColor, depthFade);",
-        "  waterBody += uShallowColor * caustics * 0.34;",
+        "  // 3 & 4. Refracción (se ve el fondo arenoso a través del agua) + Cáusticas solares bailando en la arena",
+        "  vec2 cp = p + uFlowDir * (uTime * uFlowSpeed * 0.85);",
+        "  vec2 sandPos = p + N.xz * 2.45;",
+        "  float sandRipple = sin(sandPos.x * 1.9 + sin(sandPos.y * 1.1) * 0.8) * 0.5 + 0.5;",
+        "  float sandGrain = sin(sandPos.x * 9.5 + sandPos.y * 8.2) * 0.5 + 0.5;",
+        "  vec3 sandBed = mix(vec3(0.56, 0.48, 0.34), vec3(0.76, 0.67, 0.48), sandRipple * 0.72 + sandGrain * 0.28);",
+        "  vec2 caustP = sandPos + uFlowDir * (uTime * uFlowSpeed * 0.72);",
+        "  float cA = sin(caustP.x * 1.85 + uTime * 2.15 + sin(caustP.y * 1.55 - uTime * 1.45));",
+        "  float cB = cos(caustP.y * 2.05 - uTime * 1.85 + cos(caustP.x * 1.75 + uTime * 1.35));",
+        "  float cC = sin((caustP.x - caustP.y) * 2.65 + uTime * 2.55);",
+        "  float caustNet = pow(max(0.0, 1.0 - abs(cA + cB) * 0.65), 4.2) * 0.78 + pow(max(0.0, cC * 0.5 + 0.5), 6.0) * 0.35;",
+        "  float sunElev = max(L.y, 0.22);",
+        "  vec3 litSand = sandBed * (0.68 + 0.45 * sunElev) + uSunColor * caustNet * 0.88 * sunElev;",
+        "  float edgeDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));",
+        "  float shoreBand = smoothstep(0.095, 0.0, edgeDist);",
+        "  float ringNear = smoothstep(0.28, 0.0, abs(fract(length(p) / 34.0) - 0.5));",
+        "  float depthFade = clamp(length(vWorldPos.xz) / 140.0 * (1.0 - shoreBand * 0.78) * (1.0 - ringNear * 0.45), 0.04, 1.0);",
+        "  float transmittance = exp(-depthFade * 2.35);",
+        "  vec3 deepWater = mix(uShallowColor, uDeepColor, depthFade);",
+        "  vec3 waterBody = mix(deepWater, litSand, clamp(transmittance * 0.78 + shoreBand * 0.32, 0.08, 0.86));",
+        "  waterBody += uShallowColor * caustNet * 0.26 * sunElev;",
         "",
-        "  // Reflexión de cielo + horizonte",
+        "  // 6. Reflexión Fresnel realista: cielo + nubes en movimiento + silueta de acantilados/murallas costeras",
         "  vec3 R = reflect(-V, N);",
-        "  vec3 skyRefl = mix(uHorizonColor, uSkyColor, clamp(pow(max(R.y, 0.0), 0.6), 0.0, 1.0));",
+        "  float ry = clamp(R.y, 0.0, 1.0);",
+        "  vec3 skyGrad = mix(uHorizonColor, uSkyColor, pow(ry, 0.52));",
+        "  vec2 cloudUv = R.xz / (ry + 0.24) * 0.85 + vec2(uTime * 0.014, -uTime * 0.008);",
+        "  float cl1 = sin(cloudUv.x * 2.1 + sin(cloudUv.y * 1.7 + uTime * 0.04)) * 0.5 + 0.5;",
+        "  float cl2 = cos(cloudUv.y * 3.4 - cloudUv.x * 1.9 + uTime * 0.03) * 0.5 + 0.5;",
+        "  float cl3 = sin((cloudUv.x + cloudUv.y) * 5.2 - uTime * 0.05) * 0.5 + 0.5;",
+        "  float cloudMask = smoothstep(0.50, 0.84, cl1 * 0.50 + cl2 * 0.35 + cl3 * 0.15) * smoothstep(0.02, 0.32, ry);",
+        "  vec3 cloudCol = mix(vec3(0.92, 0.95, 1.0), uSunColor * 1.06, 0.32);",
+        "  vec3 skyAndClouds = mix(skyGrad, cloudCol, cloudMask * 0.72);",
+        "  float az = atan(R.z, R.x);",
+        "  float cliffH = 0.09 + 0.085 * (sin(az * 4.0 + 0.6) * 0.5 + 0.5) + 0.055 * (cos(az * 9.0 - 1.1) * 0.5 + 0.5);",
+        "  float cliffMask = smoothstep(cliffH + 0.035, cliffH - 0.025, ry);",
+        "  vec3 cliffColor = mix(vec3(0.14, 0.16, 0.18), vec3(0.36, 0.31, 0.25) * uSunColor, 0.38 + 0.32 * sin(az * 3.0));",
+        "  vec3 skyRefl = mix(skyAndClouds, cliffColor, cliffMask * 0.68);",
         "",
-        "  // Destello especular GGX del sol bailando sobre las ondas",
+        "  // Destello especular GGX del sol bailando sobre las ondas fluidas",
         "  vec3 H = normalize(L + V);",
-        "  float specTight = pow(max(dot(N, H), 0.0), 260.0) * 2.2;",
+        "  float specTight = pow(max(dot(N, H), 0.0), 280.0) * 2.2;",
         "  float specBroad = pow(max(dot(N, H), 0.0), 34.0) * 0.32;",
         "  vec3 sunGlitter = uSunColor * (specTight + specBroad) * max(L.y + 0.15, 0.0);",
         "",
-        "  // Crestas sutiles de espuma en picos de ola",
-        "  float foam = smoothstep(0.68, 0.92, hC) * 0.22;",
-        "  vec3 col = mix(waterBody, skyRefl, clamp(fresnel * 0.88, 0.08, 0.94)) + sunGlitter + vec3(foam);",
+        "  // Olas rompientes (waves that break): espuma celular en crestas y rompiente en orillas",
+        "  float cellNoise = sin(cp.x * 5.8 + sin(cp.y * 6.4 - uTime * 2.6)) * cos(cp.y * 6.1 - sin(cp.x * 5.2 + uTime * 2.2));",
+        "  float foamGrain = smoothstep(-0.15, 0.65, cellNoise);",
+        "  float breakingCrest = smoothstep(0.36, 0.78, hC) * (0.45 + 0.55 * foamGrain) * 0.68;",
+        "  float shoreWaveCycle = sin(edgeDist * 42.0 - uTime * 3.8 + hC * 3.6) * 0.5 + 0.5;",
+        "  float shoreSurge = pow(shoreWaveCycle, 2.2) * (0.55 + 0.45 * foamGrain);",
+        "  float shoreFoam = shoreBand * (0.34 + 0.76 * shoreSurge) * 0.88;",
+        "  float totalFoam = clamp(breakingCrest + shoreFoam, 0.0, 0.92);",
+        "  vec3 foamColor = mix(vec3(0.86, 0.95, 0.98), vec3(1.0, 0.99, 0.97), foamGrain);",
+        "  vec3 baseCol = mix(waterBody, skyRefl, clamp(fresnel * 0.92, 0.16, 0.95)) + sunGlitter;",
+        "  vec3 col = mix(baseCol, foamColor, totalFoam);",
         "",
         "  // Niebla atmosférica exponencial sincronizada",
         "  float dist = length(cameraPosition - vWorldPos);",
@@ -1622,10 +1682,19 @@
         wKind = isVertical ? "waterfall" : (obj.material === MAT.waterTurq ? "turq" : "blue");
         obj.userData._gfxWaterKind = wKind;
       }
+      if (!wKind && obj.name && /Rio_Nilo_Agua|Mar_Turquesa|Estanque|Canal|Oasis_Agua/i.test(obj.name)){
+        wKind = /Mar_Turquesa|Estanque|Oasis/i.test(obj.name) ? "turq" : "river";
+        obj.userData._gfxWaterKind = wKind;
+      }
       if (wKind){
         if (wKind === "waterfall" && waterfallMat){
           obj.material = waterfallMat;
           obj.castShadow = false;
+        } else if (wKind === "river" && preset.waterShader){
+          var rOpts = obj.userData._gfxWaterOpts || { flowX: 0.05, flowZ: -1.0, flowSpeed: 1.85, waveAmp: 0.095 };
+          obj.material = createPhysicalWaterMaterial(true, rOpts);
+          obj.castShadow = false;
+          obj.receiveShadow = false;
         } else if (wKind === "blue" && physWaterBlue){
           obj.material = physWaterBlue;
           obj.castShadow = false;
@@ -1660,6 +1729,11 @@
         }
       }
     });
+
+    // 3b. Piedra mojada oscura y brillante junto a la línea de agua ("wet stone go dark")
+    applyWetStoneDarkening(world, civId);
+    setTimeout(function(){ applyWetStoneDarkening(world, civId); }, 1800);
+    setTimeout(function(){ applyWetStoneDarkening(world, civId); }, 4000);
 
     // 4. Reemplazar llamas cónicas estáticas por Fuego Volumétrico GLSL animado
     var flames = API.getCityFlames();
@@ -2503,7 +2577,8 @@
 
     if (mode !== "city") return;
 
-    // 1. Shaders GLSL en tiempo real (Agua, Cascadas, Fuego, Estandartes, Nubes, Cine)
+    // 1. Shaders GLSL en tiempo real (Agua, Cascadas, Fuego, Estandartes, Nubes, Cine, GI Bounce)
+    if (sharedWetTimeUniform) sharedWetTimeUniform.value = elapsed;
     for (var wi = 0; wi < state.waterUniforms.length; wi++) state.waterUniforms[wi].uTime.value = elapsed;
     for (var wfi = 0; wfi < state.waterfallUniforms.length; wfi++) state.waterfallUniforms[wfi].uTime.value = elapsed;
     for (var fi = 0; fi < state.fireUniforms.length; fi++) state.fireUniforms[fi].uTime.value = elapsed;
@@ -2694,6 +2769,80 @@
     };
   }
 
+  /* ==================== 15b. PIEDRA MOJADA OSCURA Y BRILLANTE (WET STONE GO DARK) ==================== */
+  var CIV_WATER_LEVELS = {
+    atlantis: -0.45,
+    egypt: -0.35,
+    babylon: 0.06,
+    changan: -0.18,
+    petra: 0.58,
+    tenochtitlan: -0.35,
+    angkor: -0.35
+  };
+
+  var sharedWetTimeUniform = { value: 0.0 };
+
+  function patchMaterialWetStone(mat, waterY){
+    if (!mat || mat.isShaderMaterial || mat.transparent || mat.userData._wetStonePatched) return;
+    if (!mat.isMeshStandardMaterial && !mat.isMeshPhysicalMaterial) return;
+    mat.userData._wetStonePatched = true;
+    var prevCompile = mat.onBeforeCompile;
+    mat.onBeforeCompile = function(shader){
+      if (typeof prevCompile === "function") prevCompile(shader);
+      shader.uniforms.uWetWaterY = { value: waterY };
+      shader.uniforms.uWetTime = sharedWetTimeUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vWetWPos;\nvarying vec3 vWetWNorm;")
+        .replace(
+          "#include <worldpos_vertex>",
+          "#include <worldpos_vertex>\nvWetWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWetWNorm = normalize(mat3(modelMatrix) * objectNormal);"
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uWetWaterY;\nuniform float uWetTime;\nvarying vec3 vWetWPos;\nvarying vec3 vWetWNorm;")
+        .replace(
+          "#include <color_fragment>",
+          "#include <color_fragment>\n" +
+          "float wetSplash = sin(vWetWPos.x * 0.85 + vWetWPos.z * 0.72) * 0.18 + cos(vWetWPos.x * 1.9 - vWetWPos.z * 1.6) * 0.08;\n" +
+          "float wetH = vWetWPos.y - (uWetWaterY + wetSplash);\n" +
+          "float dryFactor = smoothstep(0.05, 1.55, wetH);\n" +
+          "diffuseColor.rgb *= mix(0.36, 1.0, dryFactor);"
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          "#include <roughnessmap_fragment>\n" +
+          "float wetSplashR = sin(vWetWPos.x * 0.85 + vWetWPos.z * 0.72) * 0.18 + cos(vWetWPos.x * 1.9 - vWetWPos.z * 1.6) * 0.08;\n" +
+          "float dryFactorR = smoothstep(0.05, 1.55, vWetWPos.y - (uWetWaterY + wetSplashR));\n" +
+          "roughnessFactor = mix(0.10, roughnessFactor, dryFactorR);"
+        )
+        .replace(
+          "#include <emissivemap_fragment>",
+          "#include <emissivemap_fragment>\n" +
+          "// 7. Global Illumination: rebote luminoso turquesa-dorado del agua iluminando barcos, arcos y muelles\n" +
+          "float giH = vWetWPos.y - uWetWaterY;\n" +
+          "float giProx = smoothstep(7.2, 0.05, giH) * smoothstep(-0.4, 0.15, giH);\n" +
+          "float giFacing = clamp(0.35 - vWetWNorm.y * 0.65, 0.0, 1.0);\n" +
+          "float giCaustic = 0.55 + 0.45 * sin(vWetWPos.x * 1.6 + uWetTime * 2.2 + sin(vWetWPos.z * 1.4 - uWetTime * 1.7));\n" +
+          "totalEmissiveRadiance += vec3(0.06, 0.24, 0.28) * giProx * giFacing * giCaustic * 0.52;"
+        );
+    };
+    mat.customProgramCacheKey = function(){ return "wet_stone_gi_" + waterY.toFixed(2); };
+    mat.needsUpdate = true;
+  }
+
+  function applyWetStoneDarkening(rootGroup, civId){
+    if (!rootGroup || !(civId in CIV_WATER_LEVELS)) return;
+    var wy = CIV_WATER_LEVELS[civId];
+    rootGroup.traverse(function(obj){
+      if (!obj.isMesh || !obj.material) return;
+      if (obj.userData && obj.userData._gfxWaterKind) return;
+      if (obj.name && /agua|water|nilo|mar|canal|estanque|oasis|copa|hoja|leaf|foliage|palm|cipres/i.test(obj.name)) return;
+      var mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (var i = 0; i < mats.length; i++){
+        patchMaterialWetStone(mats[i], wy);
+      }
+    });
+  }
+
   window.GameGraphics = {
     setQuality: setQuality,
     getQuality: getQuality,
@@ -2705,6 +2854,8 @@
     setStyle: function(s){ return setEveStyle(s); },
     getStyle: function(){ return eveStyleName; },
     getPresets: function(){ return ["bajo", "medio", "alto", "ultra"]; },
+    createFluidWaterMaterial: createPhysicalWaterMaterial,
+    applyWetStone: applyWetStoneDarkening,
     presets: QUALITY_PRESETS
   };
 
@@ -2888,9 +3039,18 @@
 
     var ringOut = [{ type: "ring", rIn: 86, rOut: 138, y: null }];
     var zones = {
-      atlantis: { rocks: [{ type: "ring", rIn: 35.5, rOut: 44.5, y: 1.8 }, { type: "ring", rIn: 19, rOut: 22.5, y: 2.48 }], trees: [{ type: "ring", rIn: 37, rOut: 44, y: 1.8 }] },
+      atlantis: {
+        rocks: [
+          { type: "ring", rIn: 88.4, rOut: 95.5, y: -0.52 },
+          { type: "ring", rIn: 56.2, rOut: 57.6, y: -0.56 }
+        ],
+        trees: [
+          { type: "ring", rIn: 43.0, rOut: 53.0, y: -0.08 },
+          { type: "ring", rIn: 73.0, rOut: 84.0, y: -0.08 }
+        ]
+      },
       egypt: { rocks: [{ type: "rect", minX: -150, maxX: -112, minZ: -110, maxZ: 110, y: 0 }, { type: "rect", minX: -20, maxX: 40, minZ: 14, maxZ: 62, y: 0 }], trees: [{ type: "rect", minX: -20, maxX: 40, minZ: 78, maxZ: 135, y: 0 }, { type: "rect", minX: -20, maxX: 40, minZ: -135, maxZ: -78, y: 0 }] },
-      inca: { rocks: [{ type: "rect", minX: -46, maxX: 46, minZ: -48, maxZ: 40, y: 1.1 }], trees: [{ type: "rect", minX: -46, maxX: -40, minZ: -42, maxZ: 36, y: 1.1 }, { type: "rect", minX: 40, maxX: 46, minZ: -42, maxZ: 36, y: 1.1 }] }
+      inca: { rocks: [{ type: "rect", minX: -46, maxX: 46, minZ: -48, maxZ: 40, y: null }], trees: [{ type: "rect", minX: -46, maxX: -40, minZ: -42, maxZ: 36, y: null }, { type: "rect", minX: 40, maxX: 46, minZ: -42, maxZ: 36, y: null }] }
     };
     var z = zones[id] || { rocks: ringOut, trees: ringOut };
 
@@ -2915,28 +3075,92 @@
       return placed;
     }
 
-    // Rocas y cantos rodados (3 variantes) con material PBR
-    var rockMat = new THREE.MeshStandardMaterial({ vertexColors: true, normalMap: shared.plasterNorm, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.93, metalness: 0.02 });
-    var rockCount = Math.round(150 * scale);
-    for (var rv = 0; rv < 3; rv++){
-      var rg = natRockGeo(rv * 7 + 3, rv === 0 ? 2 : 1, mossy, sandy);
-      var im = new THREE.InstancedMesh(rg, rockMat, Math.ceil(rockCount / 3));
-      im.castShadow = true; im.receiveShadow = true;
-      var n = place(z.rocks, Math.ceil(rockCount / 3), function(x, y, zz, i){
-        var big = rnd() > 0.88;
-        var s = big ? 1.8 + rnd() * 2.4 : 0.35 + rnd() * 0.9;
-        dummy.position.set(x, y + s * 0.12, zz);
-        dummy.rotation.set((rnd() - 0.5) * 0.4, rnd() * 6.28, (rnd() - 0.5) * 0.4);
-        dummy.scale.set(s * (0.8 + rnd() * 0.5), s * (0.7 + rnd() * 0.5), s * (0.8 + rnd() * 0.5));
-        dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
-        tint.setHex(rockTint).offsetHSL((rnd() - 0.5) * 0.02, (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.1);
-        im.setColorAt(i, tint);
+    // Rocas fotogramétricas reales ya creadas (Photoscanned GLB assets instanciados desde assets/blender/shared/)
+    var sharedGlbBase = "assets/blender/shared/";
+    var boulderFile = sandy ? "namaqualand_boulder_02_lod0.glb" : "boulder_01_lod0.glb";
+    var rockCount = Math.round(110 * scale);
+    var rockTransforms = [];
+    place(z.rocks, rockCount, function(x, y, zz){
+      var big = rnd() > 0.84;
+      var s = big ? 1.05 + rnd() * 1.15 : 0.28 + rnd() * 0.52;
+      rockTransforms.push({
+        x: x, y: y - 0.08 * s, z: zz,
+        rx: (rnd() - 0.5) * 0.35, ry: rnd() * 6.28, rz: (rnd() - 0.5) * 0.35,
+        sx: s * (0.85 + rnd() * 0.35), sy: s * (0.75 + rnd() * 0.35), sz: s * (0.85 + rnd() * 0.35)
       });
-      im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      nat.group.add(im);
+    });
+
+    // Helper: carga 1 sola vez el GLB fotogramétrico ya creado y lo instancia en GPU (cero recreación desde cero)
+    if (!shared._photoscannedBoulders) shared._photoscannedBoulders = {};
+    var targetNatGroup = nat.group;
+    var mountPhotoscanned = function(asset){
+      if (!asset || !asset.geo || !asset.mat || !targetNatGroup || targetNatGroup !== nat.group) return;
+      var matClone = asset.mat.clone();
+      if (id in CIV_WATER_LEVELS) patchMaterialWetStone(matClone, CIV_WATER_LEVELS[id]);
+      var im = new THREE.InstancedMesh(asset.geo, matClone, rockTransforms.length);
+      im.name = "Rocas_Fotogrametricas_" + boulderFile;
+      im.castShadow = true;
+      im.receiveShadow = true;
+      for (var ri = 0; ri < rockTransforms.length; ri++){
+        var rt = rockTransforms[ri];
+        dummy.position.set(rt.x, rt.y, rt.z);
+        dummy.rotation.set(rt.rx, rt.ry, rt.rz);
+        dummy.scale.set(rt.sx, rt.sy, rt.sz);
+        dummy.updateMatrix();
+        im.setMatrixAt(ri, dummy.matrix);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      targetNatGroup.add(im);
+    };
+
+    if (shared._photoscannedBoulders[boulderFile]) {
+      mountPhotoscanned(shared._photoscannedBoulders[boulderFile]);
+    } else if (THREE.GLTFLoader) {
+      var bLoader = new THREE.GLTFLoader();
+      bLoader.load(sharedGlbBase + boulderFile, function(gltf){
+        var found = null;
+        gltf.scene.traverse(function(c){
+          if (!found && c.isMesh && c.geometry && c.material) found = c;
+        });
+        if (found) {
+          var asset = { geo: found.geometry, mat: found.material };
+          shared._photoscannedBoulders[boulderFile] = asset;
+          mountPhotoscanned(asset);
+        }
+      });
     }
 
-    // Grava: guijarros diminutos
+    // Grava: guijarros diminutos con textura real PBR (Rock020 / Boulder01 / Namaqualand02)
+    var pbrTexBase = "assets/textures/pbr_real/";
+    var texKey = sandy ? "namaq02" : (mossy ? "rock020" : "boulder01");
+    if (!shared._realRockSets) shared._realRockSets = {};
+    if (!shared._realRockSets[texKey]) {
+      var tl = new THREE.TextureLoader();
+      var loadT = function(file, isColor){
+        var tx = tl.load(pbrTexBase + file);
+        tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
+        tx.repeat.set(2, 2);
+        if (isColor && THREE.SRGBColorSpace) tx.colorSpace = THREE.SRGBColorSpace;
+        else if (isColor && THREE.sRGBEncoding) tx.encoding = THREE.sRGBEncoding;
+        return tx;
+      };
+      shared._realRockSets[texKey] = {
+        map: loadT(texKey + "_color.jpg", true),
+        normalMap: loadT(texKey + "_normal.png", false),
+        roughnessMap: loadT(texKey + "_rough.jpg", false)
+      };
+    }
+    var rSet = shared._realRockSets[texKey];
+    var rockMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: rSet.map,
+      normalMap: rSet.normalMap,
+      normalScale: new THREE.Vector2(1.25, 1.25),
+      roughnessMap: rSet.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.03
+    });
+    if (id in CIV_WATER_LEVELS) patchMaterialWetStone(rockMat, CIV_WATER_LEVELS[id]);
     var pebbleGeo = natRockGeo(5, 0, false, sandy);
     var pebbles = new THREE.InstancedMesh(pebbleGeo, rockMat, Math.round(500 * scale));
     pebbles.receiveShadow = true;

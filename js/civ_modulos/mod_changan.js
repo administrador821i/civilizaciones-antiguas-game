@@ -211,23 +211,29 @@
     var pondD = 18.0;
 
     var pondTex = makeLotusPondTexture(THREE);
-    var waterMat = new THREE.MeshPhysicalMaterial({
-      color: 0x24a89e,
-      map: pondTex,
-      roughness: 0.08,
-      metalness: 0.16,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      transparent: true,
-      opacity: 0.90,
-    });
+    var pondOpts = { flowX: 0.25, flowZ: 0.15, flowSpeed: 0.55, waveAmp: 0.035, deepColor: 0x0d5d58, shallowColor: 0x28b5a4, opacity: 0.90 };
+    var waterMat = (window.GameGraphics && window.GameGraphics.createFluidWaterMaterial)
+      ? window.GameGraphics.createFluidWaterMaterial(true, pondOpts)
+      : new THREE.MeshPhysicalMaterial({
+          color: 0x24a89e,
+          map: pondTex,
+          roughness: 0.08,
+          metalness: 0.16,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.08,
+          transparent: true,
+          opacity: 0.90,
+        });
     var stoneMat = new THREE.MeshStandardMaterial({ color: 0xe8dfd0, roughness: 0.56, metalness: 0.04 });
 
-    // Reflective jade-turquoise water surface
-    var water = new THREE.Mesh(new THREE.PlaneGeometry(pondW, pondD), waterMat);
+    // Reflective jade-turquoise fluid water surface
+    var water = new THREE.Mesh(new THREE.PlaneGeometry(pondW, pondD, 24, 12), waterMat);
     water.rotation.x = -Math.PI / 2;
     water.position.set(0, -0.18, pondZ);
-    water.receiveShadow = true;
+    water.name = "Estanque_Taiye_Agua";
+    water.userData._gfxWaterKind = "turq";
+    water.userData._gfxWaterOpts = pondOpts;
+    water.receiveShadow = false;
     g.add(water);
 
     // Carved marble coping walls framing Taiye Pond
