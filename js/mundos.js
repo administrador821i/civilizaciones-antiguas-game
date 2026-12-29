@@ -425,7 +425,7 @@
       state.visitedPlanets[st.planetName] = true; saveState();
       showToast("🪐 Mundo cartografiado: " + st.planetName + " (" + countMap(state.visitedPlanets) + " mundos)");
     }
-    if (st.scale === "surface" && st.planetName && !state.landedPlanets[st.planetName]) {
+    if (st.scale === "surface" && !document.documentElement.classList.contains("uni-volando") && st.planetName && !state.landedPlanets[st.planetName]) {
       state.landedPlanets[st.planetName] = true; saveState();
       playSfx("interact");
       showToast("🥾 Aterrizaje registrado en " + st.planetName);

@@ -407,6 +407,9 @@
       color: col, emissive: col, emissiveIntensity: 0.72, roughness: 0.18, metalness: 0.45
     });
 
+    var enTrozo = p.id === "gliese-667-c-c" && window.GlieseTrozo;
+    if (enTrozo) mat = window.GlieseTrozo.cristal(THREE);
+
     if (p.gasGiant) {
       // Cápsula colectora flotante en nubes de gigante gaseoso
       var core = new THREE.Mesh(new THREE.OctahedronGeometry(1.4, 0), mat);
@@ -434,6 +437,7 @@
     ring.position.y = 0.15;
     grp.add(ring);
 
+    if (enTrozo) { grp.scale.setScalar(0.62); ring.geometry = new THREE.RingGeometry(1.75, 1.98, 26, 1, 0.5, 4.1); ring.material = new THREE.MeshStandardMaterial({ color: 0x9c2c00, emissive: 0x8a2400, emissiveIntensity: 0.3, roughness: 0.6, envMapIntensity: 0.2, side: THREE.DoubleSide }); }
     session.ctx.worldRoot.add(grp);
     var labelName = p.gasGiant ? ("Bolsa Helio-3 #" + (idx + 1)) : ("Veta de Cristales #" + (idx + 1));
     var tagEl = addTag(labelName.toUpperCase() + "<small>[E] EXTRAER MINERAL</small>", "hz", grp, 3.0, null);
@@ -1038,13 +1042,15 @@
         for (var j = 0; j < used.length; j++) {
           if (Math.hypot(x - used[j].x, z - used[j].y) < 22) { ok = false; break; }
         }
+        if (ok && ctx.libre && !ctx.libre(x, z)) ok = false;
         if (ok) { used.push(new THREE.Vector2(x, z)); return groundPos(ctx.terrainY, ctx.planet, x, z, 2); }
       }
       return groundPos(ctx.terrainY, ctx.planet, minR, 0, 2);
     }
 
     // 2 vetas / bolsas de gas + 1 sonda + 1 Monolito del Horizonte
-    session.nodes.push(createCrystalNode(ctx.planet, pickSpot(28, 58), 0, ctx.addTag));
+    var fijo = ctx.libre && window.GlieseTrozo ? window.GlieseTrozo.CRISTAL : null;
+    session.nodes.push(createCrystalNode(ctx.planet, fijo ? groundPos(ctx.terrainY, ctx.planet, fijo.x, fijo.z, 0) : pickSpot(28, 58), 0, ctx.addTag));
     session.nodes.push(createCrystalNode(ctx.planet, pickSpot(48, 86), 1, ctx.addTag));
     session.nodes.push(createProbeNode(ctx.planet, pickSpot(34, 68), ctx.addTag));
 

@@ -186,7 +186,7 @@
     if (!p) { showToast("No se encontró el planeta: " + planetName); return; }
     var targetScale = mode === "surface" ? "surface" : "system";
     if (!uni.isOpen()) {
-      uni.open({ galaxyId: p.galaxyId, systemId: p.systemId, planetId: p.id, scale: targetScale, pilotMode: true });
+      uni.open({ planet: p.id, scale: targetScale, pilotMode: true });
     } else {
       uni.jumpToPlanet(p.name, mode || "orbit");
     }

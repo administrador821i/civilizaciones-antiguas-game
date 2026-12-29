@@ -1,0 +1,79 @@
+{
+  "sol": {
+    "archivo": "assets/planetas_draco/sol.glb",
+    "radioOriginal": 3.60001,
+    "bytesOriginal": 808912,
+    "bytesDraco": 80088,
+    "ahorroPorcentaje": 90.1
+  },
+  "mercurio": {
+    "archivo": "assets/planetas_draco/mercurio.glb",
+    "radioOriginal": 0.38,
+    "bytesOriginal": 648204,
+    "bytesDraco": 50608,
+    "ahorroPorcentaje": 92.2
+  },
+  "venus": {
+    "archivo": "assets/planetas_draco/venus.glb",
+    "radioOriginal": 0.95,
+    "bytesOriginal": 679304,
+    "bytesDraco": 53568,
+    "ahorroPorcentaje": 92.1
+  },
+  "tierra": {
+    "archivo": "assets/planetas_draco/tierra.glb",
+    "radioOriginal": 1.0,
+    "bytesOriginal": 1016836,
+    "bytesDraco": 204660,
+    "ahorroPorcentaje": 79.9
+  },
+  "luna": {
+    "archivo": "assets/planetas_draco/luna.glb",
+    "radioOriginal": 0.27,
+    "bytesOriginal": 522408,
+    "bytesDraco": 37328,
+    "ahorroPorcentaje": 92.9
+  },
+  "marte": {
+    "archivo": "assets/planetas_draco/marte.glb",
+    "radioOriginal": 0.53,
+    "bytesOriginal": 664064,
+    "bytesDraco": 55876,
+    "ahorroPorcentaje": 91.6
+  },
+  "jupiter": {
+    "archivo": "assets/planetas_draco/jupiter.glb",
+    "radioOriginal": 3.20001,
+    "bytesOriginal": 750464,
+    "bytesDraco": 67272,
+    "ahorroPorcentaje": 91.0
+  },
+  "saturno": {
+    "archivo": "assets/planetas_draco/saturno.glb",
+    "radioOriginal": 2.70001,
+    "bytesOriginal": 567912,
+    "bytesDraco": 49544,
+    "ahorroPorcentaje": 91.3
+  },
+  "urano": {
+    "archivo": "assets/planetas_draco/urano.glb",
+    "radioOriginal": 1.7,
+    "bytesOriginal": 385084,
+    "bytesDraco": 46680,
+    "ahorroPorcentaje": 87.9
+  },
+  "neptuno": {
+    "archivo": "assets/planetas_draco/neptuno.glb",
+    "radioOriginal": 1.65,
+    "bytesOriginal": 630680,
+    "bytesDraco": 51880,
+    "ahorroPorcentaje": 91.8
+  },
+  "pluton": {
+    "archivo": "assets/planetas_draco/pluton.glb",
+    "radioOriginal": 0.25,
+    "bytesOriginal": 621492,
+    "bytesDraco": 48368,
+    "ahorroPorcentaje": 92.2
+  }
+}

@@ -17,9 +17,9 @@
     inca:     { x: -13.5, z: 27.5, yaw: 0.35 },
     babylon:  { x: 15.0, z: 54.0, yaw: -0.4 },
     rome:     { x: 18.0, z: 48.0, yaw: -0.5 },
-    greece:   { x: 16.0, z: 40.0, yaw: -0.4 },
-    aztec:    { x: 16.0, z: 46.0, yaw: -0.35 },
-    maya:     { x: 16.0, z: 42.0, yaw: -0.35 },
+    athens:       { x: 16.0, z: 40.0, yaw: -0.4 },
+    tenochtitlan: { x: 16.0, z: 46.0, yaw: -0.35 },
+    chichen:      { x: 16.0, z: 42.0, yaw: -0.35 },
     angkor:   { x: 15.0, z: 56.0, yaw: -0.4 },
     changan:  { x: 16.0, z: 46.0, yaw: -0.35 },
     petra:    { x: 15.5, z: 44.0, yaw: -0.35 }

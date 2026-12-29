@@ -19,9 +19,9 @@
     inca:     { lat: -13.1631,lng: -72.5450,alt: 2430, range: 950,   tilt: 58, heading: 18,  zoom2d: 16, zoom3d: 16, realLabel: "HOY · Santuario de Machu Picchu y Huayna Picchu (Andes)" },
     babylon:  { lat: 32.5422, lng: 44.4210, alt: 30,   range: 1600,  tilt: 54, heading: 35,  zoom2d: 15, zoom3d: 15, realLabel: "HOY · Ruinas de la Antigua Babilonia junto al Éufrates" },
     rome:     { lat: 41.8902, lng: 12.4922, alt: 25,   range: 1100,  tilt: 56, heading: 310, zoom2d: 16, zoom3d: 16, realLabel: "HOY · Coliseo y Foro Romano en Roma" },
-    greece:   { lat: 37.9715, lng: 23.7267, alt: 150,  range: 850,   tilt: 56, heading: 40,  zoom2d: 17, zoom3d: 17, realLabel: "HOY · Acrópolis y Partenón de Atenas" },
-    aztec:    { lat: 19.4350, lng: -99.1313,alt: 2240, range: 1200,  tilt: 55, heading: 10,  zoom2d: 16, zoom3d: 16, realLabel: "HOY · Zócalo y Templo Mayor en Ciudad de México" },
-    maya:     { lat: 20.6830, lng: -88.5686,alt: 25,   range: 1000,  tilt: 56, heading: 335, zoom2d: 16, zoom3d: 16, realLabel: "HOY · Chichén Itzá y Pirámide de Kukulkán (Yucatán)" },
+    athens:       { lat: 37.9715, lng: 23.7267, alt: 150,  range: 850,   tilt: 56, heading: 40,  zoom2d: 17, zoom3d: 17, realLabel: "HOY · Acrópolis y Partenón de Atenas" },
+    tenochtitlan: { lat: 19.4350, lng: -99.1313,alt: 2240, range: 1200,  tilt: 55, heading: 10,  zoom2d: 16, zoom3d: 16, realLabel: "HOY · Zócalo y Templo Mayor en Ciudad de México" },
+    chichen:      { lat: 20.6830, lng: -88.5686,alt: 25,   range: 1000,  tilt: 56, heading: 335, zoom2d: 16, zoom3d: 16, realLabel: "HOY · Chichén Itzá y Pirámide de Kukulkán (Yucatán)" },
     angkor:   { lat: 13.4125, lng: 103.8670,alt: 65,   range: 1500,  tilt: 55, heading: 90,  zoom2d: 15, zoom3d: 15, realLabel: "HOY · Complejo de Angkor Wat en Camboya" },
     changan:  { lat: 34.2198, lng: 108.9642,alt: 400,  range: 1400,  tilt: 55, heading: 0,   zoom2d: 16, zoom3d: 16, realLabel: "HOY · Xi'an y Gran Pagoda del Ganso Salvaje (China)" },
     petra:    { lat: 30.3222, lng: 35.4516, alt: 900,  range: 900,   tilt: 57, heading: 270, zoom2d: 16, zoom3d: 16, realLabel: "HOY · Cañón del Siq y Al-Khazneh en Petra (Jordania)" }
@@ -135,6 +135,7 @@
       "#gm3d-sat-tiles,#gm3d-sat-labels{position:absolute;left:0;top:0;pointer-events:none;}",
       ".gm3d-tile{position:absolute;width:256px;height:256px;image-rendering:auto;pointer-events:none;opacity:0;transition:opacity .22s ease;background:#0a1626;}",
       ".gm3d-tile.loaded{opacity:1;}",
+      "#gm3d-sat-labels .gm3d-tile{background:none;}",
       "#gm3d-sat-horizon{position:absolute;inset:0 0 auto 0;height:26%;pointer-events:none;background:linear-gradient(180deg,rgba(12,32,62,0.92) 0%,rgba(28,68,118,0.42) 55%,rgba(28,68,118,0) 100%);opacity:0;transition:opacity .4s;}",
       "#gm3d-sat-viewport.is-3d #gm3d-sat-horizon{opacity:1;}",
 
@@ -590,6 +591,7 @@
       for (var i = 0; i < keys.length; i++) {
         if (!needed[keys[i]]) {
           var el = cache[keys[i]];
+          if (el) el.removeAttribute("src"); // cancela la descarga: un vuelo largo encolaba miles de teselas
           if (el && el.parentNode) el.parentNode.removeChild(el);
           delete cache[keys[i]];
         }

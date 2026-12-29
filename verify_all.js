@@ -4,6 +4,7 @@
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
+const { execFileSync } = require("child_process");
 
 const ROOT_DIR = __dirname;
 const HTML_PAGES = [
@@ -30,7 +31,9 @@ function listFilesRecursive(dir, extFilter) {
 
 function checkSyntax(label, code) {
   try {
-    new vm.Script(code, { filename: label });
+    if (/^(import|export) /m.test(code)) { // módulo ES: vm.Script solo entiende scripts clásicos
+      execFileSync(process.execPath, ["--check", path.join(ROOT_DIR, label)], { stdio: "pipe" });
+    } else new vm.Script(code, { filename: label });
     console.log("[OK] Sintaxis:", label, "(" + code.split("\n").length + " lineas)");
   } catch (err) {
     errors.push("Error de sintaxis en " + label + ": " + err.message);
