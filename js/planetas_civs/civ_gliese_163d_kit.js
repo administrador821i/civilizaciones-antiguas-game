@@ -49,10 +49,10 @@
     ave:   { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: VEL_AVE, vista: VISTA.ave, bandadas: 2, por: 10, radio: 42, aire: true },
     // fauna de la lámina «Xenobiología y fauna»: sin esqueleto, sin clip; se mueve por código (ver montar) y va instanciada
     kryo:  { glb: "gliesfauna_kryo_estrider", lod: "gliesfauna_kryo_estrider_lod1", clip: null, vel: 0.9, vista: VISTA.fauna, manadas: 1, por: 2, radio: 9 },
-    deslizador: { glb: "gliesfauna_deslizador_ventisca", lod: "gliesfauna_deslizador_ventisca_lod1", clip: null, vel: 1.4, vista: VISTA.fauna, manadas: 1, por: 3, radio: 12 },
+    deslizador: { glb: "gliesfauna_deslizador_ventisca", lod: "gliesfauna_deslizador_ventisca_lod1", clip: null, vel: 1.4, vista: VISTA.fauna, manadas: 1, por: 3, radio: 12, flota: 2.4 },
     taladrador: { glb: "gliesfauna_taladrador_subterraneo", lod: "gliesfauna_taladrador_subterraneo_lod1", clip: null, vel: 0.5, vista: VISTA.fauna, manadas: 1, por: 2, radio: 5 },
     tripodo: { glb: "gliesfauna_tripodopodo_escarcha", lod: "gliesfauna_tripodopodo_escarcha_lod1", clip: null, vel: 0.7, vista: VISTA.fauna, manadas: 1, por: 3, radio: 6 },
-    cryo:  { glb: "gliesfauna_cryo_sifido", lod: "gliesfauna_cryo_sifido_lod1", clip: null, vel: 1.0, vista: VISTA.fauna, manadas: 1, por: 3, radio: 6 }
+    cryo:  { glb: "gliesfauna_cryo_sifido", lod: "gliesfauna_cryo_sifido_lod1", clip: null, vel: 1.0, vista: VISTA.fauna, manadas: 1, por: 3, radio: 6, flota: 2.2 }
   };
   var SIN_PASO = /^(plataforma|oruga|ascensor|torre_ventilacion|estacion_orugas)$/;
 
@@ -434,7 +434,7 @@
         var r = ESPECIES[k].radio, por = ESPECIES[k].por, grupoF = { r: r, actores: [] }; manadas.push(grupoF); // registrada para acercarManadas
         for (var j = 0; j < por; j++) {
           var rad = r * (0.6 + 0.2 * (j % 2));
-          especies[k].push({ esp: k, cx: cx, cz: cz, r: rad, theta: j / por * Math.PI * 2, omega: (ESPECIES[k].vel / rad) * (j % 2 === 0 ? 1 : -1), alt: 0 });
+          especies[k].push({ esp: k, cx: cx, cz: cz, r: rad, theta: j / por * Math.PI * 2, omega: (ESPECIES[k].vel / rad) * (j % 2 === 0 ? 1 : -1), alt: ESPECIES[k].flota || 0 });
           grupoF.actores.push(especies[k][especies[k].length - 1]);
         }
       });
@@ -648,7 +648,8 @@
         var sg = a.omega >= 0 ? 1 : -1;
         a.x = a.cx + Math.cos(a.theta) * a.r;
         a.z = a.cz + Math.sin(a.theta) * a.r;
-        a.y = altura(a.x, a.z);
+        // especies que flotan (alt > 0): suben sobre el suelo con un balanceo suave
+        a.y = altura(a.x, a.z) + (a.alt ? a.alt + Math.sin(t * 0.9 + a.theta) * 0.3 : 0);
         a.yaw = Math.atan2(-Math.sin(a.theta) * sg, Math.cos(a.theta) * sg);
       }
   
