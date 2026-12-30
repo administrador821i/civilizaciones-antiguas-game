@@ -71,7 +71,7 @@ roca = poner(roca_acropolis(), "1_roca", "Roca_Acropolis", mat=mat_roca("roca_ca
 arbol_roca = BVHTree.FromPolygons([v.co for v in roca.data.vertices], [p.vertices for p in roca.data.polygons])
 
 ax = np.concatenate([-np.geomspace(4200, 60, 90), np.linspace(-55, 55, 30), np.geomspace(60, 4200, 90)]); X, Y = np.meshgrid(ax, ax, indexing="ij"); R = np.hypot(X, Y)
-Z = -31 + c.ruido((X, Y, X * 0), 380, 4, 21) * 7 * np.clip(R / 400, .15, 1) + np.clip((R - 1300) / 2300, 0, 1) ** 1.3 * (250 + 190 * c.ruido((X, Y, X * 0), 1500, 5, 22)) * np.clip(1.15 + np.cos(np.arctan2(Y, X) - .3), .1, 2)
+Z = -31 + c.ruido((X, Y, X * 0), 380, 4, 21) * 7 * np.clip(R / 400, .15, 1) + np.clip((R - 1300) / 2300, 0, 1) ** 1.3 * (60 + 45 * c.ruido((X, Y, X * 0), 1500, 5, 22)) * np.clip(1.15 + np.cos(np.arctan2(Y, X) - .3), .1, 2)
 n = len(ax); idx = np.arange(n * n).reshape(n, n); fs = np.stack([idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]], -1).reshape(-1, 4)
 valle = poner(c.malla("valle", np.stack([X, Y, Z], -1).reshape(-1, 3), fs), "1_roca", "Valle", mat=mat_roca("tierra_valle", "a9a585", "b5a672", "5f6b38", .021, 14))
 arbol_valle = BVHTree.FromPolygons([v.co for v in valle.data.vertices], [p.vertices for p in valle.data.polygons])
@@ -235,7 +235,7 @@ for s in (-1, 1):
 
 # ---------- 3. Vegetación ----------
 V = "3_vegetacion"
-olivo = c.planta("jacaranda_tree", None, 5.6, hoja="8c9a68"); mata = c.planta("shrub_02", (.5, .6, .8), 1.1, 0); mata2 = c.planta("shrub_02", (.48, .5, .9), 1.5, 1)
+olivo = c.planta("island_tree_02", None, 5.6); mata = c.planta("shrub_02", (.5, .6, .8), 1.1, 0); mata2 = c.planta("shrub_02", (.48, .5, .9), 1.5, 1)  # shortcut: island_tree_02 CC0 en lugar de olivo real (Poly Haven no tiene olivo); mata = c.planta("shrub_02", (.5, .6, .8), 1.1, 0); mata2 = c.planta("shrub_02", (.48, .5, .9), 1.5, 1)
 hierbas = []
 for i, (x, y) in enumerate((("8f8a4c", "b9a765"), ("6f7a3c", "a09a55"), ("c2ae72", "a89455"))):
     o = poner(c.mata_hierba(i), V, "mata"); o.data.materials.append(c.hoja_mat(f"hierba{i}", x, y)); hierbas.append(c.proto([o], f"hierba{i}"))
