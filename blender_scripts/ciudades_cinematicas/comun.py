@@ -587,4 +587,4 @@ def render(cam, paso, salida, ancho=960, muestras=64, exposicion=0., neutro=None
         if o.get("solo_base") and paso >= 1:
             o.hide_render = True
     bpy.data.objects["Sol_neutro"].hide_render = paso >= 6
-    r.filepath = os.path.abspath(salida); bpy.ops.render.render(write_still=True)
+    r.filepath = os.path.abspath(salida); os.makedirs(os.path.dirname(r.filepath), exist_ok=True); bpy.ops.render.render(write_still=True)
