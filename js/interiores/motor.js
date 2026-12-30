@@ -292,7 +292,7 @@
       var esperar = Object.keys(texturas).length > pendiente || obra.espera ? cargado : Promise.resolve();
       var luces = [];
       for (var i = 0; i < LUCES; i++) { var l = new THREE.PointLight(0xffc690, 0, 16, 1.6); escena.add(l); luces.push(l); }
-      return Promise.race([esperar, new Promise(function (r) { setTimeout(r, 20000); })]).then(function () { return obra.espera; }).then(function () {
+      return Promise.race([Promise.all([esperar, obra.espera]), new Promise(function (r) { setTimeout(r, 20000); })]).then(function () {
         var rail = trazar(def.puntos), render = API.renderer;
         d = {
           def: def, obra: obra, escena: escena, rail: rail, s: 0, meta: null, vel: 0, fase: 0, luces: luces, ficha: -1, mirarSolo: true,
