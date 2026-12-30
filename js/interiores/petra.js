@@ -31,7 +31,7 @@
 
   /* ---------- Teatro nabateo: gradas en semicírculo, orquesta y escena ---------- */
   function teatro(k) {
-    var T = k.THREE, v3 = k.v3, escena = k.escena, API = k.API;
+    var T = k.THREE, v3 = k.v3, escena = k.escena;
     var R0 = 9, DH = 0.42, DT = 0.9, NF = 36, SEG = 28, RMAX = R0 + NF * DT; // orquesta de 9 m; 36 gradas de 42 cm y 90 cm de huella
     var alzada = function (j) { return DH * (j + 1); };
     var P = function (r, y, f) { return v3(r * Math.sin(f), y, -r * Math.cos(f)); }; // f = 0 mira al fondo de la cavea
@@ -87,8 +87,6 @@
     var dir = new T.Vector3().setFromSphericalCoords(1, 52 * Math.PI / 180, 30 * Math.PI / 180), u = cielo.material.uniforms;
     u.turbidity.value = 3; u.rayleigh.value = 1.2; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.8;
     u.sunPosition.value.copy(dir).multiplyScalar(400000);
-    var solo = new T.Scene(); solo.add(cielo);
-    var env = API.pmrem.fromScene(solo, 0, 1, 10000);
     escena.add(cielo);
     var sol = new T.DirectionalLight(0xfff1d8, 2.9);
     sol.position.copy(dir).multiplyScalar(120);
@@ -97,7 +95,6 @@
 
     return {
       lamparas: [], llamas: [], exposicion: 0.9,
-      cerrar: function () { env.dispose(); },
       tick: function (dt, t, cam) { cielo.position.copy(cam.position); }
     };
   }
@@ -106,7 +103,7 @@
   window.Interiores.registrar({
     id: "khazneh", civ: "petra", nombre: "Al-Khazneh", monumentos: ["El Tesoro (Al-Khazneh) Intacto", "Cámara Real Interior"], paso: 2.2, construir: khazneh,
     puntos: [
-      { p: [0, 0, 7.6], mira: [0, 3.5, -6], nombre: "La puerta de la fachada", texto: "La fachada, de la roca rosa, tiene frontón partido, columnas corintias y el tholos con su urna. Los nabateos la cortaron de arriba abajo, sin levantar piedras. Se entra por una puerta a nivel del suelo." },
+      { p: [0, 0, 7.6], mira: [0, 3.5, -6], nombre: "La puerta de la fachada", texto: "Esta puerta se abre en la fachada de roca rosa, a nivel del suelo. Por fuera hay frontón partido, columnas corintias y el tholos con su urna, todo cortado de arriba abajo en la roca. Desde aquí solo se ve el interior." },
       { p: [0, 0, 4.2], mira: [0, 4, -6], nombre: "La sala de entrada", texto: "Una sala cuadrada tallada en la misma roca que la fachada. Los muros son lisos: el trabajo se concentró en la parte exterior." },
       { p: [0, 0, -1], mira: [0, 3, -6] },
       { p: [0, 0, -5.2], mira: [0, 4.5, -11], nombre: "La cámara del fondo", texto: "Un espacio menor al que se pasa por un vano. Los arqueólogos piensan que fue una cámara funeraria o de culto. La urna de arriba dio pie a la leyenda de un tesoro." },
