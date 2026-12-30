@@ -333,6 +333,7 @@
    *      construir() (monta la superficie y devuelve { mundo, nave, raiz }), orbita() }
    */
   function iniciar(c) {
+    if (c.id === "gliese-667-c-c") return window.VueloContinuo.iniciar(c); // bajada continua con mapa aéreo (js/vuelo_continuo.js)
     var THREE = c.THREE, P = PLANETAS[c.id], S = c.state, dom = c.dom, cam = c.camera, W = null, nave = null, raiz = null, humo = null;
     var fase = "cruce", t = 0, p = 0, cuadro = 0, v = 0, vel = new THREE.Vector3(), pos = new THREE.Vector3(P.llegada.x, P.llegada.y, P.llegada.z), giro = 0, yaw = P.llegada.yaw, inc = P.llegada.pitch, guino = 0;
     var tf = 0, velo = 0, fundido = 0, camP = new THREE.Vector3(), mira = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), eu = new THREE.Euler(0, 0, 0, "YXZ"), normal = new THREE.Vector3(0, 1, 0), rota = false, humea = 0, cartel = null, avisado = 0, mandos = 0, primera = true;
