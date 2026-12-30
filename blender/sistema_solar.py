@@ -424,6 +424,11 @@ r.resolution_x, r.resolution_y = 1280, 720
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
 
+# Los empties (Eje_, Orbita_, cámara, cinturón) dibujan cruces de ejes en el visor: se ocultan.
+# Siguen en la jerarquía, así que el giro y las posiciones no cambian (comprobado fotograma a fotograma).
+for o in bpy.data.objects:
+    if o.type == "EMPTY":
+        o.hide_viewport = o.hide_render = True
 bpy.ops.file.pack_all()  # texturas dentro del .blend para que se abra en cualquier equipo
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "sistema_solar.blend"))
 print("BLEND", os.path.join(OUT, "sistema_solar.blend"))

@@ -1,4 +1,4 @@
-/* ===== MUNDOS: Campaña Espacial Unificada (Acto IV: 45 Mundos Habitables · Acto V: Zeta Reticuli y Galaxias) sobre window.GameUniverse ===== */
+/* ===== MUNDOS: Campaña Espacial Unificada (Acto IV: 45 Mundos Habitables · Acto V: Grupo Local de 6 Galaxias) sobre window.GameUniverse ===== */
 (function () {
   "use strict";
 
@@ -86,6 +86,7 @@
     landedPlanets: {},
     visitedGalaxies: { milkyway: true },
     endingChoice: null,
+    // zetaExplored y zetaArchiveScanned: claves guardadas con nombre heredado; no renombrar (se perdería el progreso)
     zetaExplored: false,
     zetaArchiveScanned: false
   };
@@ -194,13 +195,10 @@
       dom.briefBtn = document.getElementById("mp-brief-btn");
 
       dom.warpObj.addEventListener("click", function () {
-        var st = UNI.getCurrentState();
-        if (st.systemId === "zeta-reticuli" && !state.zetaArchiveScanned) {
-          showZetaArchiveModal(); return;
-        }
         var m = getActiveMission();
         if (m) UNI.jumpToPlanet(m.planet, "orbit");
-        else UNI.jumpToSystem("zeta-reticuli");
+        else if (UNI.getCurrentState().scale === "localgroup") showGalacticArchiveModal();
+        else UNI.setScale("localgroup");
       });
       dom.scanBtn.addEventListener("click", handleScanObjective);
       dom.briefBtn.addEventListener("click", function () {
@@ -256,12 +254,12 @@
     var cur = UNI.getCurrentState();
     var m = getActiveMission();
 
-    if (cur.systemId === "zeta-reticuli" || cur.scale === "localgroup") {
-      dom.badge.textContent = state.zetaArchiveScanned ? "ACTO V ✔" : "ACTO V · ZETA";
+    if (cur.scale === "localgroup") {
+      dom.badge.textContent = state.zetaArchiveScanned ? "ACTO V ✔" : "ACTO V · GALAXIAS";
       dom.txt.innerHTML = state.zetaArchiveScanned
         ? "<b>Archivo Galáctico registrado.</b> Explora las 6 galaxias."
-        : "<b>Zeta Reticuli / Grupo Local:</b> Registra el Archivo Galáctico.";
-      dom.scanBtn.textContent = state.zetaArchiveScanned ? "✨ Ver Archivo" : "📡 Registrar Zeta";
+        : "<b>Grupo Local:</b> Registra el Archivo Galáctico.";
+      dom.scanBtn.textContent = state.zetaArchiveScanned ? "✨ Ver Archivo" : "📡 Registrar Archivo";
       dom.scanBtn.disabled = false;
       return;
     }
@@ -320,8 +318,8 @@
 
   function handleScanObjective() {
     var cur = UNI.getCurrentState();
-    if (cur.systemId === "zeta-reticuli" || cur.scale === "localgroup") {
-      showZetaArchiveModal(); return;
+    if (cur.scale === "localgroup") {
+      showGalacticArchiveModal(); return;
     }
     var m = getActiveMission();
     if (!m) { showCosmicEndingModal(); return; }
@@ -378,7 +376,7 @@
       '  <h2 style="color:#f4c454;">' + (isOpen ? "🌅 Final A: El Faro Abierto" : "🛡️ Final B: El Santuario Sellado") + '</h2>',
       '  <p>' + (isOpen ? "Elena Valdés abre el Archivo del Primer y Segundo Horizonte para toda la humanidad." : "Elena Valdés sella el portal bajo el resguardo de los sabios antiguos.") + '</p>',
       '  <div class="mp-modal-foot" style="justify-content:center;">',
-      '    <button type="button" class="mp-btn-gold" id="mp-e-zeta">✨ Ir al Acto V: Zeta Reticuli y 6 Galaxias</button>',
+      '    <button type="button" class="mp-btn-gold" id="mp-e-galaxias">🌀 Ir al Acto V: Las 6 Galaxias</button>',
       '    <button type="button" class="mp-btn-sec" id="mp-e-binary">☀️ Visitar Kepler-47 c (2 Soles)</button>',
       '    <button type="button" class="mp-btn-sec" id="mp-e-triple">✦✦✦ Visitar Gliese 667 C c (3 Soles)</button>',
       '    <button type="button" class="mp-btn-sec" id="mp-e-stay">🌌 Seguir pilotando</button>',
@@ -386,22 +384,22 @@
       '  </div>',
       '</div>'
     ].join(""));
-    document.getElementById("mp-e-zeta").addEventListener("click", function () { closeModal(); UNI.jumpToSystem("zeta-reticuli"); });
+    document.getElementById("mp-e-galaxias").addEventListener("click", function () { closeModal(); UNI.setScale("localgroup"); });
     document.getElementById("mp-e-binary").addEventListener("click", function () { closeModal(); UNI.jumpToPlanet("Kepler-47 c", "surface"); });
     document.getElementById("mp-e-triple").addEventListener("click", function () { closeModal(); UNI.jumpToPlanet("Gliese 667 C c", "surface"); });
     document.getElementById("mp-e-stay").addEventListener("click", closeModal);
     document.getElementById("mp-e-earth").addEventListener("click", function () { closeModal(); UNI.close(); });
   }
 
-  function showZetaArchiveModal() {
+  function showGalacticArchiveModal() {
     playSfx("relic");
     state.zetaExplored = true;
     state.zetaArchiveScanned = true;
     saveState(); updateMissionBar();
     showModalHtml([
-      '<div class="mp-modal-kicker">Acto V · Epílogo Galáctico · Zeta Reticuli y Grupo Local</div>',
+      '<div class="mp-modal-kicker">Acto V · Epílogo Galáctico · Grupo Local</div>',
       '<h2>✨ Archivo Galáctico Registrado</h2>',
-      '<p>Has cartografiado el sistema binario <b>Zeta Reticuli</b>, la <b>Vía Láctea</b> y el <b>Grupo Local de 6 Galaxias</b> (Andrómeda M31, Triángulo M33, Nubes de Magallanes y Enana de Sagitario).</p>',
+      '<p>Has cartografiado la <b>Vía Láctea</b> y el <b>Grupo Local de 6 Galaxias</b> (Andrómeda M31, Triángulo M33, Nubes de Magallanes y Enana de Sagitario).</p>',
       '<div class="mp-modal-foot">',
       '  <button type="button" class="mp-btn-gold" id="mp-z-lg">🌀 Pilotar entre las 6 Galaxias</button>',
       '  <button type="button" class="mp-btn-sec" id="mp-z-ok">Seguir explorando</button>',
@@ -418,7 +416,7 @@
       state.visitedGalaxies[st.galaxyId] = true; saveState();
       showToast("🌀 Galaxia cartografiada: " + st.galaxyName + " (" + countMap(state.visitedGalaxies) + "/6)");
     }
-    if (st.systemId === "zeta-reticuli" && !state.zetaExplored) {
+    if (st.scale === "localgroup" && !state.zetaExplored) {
       state.zetaExplored = true; saveState();
     }
     if (st.planetName && !state.visitedPlanets[st.planetName]) {
@@ -444,11 +442,6 @@
     updateMissionBar();
   }
 
-  function openZeta() {
-    UNI.open({ systemId: "zeta-reticuli", scale: "system", pilotMode: true });
-    updateMissionBar();
-  }
-
   function openLocalGroup() {
     UNI.open({ galaxyId: "milkyway", scale: "localgroup", pilotMode: true });
     updateMissionBar();
@@ -456,7 +449,6 @@
 
   window.GameWorlds = {
     open: openPortal,
-    openZeta: openZeta,
     openLocalGroup: openLocalGroup,
     close: function () { closeModal(); UNI.close(); },
     isOpen: function () { return UNI.isOpen(); },

@@ -48,8 +48,6 @@ def main():
     print("--------------------------------------------------------------------")
     print(f"  Portal Unificado:      {base_url}/index.html")
     print(f"  Tierra Civilizaciones: {base_url}/Tierra-Civilizaciones-Antiguas-3D.html")
-    print(f"  Mundos Habitables:     {base_url}/Mundos-Habitables.html")
-    print(f"  Zeta Reticuli 3D:      {base_url}/Zeta-Reticuli-3D.html")
     print("====================================================================")
     print("  No cierres esta ventana mientras juegas (Ctrl+C para detener).")
     print()

@@ -41,7 +41,7 @@
     // Modos de la nave: "parked" | "launching" | "flying"
     flightMode: "parked",
     launchTime: 0,
-    launchTarget: "mundos", // "mundos" | "zeta"
+    launchTarget: "mundos", // "mundos" | "localgroup"
     shipPos: new THREE.Vector3(),
     shipYaw: 0,
     shipPitch: 0,
@@ -537,10 +537,6 @@
       '      <b>🪐 Despegar a Mundos Habitables (45)</b>',
       '      <span>Despegue cinematográfico + salto hiperespacial al Acto IV (Próxima Centauri b, TRAPPIST-1 e, K2-18 b, Kepler-442 b).</span>',
       '    </button>',
-      '    <button type="button" class="nave-dest" id="nave-go-zeta">',
-      '      <b>✨ Despegar a Zeta Reticuli y 6 Galaxias</b>',
-      '      <span>Salto estelar a Zeta Reticuli, Vía Láctea, Andrómeda, Triángulo y Nubes de Magallanes con pilotaje libre.</span>',
-      '    </button>',
       '    <button type="button" class="nave-dest" id="nave-go-galaxies">',
       '      <b>🌀 Pilotar entre Galaxias (Grupo Local)</b>',
       '      <span>Salto intergaláctico directo para pilotar «Horizonte-I» entre las 6 galaxias y 51 sistemas solares del Universo 3D.</span>',
@@ -577,7 +573,6 @@
       '<div class="nave-flight-bar" id="nave-flight-bar">',
       '  <span class="nave-flight-hint"><b>WASD</b> volar · <b>Espacio/Q</b> subir/bajar · <b>Shift</b> Turbo · Sube a <b>140 m</b> para salir al espacio</span>',
       '  <button type="button" class="nave-fbtn gold" id="nave-hud-mundos">🪐 Salto a Mundos Habitables</button>',
-      '  <button type="button" class="nave-fbtn" id="nave-hud-zeta">✨ Salto a Zeta Reticuli</button>',
       '  <button type="button" class="nave-fbtn" id="nave-hud-land">🛬 Aterrizar y Bajar [F]</button>',
       '</div>'
     ].join("");
@@ -639,10 +634,6 @@
       closeFlightComputer();
       startCinematicLaunch("mundos");
     });
-    document.getElementById("nave-go-zeta").addEventListener("click", function () {
-      closeFlightComputer();
-      startCinematicLaunch("zeta");
-    });
     document.getElementById("nave-go-galaxies").addEventListener("click", function () {
       closeFlightComputer();
       startCinematicLaunch("localgroup");
@@ -653,7 +644,6 @@
     });
 
     document.getElementById("nave-hud-mundos").addEventListener("click", function () { triggerWarpToSpace("mundos"); });
-    document.getElementById("nave-hud-zeta").addEventListener("click", function () { triggerWarpToSpace("zeta"); });
     document.getElementById("nave-hud-land").addEventListener("click", landShipAndExit);
 
     // Atajos en vuelo: F / Esc para aterrizar, H para salto hiperespacial, Esc cierra modal
@@ -764,9 +754,7 @@
     dom.launchTitle.textContent = "IGNICIÓN · HORIZONTE-I";
     dom.launchSub.textContent = targetSpace === "localgroup"
       ? "Rumbo: Grupo Local de 6 Galaxias (Salto Intergaláctico)"
-      : (targetSpace === "zeta"
-        ? "Rumbo: Sistema Binario Zeta Reticuli y Vía Láctea"
-        : "Rumbo: Universo Unificado · 45 Mundos Habitables");
+      : "Rumbo: Universo Unificado · 45 Mundos Habitables";
 
     if (state.exhaustPts) state.exhaustPts.material.opacity = 0.95;
   }
@@ -825,8 +813,6 @@
         if (window.GameWorlds) {
           if (targetSpace === "localgroup" && typeof window.GameWorlds.openLocalGroup === "function") {
             window.GameWorlds.openLocalGroup();
-          } else if (targetSpace === "zeta" && typeof window.GameWorlds.openZeta === "function") {
-            window.GameWorlds.openZeta();
           } else {
             window.GameWorlds.open();
           }

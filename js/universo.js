@@ -1513,7 +1513,7 @@
   };
 
   var renderer = null, camera = null, scene = null;
-  var composer = null, bloomPass = null, pmremGen = null, envTexSpace = null, envTexUtopia = null;
+  var composer = null, bloomPass = null, pmremGen = null, pmremCielo = null, envTexSpace = null, envTexUtopia = null;
   var worldRoot = null, spaceShip = null, shipDocked = null;
   var vuelo = null; // llegada pilotada (vuelo_planeta.js) en los planetas que la tienen
   var animData = {
@@ -2123,6 +2123,9 @@
 
     envTexSpace = buildProceduralSkyEnvMap(renderer, "space");
     envTexUtopia = buildProceduralSkyEnvMap(renderer, "utopia");
+    try { // la gráfica prepara aquí el desenfoque de los reflejos a 256 px; si no, se para un segundo a mitad de la bajada a Gliese 667 C c
+      pmremCielo = new THREE.PMREMGenerator(renderer); pmremCielo.fromScene(new THREE.Scene()).dispose();
+    } catch (e) { pmremCielo = null; }
     if (envTexSpace) scene.environment = envTexSpace;
 
     // Postprocesado con umbral alto (>1.35) y fuerza sutil para evitar destellos blancos
@@ -2235,7 +2238,8 @@
     });
     if (renderer) { // un planeta puede haber bajado la resolución para ganar fluidez
       var pr = Math.min(window.devicePixelRatio || 1, 1.5);
-      if (renderer.getPixelRatio() !== pr) { renderer.setPixelRatio(pr); if (composer) composer.setPixelRatio(pr); }
+      if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+      if (composer && composer._pixelRatio !== pr) composer.setPixelRatio(pr);
     }
     dom.canvas.style.filter = ""; // un planeta puede haber puesto el suyo (ajustarEscena)
     if (renderer) renderer.toneMappingExposure = 0.88;
@@ -2373,7 +2377,7 @@
       animData.pickables.push(hitS);
       worldRoot.add(marker);
 
-      var keySys = (s.id === "sol" || s.id === "zeta-reticuli" || s.id === "kepler-47" || s.id === "gliese-667-c" || s.id === "proxima-centauri" || s.id === "trappist-1" || s.id === "k2-18" || s.id === "kepler-442" || s.id === "kepler-452" || s.id === "barnard" || s.id === "tau-ceti" || s.id === "epsilon-eridani" || !s.confirmed);
+      var keySys = (s.id === "sol" || s.id === "kepler-47" || s.id === "gliese-667-c" || s.id === "proxima-centauri" || s.id === "trappist-1" || s.id === "k2-18" || s.id === "kepler-442" || s.id === "kepler-452" || s.id === "barnard" || s.id === "tau-ceti" || s.id === "epsilon-eridani" || !s.confirmed);
       if (keySys || s.id === state.systemId) {
         addTag(s.name + '<small>' + fmtDist(s.dist) + ' · ' + s.planets.length + ' plan.</small>', s.id === "sol" ? "gold" : (s.habitableCount > 0 ? "hz" : ""), marker, 2.4, function () {
           warpJump({ systemId: s.id, scale: "system" });
@@ -2398,6 +2402,7 @@
     if (bloomPass) { bloomPass.strength = 0.03; bloomPass.threshold = 1.65; }
     var sys = getSelectedSystem();
     if (window.GlieseTrozo && sys.planets.some(function (p) { return p.id === "gliese-667-c-c"; })) setTimeout(function () { window.GlieseTrozo.precargar(THREE); }, 1200);
+    if (window.Gliese163D && sys.planets.some(function (p) { return p.id === "gliese-163-d" || p.id === "sgr-a-glacies"; })) setTimeout(function () { window.Gliese163D.precargar(THREE); }, 1200);
     var gal = getSelectedGalaxy();
     worldRoot.add(createStarfield(3000, 520, 2400, 1.55));
 
@@ -2449,7 +2454,7 @@
     }
 
     // Cálculo físico coherente con amplia separación orbital para explorar cada planeta sin confusiones
-    var minOrbitR = sys.binaryMode === "black_hole" ? 44 : (sys.binaryMode === "close" ? 36 : (sys.binaryMode === "wide_pair" ? 50 : 26));
+    var minOrbitR = sys.binaryMode === "black_hole" ? 44 : (sys.binaryMode === "close" ? 36 : 26);
     var orbitRadii = [];
     if (sys.id === "sol") {
       orbitRadii = [26, 48, 74, 102, 152, 198, 242, 286];
@@ -2485,27 +2490,6 @@
       var l2 = new THREE.PointLight(s2.lightColor, 2.2, 0, 0); s2.mesh.add(l2);
       closePivot.add(s1.mesh); closePivot.add(s2.mesh);
       animData.pivots.push({ obj: closePivot, speed: 0.45 });
-    } else if (sys.binaryMode === "wide_pair" && stars.length >= 2) {
-      // Binaria amplia simétrica sin planetas internos (Zeta Reticuli ζ¹ & ζ²)
-      var widePivot = new THREE.Group();
-      worldRoot.add(widePivot);
-      var z1 = makeStarBody(stars[0], true);
-      var z2 = makeStarBody(stars[1], true);
-      z1.mesh.position.set(-22, 0, 0); z2.mesh.position.set(22, 0, 0);
-      z1.mesh.add(new THREE.PointLight(z1.lightColor, 3.0, 0, 0));
-      z2.mesh.add(new THREE.PointLight(z2.lightColor, 3.2, 0, 0));
-      widePivot.add(z1.mesh); widePivot.add(z2.mesh);
-      animData.pivots.push({ obj: widePivot, speed: 0.08 });
-
-      if (sys.hasDebrisDisk) {
-        var dN = 2200, dPos = new Float32Array(dN * 3);
-        for (var di = 0; di < dN; di++) {
-          var da = Math.random() * Math.PI * 2, dr = 9 + Math.random() * 14;
-          dPos[di * 3] = Math.cos(da) * dr; dPos[di * 3 + 1] = (Math.random() - 0.5) * 0.9; dPos[di * 3 + 2] = Math.sin(da) * dr;
-        }
-        var dGeo = new THREE.BufferGeometry(); dGeo.setAttribute("position", new THREE.BufferAttribute(dPos, 3));
-        z2.mesh.add(new THREE.Points(dGeo, new THREE.PointsMaterial({ size: 0.42, map: getDotTex(), color: 0xe6cda0, transparent: true, opacity: 0.72, depthWrite: false })));
-      }
     } else {
       // Estrella principal en el centro (0,0,0) con todos sus planetas orbitándola
       var pStar = makeStarBody(stars[0], true);
@@ -2747,6 +2731,19 @@
       };
       animData.pivots.push(pivEntry);
       animData.planetMeshes[p.id] = mesh;
+      // Gliese 163 d: huella de la ciudad (dos anillos) y ascensor como línea fina, para la órbita previa a la llegada
+      var cdd = window.VueloPlaneta && window.VueloPlaneta.PLANETAS[p.id] && window.VueloPlaneta.PLANETAS[p.id].ciudad;
+      if (cdd) {
+        var aC = new THREE.Vector3().fromArray(cdd.a).normalize(), tC = new THREE.Vector3().crossVectors(aC, new THREE.Vector3(0, 0, 1)).normalize(), sC = new THREE.Vector3().crossVectors(aC, tC);
+        var marca = new THREE.Group(), matC = new THREE.LineBasicMaterial({ color: 0x7ef9ff, transparent: true, opacity: 0.85 });
+        [0.5, 1].forEach(function (k) {
+          var pts = [], rC = pr * 0.0325 * k, cen = aC.clone().multiplyScalar(pr * 1.003);
+          for (var j = 0; j <= 40; j++) { var an = j / 40 * Math.PI * 2; pts.push(cen.clone().addScaledVector(tC, Math.cos(an) * rC).addScaledVector(sC, Math.sin(an) * rC)); }
+          marca.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matC));
+        });
+        marca.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([aC.clone().multiplyScalar(pr), aC.clone().multiplyScalar(pr * 1.6)]), matC));
+        mesh.add(marca);
+      }
       animData.planetEntries[p.id] = {
         planet: p,
         pr: pr,
@@ -2882,6 +2879,7 @@
     if (!state.surfNoise) return 0;
     var p = planet || getSelectedPlanet();
     if (p && p.gasGiant) return -8;
+    if (p && (p.id === "gliese-163-d" || p.id === "sgr-a-glacies") && window.Gliese163D) return window.Gliese163D.altura(x, z);
     var d = Math.hypot(x, z);
     if (p && p.id === "proxima-centauri-b") {
       // Canon volcanico serpenteante con paredes estratificadas y picos montanosos hacia la enana roja
@@ -2966,9 +2964,11 @@
     var isSolarpunkUtopia = isGliese;
     var isBioWorld = isGliese || isKepler;
     var isCalidoArido = (p.id === "sgr-a-arenis");
-    var isFullPlanetKit = isBioWorld || isCalidoArido || isProxima;
+    var isFrio = (p.id === "gliese-163-d" || p.id === "sgr-a-glacies") && !!window.Gliese163D;
+    var isFullPlanetKit = isBioWorld || isCalidoArido || isProxima || isFrio;
 
-    var sky = isProxima
+    var sky = isFrio ? { top: 0x0b1d3a, hor: 0xb9cfe0, sun: 0xffd2a8, fog: 0xc4d6e2, hemiSky: 0xdfeeff, hemiGnd: 0x9fb4c4 }
+      : isProxima
       ? { top: 0x1b1212, hor: 0xd0834e, sun: 0xffa65c, fog: 0x8b654a, hemiSky: 0xd99b6a, hemiGnd: 0x261c17 }
       : (isGliese
         ? { top: 0x1d5fa8, hor: 0xf4c892, sun: 0xffbe73, fog: 0xaad6eb, hemiSky: 0xd8f0ff, hemiGnd: 0x3b7a36 }
@@ -3081,7 +3081,8 @@
     }
 
     // Agujero Negro Supermasivo Sagitario A* visible en el cielo de sus mundos!
-    if (sys.binaryMode === "black_hole") {
+    // Glacies de Sagitario A dibuja su propio agujero en el sombreador del cielo (gliese_163d_mundo.js): no duplicar
+    if (sys.binaryMode === "black_hole" && p.id !== "sgr-a-glacies") {
       var skyBH = createBlackHoleGroup(40, true, "Sagitario A* · Horizonte de Sucesos");
       skyBH.position.set(78, 210, -540);
       skyBH.rotation.set(0.28, -0.18, 0.14);
@@ -3254,7 +3255,7 @@
       addTag("HORIZONTE-I EN CRUCERO DE NUBES<small>[ESPACIO/Q] SUMERGIRSE EN CAPAS DE PRESIÓN · [E] ÓRBITA</small>", "gold", shipDocked, 3.8, function () { setScale("system"); });
       state.surfPos.set(0, 4.0, 14);
     } else {
-      var SEG = isGliese ? 2 : 152; // Gliese trae su propio suelo: este queda oculto
+      var SEG = (isGliese || isFrio) ? 2 : 152; // Gliese trae su propio suelo: este queda oculto
       var geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); geo.rotateX(-Math.PI / 2);
       var pa = geo.attributes.position, cols = new Float32Array(pa.count * 3);
       var cOcean = isProxima
@@ -3437,7 +3438,11 @@
       spaceShip.visible = false;
       shipDocked = createSpaceShipMesh(2.2, true);
       var sy = Math.max(0.2, terrainY(0, 0, p));
-      if (isGliese) {
+      if (isFrio) {
+        var nvF = window.Gliese163D.NAVE;
+        shipDocked.position.set(nvF.x, window.Gliese163D.PISTA.y + 1.6, nvF.z);
+        shipDocked.rotation.y = nvF.rot;
+      } else if (isGliese) {
         shipDocked.position.set(-24.0, sy + 1.6, 58.0);
         shipDocked.rotation.y = -0.35;
       } else if (isProxima) {
@@ -3456,7 +3461,10 @@
       }
       worldRoot.add(shipDocked);
       if (!vuelo) addTag("NAVE HORIZONTE-I<small>ACÉRCATE Y PULSA [E] PARA DESPEGAR</small>", "gold", shipDocked, 3.6, function () { setScale("system"); });
-      if (isGliese) {
+      if (isFrio) {
+        var iniF = window.Gliese163D.INICIO;
+        state.surfPos.set(iniF.x, window.Gliese163D.altura(iniF.x, iniF.z) + 1.85, iniF.z);
+      } else if (isGliese) {
         state.surfPos.set(8.0, sy + 2.0, 64.0);
       } else if (isProxima) {
         var pLookX = typeof window.ProximaRiverX === "function" ? window.ProximaRiverX(132) : 0;
@@ -3630,6 +3638,10 @@
         setScale("surface", { silent: true, vuelo: true });
         shipDocked.userData.anillo.visible = false;
         return { mundo: animData.mundo, nave: shipDocked, raiz: worldRoot };
+      },
+      espacio: function () {
+        var m = state.scale === "system" && animData.planetMeshes[planet.id]; if (!m) return null;
+        return { pos: m.getWorldPosition(new THREE.Vector3()), radio: animData.planetEntries[planet.id].pr, nave: spaceShip };
       },
       golpe: function () { playEntryAudio(false, false); },
       orbita: function () { startAtmosphericTakeoff(); }, pisar: function () { notifyState(); }
@@ -4189,7 +4201,8 @@
       var fwd = (keys["w"] || keys["arrowup"] ? 1 : 0) - (keys["s"] || keys["arrowdown"] ? 1 : 0);
       var str = (keys["d"] || keys["arrowright"] ? 1 : 0) - (keys["a"] || keys["arrowleft"] ? 1 : 0);
       var sy = Math.sin(state.surfYaw), cy = Math.cos(state.surfYaw);
-      var scrollFwd = Math.abs(state.surfScrollVel) > 0.15 ? state.surfScrollVel : 0;
+      var andar = !state.surfFlightMode && animData.mundo && animData.mundo.andar; // a pie con piso y paredes reales (andar_mundo.js)
+      var scrollFwd = !andar && Math.abs(state.surfScrollVel) > 0.15 ? state.surfScrollVel : 0;
       if (scrollFwd) {
         state.surfPos.x = Math.max(-265, Math.min(265, state.surfPos.x - sy * scrollFwd * dt));
         state.surfPos.z = Math.max(-265, Math.min(265, state.surfPos.z - cy * scrollFwd * dt));
@@ -4197,7 +4210,7 @@
       }
       var vx = -sy * fwd + cy * str, vz = -cy * fwd - sy * str;
       var vl = Math.hypot(vx, vz) || 1;
-      if (fwd || str) {
+      if (!andar && (fwd || str)) {
         state.surfPos.x = Math.max(-265, Math.min(265, state.surfPos.x + (vx / vl) * sp * dt));
         state.surfPos.z = Math.max(-265, Math.min(265, state.surfPos.z + (vz / vl) * sp * dt));
       }
@@ -4224,6 +4237,8 @@
         }
         dom.telSpd.textContent = "Vuelo Libre · " + Math.round(state.surfPos.y - gyFly) + " m";
       } else {
+        if (andar) dom.telSpd.textContent = andar.paso(state, { ad: fwd, la: str, corre: keys["shift"], salta: keys[" "], mult: gMult }, dt, camera);
+        else {
         var gy = (typeof animData.getWalkHeight === "function")
           ? animData.getWalkHeight(state.surfPos.x, state.surfPos.z, state.surfPos.y)
           : Math.max(0, terrainY(state.surfPos.x, state.surfPos.z, pCur));
@@ -4237,13 +4252,15 @@
         }
         var ty = state.surfPos.y + 1.85;
         camera.position.set(state.surfPos.x, camera.position.y + (ty - camera.position.y) * Math.min(1, dt * 12), state.surfPos.z);
+        dom.telSpd.textContent = (fwd || str) ? (keys["shift"] ? "16 m/s" : "7 m/s") : "A pie";
+        }
         if (typeof animData.getNearbyPortal === "function") {
           var nearP = animData.getNearbyPortal(state.surfPos.x, state.surfPos.y, state.surfPos.z);
           if (nearP) {
             state.nearbyAction = {
               type: "gameplay",
               text: nearP.label,
-              btn: "🏛️ Entrar [E]",
+              btn: nearP.btn || "🏛️ Entrar [E]",
               run: function () {
                 state.surfPos.set(nearP.target.x, nearP.target.y, nearP.target.z);
                 if (typeof nearP.target.yaw === "number") state.surfYaw = nearP.target.yaw;
@@ -4253,7 +4270,6 @@
             };
           }
         }
-        dom.telSpd.textContent = (fwd || str) ? (keys["shift"] ? "16 m/s" : "7 m/s") : "A pie";
       }
       camera.lookAt(
         camera.position.x - Math.sin(state.surfYaw) * Math.cos(state.surfPitch),
@@ -4262,7 +4278,7 @@
       );
       dom.telLoc.textContent = pCur ? pCur.name : "Superficie";
 
-      if (vuelo) state.nearbyAction = vuelo.accion();
+      if (vuelo) state.nearbyAction = vuelo.accion() || state.nearbyAction;
       else if (shipDocked && Math.hypot(state.surfPos.x - shipDocked.position.x, state.surfPos.z - shipDocked.position.z) < 11 && !state.surfFlightMode) {
         state.nearbyAction = { type: "takeoff", text: "Abordar «Horizonte-I» y despegar a órbita", btn: "🚀 Despegar" };
       }
@@ -4473,10 +4489,11 @@
       }
     }
 
-    if (vuelo && vuelo.cruzando()) vuelo.render(renderer);
-    else if (composer) composer.render();
-    else renderer.render(scene, camera);
+    if (vuelo && vuelo.cruzando()) vuelo.render(renderer, pintarEscena);
+    else pintarEscena();
   }
+
+  function pintarEscena() { if (composer) composer.render(); else renderer.render(scene, camera); }
 
   /* ==================== API PÚBLICA window.GameUniverse ==================== */
   function notifyState() {

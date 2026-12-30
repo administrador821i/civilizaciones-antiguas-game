@@ -229,7 +229,7 @@
     var btn = document.createElement("button");
     btn.id = "uni-hub-btn";
     btn.type = "button";
-    btn.title = "Menú Universal: Tierra, Civilizaciones, Mundos Habitables, Zeta Reticuli y Galaxias [U]";
+    btn.title = "Menú Universal: Tierra, Civilizaciones, Mundos Habitables y Galaxias [U]";
     btn.innerHTML = '<span class="uh-ico">☰</span><span>Mundos</span>';
     btn.addEventListener("click", function () {
       if (state.open) closeDrawer();
@@ -257,7 +257,7 @@
       '<div class="uh-tabs" role="tablist">' +
         '<button type="button" class="uh-tab active" data-tab="tierra">🌍 Tierra</button>' +
         '<button type="button" class="uh-tab" data-tab="habitables">🪐 Habitables</button>' +
-        '<button type="button" class="uh-tab" data-tab="sistemas">☀️ Zeta / Sol</button>' +
+        '<button type="button" class="uh-tab" data-tab="sistemas">☀️ Sistemas</button>' +
         '<button type="button" class="uh-tab" data-tab="galaxias">🌌 Galaxias</button>' +
       '</div>' +
       '<div class="uh-body" id="uh-body"></div>';
@@ -367,7 +367,7 @@
     }
     html += '</div>';
 
-    // Catálogo de 45 Mundos Habitables con barra de flujo (portado de Mundos-Habitables.html)
+    // Catálogo de 45 Mundos Habitables con barra de flujo
     html += '<div class="uh-sec-title">Catálogo NASA · Zona Habitable (ESI y Flujo Estelar)</div>';
     html += '<input type="search" id="uh-exo-search" class="uh-search" placeholder="Buscar exoplaneta (ej: Kepler, TRAPPIST, Gliese, TOI…)" value="' + (state.exoQuery || "").replace(/"/g, "&quot;") + '" />';
     html += '<div class="uh-list" id="uh-exo-list"></div>';
@@ -438,7 +438,6 @@
       { id: "epsilon-eridani", label: "ε Eridani (10,5 al)", ly: 10.5, ang: 145, col: "#fbbf24", r: 4 },
       { id: "tau-ceti", label: "Tau Ceti (11,9 al)", ly: 11.9, ang: -125, col: "#fde68a", r: 4 },
       { id: "gliese-667-c", label: "Gliese 667 C (23,6 al)", ly: 23.6, ang: 20, col: "#34d399", r: 4.5 },
-      { id: "zeta-reticuli", label: "Zeta Reticuli (39,3 al)", ly: 39.3, ang: -155, col: "#7dd3fc", r: 4.5 },
       { id: "trappist-1", label: "TRAPPIST-1 (39,5 al)", ly: 39.5, ang: 105, col: "#f472b6", r: 4.5 }
     ];
 
@@ -467,7 +466,6 @@
 
     var systems = [
       { id: "sol", title: "Sistema Solar", sub: "Sol + 8 planetas con superficies caminables", badge: "8 confirmados", cls: "teal" },
-      { id: "zeta-reticuli", title: "Zeta Reticuli (Binario ζ¹ & ζ²)", sub: "39,3 al · Disco de escombros real · Sin planetas confirmados", badge: "0 confirmados", cls: "warn" },
       { id: "barnard", title: "Estrella de Barnard", sub: "5,96 al · 4 planetas terrestres confirmados (MAROON-X / ESPRESSO 2025)", badge: "4 confirmados", cls: "teal" },
       { id: "proxima-centauri", title: "Próxima Centauri", sub: "4,24 al · Enana Roja más cercana al Sol (b y d confirmados)", badge: "2 confirmados", cls: "teal" },
       { id: "epsilon-eridani", title: "Epsilon Eridani (Ran)", sub: "10,5 al · Gigante Ægir b + cinturones de polvo", badge: "1 confirmado", cls: "teal" },

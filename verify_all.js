@@ -9,9 +9,7 @@ const { execFileSync } = require("child_process");
 const ROOT_DIR = __dirname;
 const HTML_PAGES = [
   "index.html",
-  "Tierra-Civilizaciones-Antiguas-3D.html",
-  "Mundos-Habitables.html",
-  "Zeta-Reticuli-3D.html"
+  "Tierra-Civilizaciones-Antiguas-3D.html"
 ];
 const TIERRA_PATH = path.join(ROOT_DIR, "Tierra-Civilizaciones-Antiguas-3D.html");
 
@@ -47,7 +45,7 @@ for (const page of HTML_PAGES) {
   else console.log("[OK] HTML:", page);
 }
 const portalHtml = fs.readFileSync(path.join(ROOT_DIR, "index.html"), "utf8");
-for (const target of ["Tierra-Civilizaciones-Antiguas-3D.html", "Mundos-Habitables.html", "Zeta-Reticuli-3D.html"]) {
+for (const target of ["Tierra-Civilizaciones-Antiguas-3D.html"]) {
   if (!portalHtml.includes('href="' + target + '"')) errors.push("index.html no enlaza a: " + target);
 }
 if (portalHtml.includes("planeta/INICIAR_JUEGO_HD.bat") || portalHtml.includes("../.Open")) {
