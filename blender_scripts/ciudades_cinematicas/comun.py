@@ -575,7 +575,8 @@ def render(cam, paso, salida, ancho=960, muestras=64, exposicion=0., neutro=None
     s = bpy.context.scene; s.camera = bpy.data.objects[cam]; r = s.render
     r.engine, s.cycles.device, s.cycles.samples, s.cycles.use_denoising = "CYCLES", "CPU", muestras, True
     s.cycles.use_adaptive_sampling, s.cycles.adaptive_threshold, s.cycles.max_bounces, s.cycles.volume_bounces = True, .03, 6, 2
-    s.cycles.volume_biased, s.cycles.volume_step_rate, s.cycles.volume_max_steps = True, 2, 64  # shortcut: pasos fijos en CPU, quitar si hay GPU
+    s.cycles.volume_step_rate, s.cycles.volume_max_steps = 2, 64  # shortcut: pasos fijos en CPU, quitar si hay GPU
+    if hasattr(s.cycles, "volume_biased"): s.cycles.volume_biased = True  # solo Blender 5; 4.x no lo tiene
     s.cycles.transparent_max_bounces, s.cycles.sample_clamp_indirect = 12, 6
     s.view_settings.view_transform, s.view_settings.look, s.view_settings.exposure = "AgX", "AgX - Medium High Contrast" if paso >= 9 else "None", exposicion if paso >= 6 else 0
     s.camera.data.dof.use_dof = paso >= 9
@@ -584,7 +585,6 @@ def render(cam, paso, salida, ancho=960, muestras=64, exposicion=0., neutro=None
     for i, n in enumerate(CAPAS):
         bpy.data.collections[n].hide_render = i > paso or (n == "0_base" and paso >= 2)
     for o in bpy.data.collections["0_base"].objects:
-        if o.get("solo_base") and paso >= 1:
-            o.hide_render = True
+        if o.get("solo_base"): o.hide_render = paso >= 1
     bpy.data.objects["Sol_neutro"].hide_render = paso >= 6
     r.filepath = os.path.abspath(salida); os.makedirs(os.path.dirname(r.filepath), exist_ok=True); bpy.ops.render.render(write_still=True)
