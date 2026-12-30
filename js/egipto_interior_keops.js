@@ -2,7 +2,7 @@
  * Entrada por la cara norte: pasaje descendente, cámara inferior, Gran Galería ascendente y Cámara del Rey.
  * El recorrido sigue puntos de paso con una sola cámara y sin cortes: desde donde está el jugador
  * hasta la entrada, y de ahí por dentro. Al cruzar el umbral se oculta el cuerpo exterior de Keops.
- * Tecla [I] o botón "Entrar en la pirámide": entra; [I] o [Esc] en el recorrido: sale.
+ * Tecla [I] o botón "Entrar en la pirámide" (solo en Guiza): entra; [I] o el botón en el recorrido: sale.
  * Medidas simplificadas: la forma interior respeta la envolvente de la pirámide (base 72 m, altura 48 m).
  * shortcut: geometría de cajas y luces puntuales, sin relieve de piedra ni jeroglíficos; subir a
  * GLB con texturas PBR cuando el modelo interior esté en assets/blender/egipto/.
@@ -51,21 +51,41 @@
     return new THREE.MeshStandardMaterial({ color: color, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
   }
 
+  // Planos sin tapas: el recorrido no encuentra muros frontales en las uniones
+  function plano(ancho, largo, mat) {
+    return new THREE.Mesh(new THREE.PlaneGeometry(ancho, largo).rotateX(-Math.PI / 2), mat);
+  }
+
+  function paredes(marco, ancho, alto, largo, mat, conFondo) {
+    var suelo = plano(ancho, largo, mat); suelo.position.y = -alto / 2;
+    var techo = plano(ancho, largo, mat); techo.position.y = alto / 2; techo.rotation.x = Math.PI;
+    var izq = new THREE.Mesh(new THREE.PlaneGeometry(largo, alto).rotateY(Math.PI / 2), mat);
+    izq.position.x = -ancho / 2;
+    var der = izq.clone(); der.position.x = ancho / 2;
+    marco.add(suelo, techo, izq, der);
+    if (conFondo) {
+      var fondo = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), mat);
+      fondo.position.z = largo / 2;
+      marco.add(fondo);
+    }
+  }
+
   function tramo(grupo, a, b, ancho, alto, mat) {
     var pa = new THREE.Vector3(a[0], a[1], a[2]);
     var pb = new THREE.Vector3(b[0], b[1], b[2]);
-    var largo = pa.distanceTo(pb);
-    var m = new THREE.Mesh(new THREE.BoxGeometry(ancho, alto, largo), mat);
-    m.position.copy(pa).add(pb).multiplyScalar(0.5);
-    m.position.y = (pa.y + pb.y) * 0.5 + alto * 0.5; // a/b son suelos; el techo queda arriba
-    m.lookAt(new THREE.Vector3(pb.x, m.position.y, pb.z));
-    grupo.add(m);
+    var marco = new THREE.Group();
+    marco.position.set((pa.x + pb.x) / 2, (pa.y + pb.y) / 2 + alto / 2, (pa.z + pb.z) / 2);
+    marco.lookAt(pb.x, pb.y + alto / 2, pb.z); // el eje Z sigue la pendiente real
+    paredes(marco, ancho, alto, pa.distanceTo(pb), mat, false);
+    grupo.add(marco);
   }
 
+  // Cámara abierta por el lado de la Gran Galería
   function sala(grupo, centro, tam, mat) {
-    var m = new THREE.Mesh(new THREE.BoxGeometry(tam[0], tam[1], tam[2]), mat);
-    m.position.set(centro[0], centro[1], centro[2]);
-    grupo.add(m);
+    var marco = new THREE.Group();
+    marco.position.set(centro[0], centro[1], centro[2]);
+    paredes(marco, tam[0], tam[1], tam[2], mat, true);
+    grupo.add(marco);
   }
 
   function antorcha(grupo, x, y, z) {
@@ -151,8 +171,13 @@
     estado.t = 0;
   }
 
+  function esEgipto() {
+    var civ = API.getActiveCiv && API.getActiveCiv();
+    return !!(civ && civ.id === "egypt");
+  }
+
   function entrar() {
-    if (estado.dentro || !API.cityCamera) return;
+    if (estado.dentro || !API.cityCamera || !esEgipto()) return;
     if (window.EgyptPilot && window.EgyptPilot.stopCamera) window.EgyptPilot.stopCamera();
     var root = API.getCityWorldGroup && API.getCityWorldGroup();
     if (!root) return;
@@ -228,8 +253,13 @@
 
   if (API.on) {
     API.on("onCityEnter", function (civ) {
+      // enterCity() reconstruye el mundo sin pasar por onCityExit: se limpia todo aquí
+      estado.dentro = false;
+      estado.curva = null;
+      estado.grupo = null;
+      estado.ocultado = null;
+      estado.luces = [];
       mostrarBoton(!!(civ && civ.id === "egypt"));
-      if (!(civ && civ.id === "egypt")) { estado.dentro = false; estado.curva = null; }
     });
 
     API.on("onCityExit", function () {
@@ -238,7 +268,7 @@
     });
 
     API.on("onTick", function (dt) {
-      if (!estado.dentro || !estado.curva) return;
+      if (!estado.dentro || !estado.curva || API.paused) return;
       estado.t += dt;
       aplicarCamara(fraccionEn(estado.t));
       // Luz de antorchas: leve parpadeo
@@ -247,10 +277,10 @@
     });
   }
 
+  // Solo I: Esc ya abre el menú de pausa de la ciudad
   window.addEventListener("keydown", function (e) {
-    var k = (e.key || "").toLowerCase();
-    if (k === "i") { if (estado.dentro) salir(); else entrar(); }
-    if (k === "escape" && estado.dentro) salir();
+    if ((e.key || "").toLowerCase() !== "i" || e.repeat) return;
+    if (estado.dentro) salir(); else entrar();
   });
 
   window.EgyptKeopsInterior = {
