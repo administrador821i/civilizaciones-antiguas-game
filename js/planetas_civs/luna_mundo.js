@@ -163,8 +163,8 @@
   function montar(THREE, escena) {
     var sol = normal(LUZ_DIR), luz = new THREE.DirectionalLight(0xffffff, 4.2);
     luz.castShadow = true; luz.shadow.mapSize.set(2048, 2048);
-    var cam = luz.shadow.camera; cam.left = -90; cam.right = 90; cam.top = 90; cam.bottom = -90; cam.near = 1; cam.far = 4e6; cam.updateProjectionMatrix();
-    luz.shadow.bias = -0.0004; luz.shadow.normalBias = 0.03;
+    var cam = luz.shadow.camera; cam.left = -90; cam.right = 90; cam.top = 90; cam.bottom = -90; cam.near = 150; cam.far = 450; cam.updateProjectionMatrix(); // la luz va a ~300 m del jugador: rango corto para que el sesgo sea de centímetros
+    luz.shadow.bias = -0.0002; luz.shadow.normalBias = 0.03;
     luz.position.set(sol[0] * 1e6, sol[1] * 1e6, sol[2] * 1e6);
     escena.add(luz, luz.target);
     var tierraLuz = new THREE.HemisphereLight(0x202428, 0x000000, 0.03);
