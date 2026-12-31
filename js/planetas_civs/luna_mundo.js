@@ -32,6 +32,9 @@
     var rs = 0.8 + Math.pow(azar(), 3) * 5;
     CRATERES.push({ x: (azar() - 0.5) * (LADO + 240), z: (azar() - 0.5) * (LADO + 240), r: rs, d: rs * (0.25 + azar() * 0.1) });
   }
+  // cráteres cercanos (0,5–6 m): se ven desde el suelo; cuenco -p(1-(r/R)²) y borde elevado
+  var CERCA = [];
+  for (var n = 0; n < 250; n++) CERCA.push({ x: (azar() - 0.5) * 120, z: (azar() - 0.5) * 120, R: 0.5 + Math.pow(azar(), 2.5) * 5.5 });
   // rejilla de cráteres por celdas de 100 m: cada consulta mira solo 5x5 celdas
   var CELDA = 100, NCEL = Math.ceil((LADO + 400) / CELDA), REJILLA = [];
   for (var q = 0; q < NCEL * NCEL; q++) REJILLA.push([]);
@@ -55,6 +58,13 @@
         else if (s < 2.4) { q = 1 - (s - 1) / 1.4; h += rim * q * q; } // eyecciones que se pierden
       }
     }
+    for (var m = 0; m < CERCA.length; m++) {
+      var cc = CERCA[m], ex = x - cc.x, ez = z - cc.z;
+      if (Math.abs(ex) > 3 * cc.R || Math.abs(ez) > 3 * cc.R) continue;
+      var p = 0.2 * cc.R, s2 = (ex * ex + ez * ez) / (cc.R * cc.R);
+      if (s2 < 1) h += -p * (1 - s2);
+      else { var rr = Math.sqrt(s2) * cc.R; h += 0.25 * p * Math.exp(-Math.pow((rr - cc.R) / (0.25 * cc.R), 2)); }
+    }
     h += (fbm(x * 0.008, z * 0.008) - 0.5) * 1.6;  // ondulación amplia (mares casi llanos)
     h += (ruido(x * 0.35, z * 0.35) - 0.5) * 0.35; // grano fino
     // el punto de aterrizaje es llano: los cráteres se suavizan dentro de 45 m
@@ -71,13 +81,18 @@
     return Math.max(altura(x, z) - H0, -2.6) * (1 - f) - 3 * f - r2 / (2 * RADIO);
   }
   /* shortcut: el suelo de la malla es lineal entre vértices de 3,46 m (los cráteres menores quedan planos), vuelve a 3 m si hace falta */
-  function sueloEn(x, z) {
-    var h = LADO / 2, cel = LADO / SEG, S = SEG + 1;
-    if (!ALT || Math.abs(x) > h || Math.abs(z) > h) return suelo(x, z);
-    var fx = (x + h) / cel, fz = (z + h) / cel, i = Math.min(SEG - 1, Math.floor(fx)), k = Math.min(SEG - 1, Math.floor(fz)), u = fx - i, v = fz - k;
-    var a = ALT[k * S + i], b = ALT[k * S + i + 1], c = ALT[(k + 1) * S + i], d = ALT[(k + 1) * S + i + 1];
+  var DET = { lado: 120, seg: 300 }, ALT_DET = null; // detalle a 0,4 m alrededor del aterrizaje
+  function muestra(G, lado, seg, x, z) {
+    var h = lado / 2, cel = lado / seg, S = seg + 1;
+    var fx = (x + h) / cel, fz = (z + h) / cel, i = Math.min(seg - 1, Math.floor(fx)), k = Math.min(seg - 1, Math.floor(fz)), u = fx - i, v = fz - k;
+    var a = G[k * S + i], b = G[k * S + i + 1], c = G[(k + 1) * S + i], d = G[(k + 1) * S + i + 1];
     // mismo corte de cada celda que PlaneGeometry: triángulos (a,b,d) y (b,c,d)
     return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
+  }
+  function sueloEn(x, z) {
+    if (ALT_DET && Math.abs(x) <= DET.lado / 2 && Math.abs(z) <= DET.lado / 2) return muestra(ALT_DET, DET.lado, DET.seg, x, z);
+    if (!ALT || Math.abs(x) > LADO / 2 || Math.abs(z) > LADO / 2) return suelo(x, z);
+    return muestra(ALT, LADO, SEG, x, z);
   }
   function albedo(x, z) { return 0.3 + 0.08 * fbm(x * 0.05 + 9, z * 0.05 + 3) + 0.05 * (ruido(x * 1.7, z * 1.7) - 0.5); }
 
@@ -104,9 +119,24 @@
     }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     g.computeVertexNormals();
-    var m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0, bumpMap: grano(THREE), bumpScale: 0.15 }));
+    var mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0, bumpMap: grano(THREE), bumpScale: 0.15 });
+    var m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
-    return m;
+    // detalle: 120 m a 0,4 m, un centímetro por encima para no pelearse con el parche grande
+    var dg = new THREE.PlaneGeometry(DET.lado, DET.lado, DET.seg, DET.seg), dS = DET.seg + 1;
+    dg.rotateX(-Math.PI / 2);
+    var dp = dg.attributes.position, dcol = new Float32Array(dp.count * 3), dcel = DET.lado / DET.seg;
+    ALT_DET = new Float32Array(dS * dS);
+    for (var j = 0; j < dp.count; j++) {
+      var dx = dp.getX(j), dz = dp.getZ(j), dy = suelo(dx, dz);
+      dp.setY(j, dy + 0.01);
+      ALT_DET[Math.round((dz + DET.lado / 2) / dcel) * dS + Math.round((dx + DET.lado / 2) / dcel)] = dy;
+      var da = albedo(dx, dz); dcol[j * 3] = da; dcol[j * 3 + 1] = da; dcol[j * 3 + 2] = da * 0.98;
+    }
+    dg.setAttribute("color", new THREE.BufferAttribute(dcol, 3)); dg.computeVertexNormals();
+    var detalle = new THREE.Mesh(dg, mat); detalle.receiveShadow = true;
+    var grupo = new THREE.Group(); grupo.add(m, detalle);
+    return grupo;
   }
 
   function crearRocas(THREE) {

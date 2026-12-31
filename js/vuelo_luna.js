@@ -93,7 +93,7 @@
     var caja = new THREE.Box3().setFromObject(nave), alto = -Infinity;
     for (var dx = -1.5; dx <= 1.5; dx += 1.5) for (var dz = -1.5; dz <= 1.5; dz += 1.5) alto = Math.max(alto, L.sueloEn(14 + dx, dz));
     nave.position.y = alto - caja.min.y + 0.02;
-    nave.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    nave.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.geometry.type === "ConeGeometry" && o.material.transparent) o.visible = false; } }); // llamas de motor: conos transparentes; la cabina no es cono
     var prev = { near: cam.near, far: cam.far, tipo: c.renderer.shadowMap.type };
     // palanca táctil: solo en pantallas táctiles
     var stick = null, joy = { x: 0, y: 0 };
