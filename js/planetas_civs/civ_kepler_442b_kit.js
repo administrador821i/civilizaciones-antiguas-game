@@ -161,7 +161,7 @@
     if (THREE.SRGBColorSpace) waterTex.colorSpace = THREE.SRGBColorSpace;
 
     var waterMat = new THREE.MeshStandardMaterial({
-      color: 0x1a7fa4,
+      color: 0x3d7c86, // agua más apagada: el azul puro se veía plano desde 25 km
       map: waterTex,
       roughness: 0.36,
       metalness: 0.04,
