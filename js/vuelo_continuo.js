@@ -229,7 +229,7 @@
       var rueda = S.surfScrollVel; S.surfScrollVel *= Math.pow(0.45, dt); if (Math.abs(rueda) < 0.4) rueda = 0;
       var obj = gas > 0 ? (turbo ? TURBO : CRUCERO) : gas < 0 ? -9 : rueda * 2.4; v += (obj - v) * (1 - Math.exp(-dt * (gas > 0 ? 1.3 : gas < 0 ? 2.0 : rueda ? 1.4 : 0.42)));
       if (!gas && !rueda && Math.abs(v) < 0.3) v = 0;
-      var topeV = 8 + 14 * suave(15, 60, pos.y - ROCE - suelo(pos.x, pos.z)); if (Math.abs(v) > topeV) v += (Math.sign(v) * topeV - v) * (1 - Math.exp(-dt * 2.5)); // el relevo entrega la nave frenada: cerca del suelo la velocidad tiene tope, sin tirón
+      var topeV = 0.5 + 21.5 * suave(12, 80, pos.y - ROCE - suelo(pos.x, pos.z)); if (Math.abs(v) > topeV) v += (Math.sign(v) * topeV - v) * (1 - Math.exp(-dt * 2.5)); // el relevo entrega la nave frenada: bajo 80 m el avance se frena hasta quedar parada sobre el claro, sin tirón
       var antes = yaw; yaw += (S.surfYaw - yaw) * (1 - Math.exp(-dt * 4.5)); inc += (S.surfPitch - inc) * (1 - Math.exp(-dt * 4.5));
       giro += (lim((yaw - antes) / Math.max(dt, 1e-3) * 0.55, -0.75, 0.75) - giro) * (1 - Math.exp(-dt * 5));
       var alto = pos.y - ROCE - suelo(pos.x, pos.z), fuerza = sube > 0 ? 16 + Math.max(0, alto) * 0.08 : Math.min(26, 2.5 + Math.max(0, alto) * 0.45); // al bajar con Q la nave frena sola cerca del suelo
