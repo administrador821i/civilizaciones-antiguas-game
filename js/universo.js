@@ -2403,6 +2403,7 @@
     var sys = getSelectedSystem();
     if (window.GlieseTrozo && sys.planets.some(function (p) { return p.id === "gliese-667-c-c"; })) setTimeout(function () { window.GlieseTrozo.precargar(THREE); }, 1200);
     if (window.Gliese163D && sys.planets.some(function (p) { return p.id === "gliese-163-d" || p.id === "sgr-a-glacies"; })) setTimeout(function () { window.Gliese163D.precargar(THREE); }, 1200);
+    if (window.Gliese163B && sys.planets.some(function (p) { return p.id === "gliese-163-b"; })) setTimeout(function () { window.Gliese163B.precargar(); }, 1200);
     var gal = getSelectedGalaxy();
     worldRoot.add(createStarfield(3000, 520, 2400, 1.55));
 
@@ -2880,6 +2881,7 @@
     var p = planet || getSelectedPlanet();
     if (p && p.gasGiant) return -8;
     if (p && (p.id === "gliese-163-d" || p.id === "sgr-a-glacies") && window.Gliese163D) return window.Gliese163D.altura(x, z);
+    if (p && p.id === "gliese-163-b" && window.Gliese163B) return window.Gliese163B.altura(x, z);
     var d = Math.hypot(x, z);
     if (p && p.id === "proxima-centauri-b") {
       // Canon volcanico serpenteante con paredes estratificadas y picos montanosos hacia la enana roja
