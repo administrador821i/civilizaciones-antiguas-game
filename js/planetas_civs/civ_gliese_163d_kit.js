@@ -26,7 +26,7 @@
   var ASSET_BASE = "assets/blender/gliese_163d/";
   var AGUA = -0.30;
   var VEL_BUEY = 0.633;          // m/s: Lg * 4A / T del clip Walk de buey_lanudo (21_fauna.py)
-  var VEL_ZORRO = 0.793;         // idem zorro_artico
+  var VEL_ZORRO = 0.50;          // velocidad del clip Walk de zorro_rig (0,793 patinaba)
   var VEL_AVE = 9.0;             // m/s de vuelo en circulo
   var VEL_HUMANO = 0.8;          // m/s: ZANCADA / (0,6 * T) del clip Walk de habitante_* (22_habitantes.py)
   var VEL_ORUGA = 4.0;
@@ -45,8 +45,8 @@
   var HABITANTE_GLB = { paseante: "gliesano_explorador", tecnico: "gliesano_natural", investigador: "gliesano_erudito" };
   var ESPECIES = {
     buey:  { glb: "buey_lanudo", lod: "buey_lanudo_lod1", clip: "Walk", vel: VEL_BUEY, vista: VISTA.buey, manadas: 4, por: 4, radio: 10 },
-    zorro: { glb: "zorro_artico", lod: "zorro_artico_lod1", clip: "Walk", vel: VEL_ZORRO, vista: VISTA.zorro, manadas: 2, por: 4, radio: 8 },
-    ave:   { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: VEL_AVE, vista: VISTA.ave, bandadas: 2, por: 10, radio: 42, aire: true },
+    zorro: { glb: "zorro_artico", lod: "zorro_artico_lod1", clip: "Walk", vel: VEL_ZORRO, vista: VISTA.zorro, manadas: 1, por: 1, radio: 8 },
+    ave:   { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: VEL_AVE, vista: VISTA.ave, bandadas: 3, por: 10, radio: 42, aire: true },
     // fauna de la lámina «Xenobiología y fauna»: sin esqueleto, sin clip; se mueve por código (ver montar) y va instanciada
     kryo:  { glb: "gliesfauna_kryo_estrider", lod: "gliesfauna_kryo_estrider_lod1", clip: null, vel: 0.9, vista: VISTA.fauna, manadas: 1, por: 2, radio: 9 },
     deslizador: { glb: "gliesfauna_deslizador_ventisca", lod: "gliesfauna_deslizador_ventisca_lod1", clip: null, vel: 1.4, vista: VISTA.fauna, manadas: 1, por: 3, radio: 12, flota: 2.4 },
