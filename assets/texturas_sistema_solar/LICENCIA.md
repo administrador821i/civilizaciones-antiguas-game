@@ -6,8 +6,8 @@ Origen: Solar System Scope, Texture Library (https://www.solarsystemscope.com/te
 
 Licencia: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. Crédito obligatorio: **Solar System Scope**.
 
-Cambios: redimensionadas (las de 1024 px son reducciones de la versión 2k) y convertidas a JPG. Los anillos de Saturno se usan tal cual para su alfa.
+Cambios: redimensionadas (las de 1024 px son reducciones de la versión 2k) y convertidas a JPG. Los anillos de Saturno se usan para su alfa y su color.
 
 Uso: `js/universo.js` (`getRealSolarTexture`, `REAL_SOLAR_FILES`). Se cargan al crear cada cuerpo del sistema solar; con `file://` se conserva el material procedural.
 
-Pendiente: la partida no tiene pantalla de créditos; el crédito de este archivo queda en el repositorio hasta que exista una.
+Crédito visible: línea «Texturas: Solar System Scope, CC BY 4.0» en la vista del universo (`.uni-credit` en `js/universo.js`). La partida no tiene pantalla de créditos.

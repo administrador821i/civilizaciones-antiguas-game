@@ -175,6 +175,7 @@
     if (!realSolarCache[key]) {
       var t = new THREE.TextureLoader().load("assets/texturas_sistema_solar/" + REAL_SOLAR_FILES[key]);
       t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+      if (key === "sol") { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } // sin mipmaps: la costura del atan se ve en el Sol
       realSolarCache[key] = markCachedTex(t);
     }
     return realSolarCache[key];
@@ -1853,6 +1854,8 @@
       "#uni-entry-mist{position:absolute;inset:0;opacity:0;background:#b7d8f5;transition:opacity .08s linear;}",
       "#uni-vr-hud{position:absolute;top:64px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:12px;background:rgba(4,9,20,0.78);backdrop-filter:blur(10px);border:1px solid rgba(94,234,212,0.48);font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#e0f2fe;letter-spacing:.06em;text-align:center;box-shadow:0 8px 26px rgba(0,0,0,0.55);}",
       "#uni-vr-hud b{color:#f4c454;}",
+      ".uni-credit{position:absolute;right:10px;bottom:6px;font:11px system-ui,sans-serif;color:rgba(255,255,255,.6);z-index:5;}",
+      ".uni-credit a{color:inherit;}",
       "@media (max-width:900px){.uni-drawer{width:270px;bottom:112px;}.uni-hint{display:none;}}"
     ].join("\n");
     document.head.appendChild(st);
@@ -1868,6 +1871,7 @@
       '  <canvas id="uni-canvas"></canvas>',
       '  <div id="uni-labels"></div>',
       '  <div id="uni-reticle" class="show"></div>',
+      '  <div class="uni-credit">Texturas: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>, CC BY 4.0</div>',
       '  <div class="uni-top">',
       '    <button type="button" class="uni-burger" id="uni-tgl-cat">☰ Mundos</button>',
       '    <div class="uni-top-right">',
