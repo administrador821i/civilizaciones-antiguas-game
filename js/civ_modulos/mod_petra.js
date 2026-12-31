@@ -229,7 +229,7 @@
     var centroFijo = { position: new THREE.Vector3(0, 0, 0) };
 
     // Cúpula de desierto: azul en el cénit, arena cálida en el horizonte y un halo junto al sol.
-    // Colores en sRGB directos (ShaderMaterial no pasa por gestión de color); radio dentro de la cámara (far 2200).
+    // Colores aproximados en sRGB; el posprocesado del preset gráfico puede cambiar su tono. Radio dentro de la cámara (far 2200).
     var cupula = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), new THREE.ShaderMaterial({
       uniforms: {
         cenit: { value: new THREE.Vector3(0.17, 0.42, 0.72) },
@@ -259,7 +259,6 @@
       if (sol) { sol.color.setHex(0xffd9a0); sol.intensity = 2.8; }
       if (hemi) { hemi.color.setHex(0xd6e8f5); hemi.groundColor.setHex(0xb08258); hemi.intensity = 0.95; }
       if (escena && escena.fog) { escena.fog.color.setHex(0xe9c7a0); escena.fog.density = 0.0024; }
-      if (escena) escena.background = new THREE.Color(0xe9c7a0);
       // El cielo de la ciudad (THREE.Sky) sale gris-blanco aquí; Petra usa su propia cúpula de desierto
       if (sky) sky.visible = false;
       if (escena) escena.background = new THREE.Color(0xf0d6b0);
@@ -323,8 +322,14 @@
     // 7. Continuous Animation Updater
     root.userData = root.userData || {};
     root.userData.civUpdaters = root.userData.civUpdaters || [];
-    root.userData.civUpdaters.push(function (elapsed, dt) {
+    // El bucle de la ciudad llama a cada updater como (dt, elapsed)
+    root.userData.civUpdaters.push(function (dt, elapsed) {
       var step = Math.min(dt || 0.016, 0.05);
+      // El botón de hora de la ciudad vuelve a mostrar THREE.Sky: de día lo oculto y uso la cúpula; de noche, lo que pone la ciudad
+      var noche = window.GameAPI && window.GameAPI.getCityTimeMode && window.GameAPI.getCityTimeMode() === "night";
+      cupula.visible = !noche;
+      var cieloCiudad = window.GameAPI && window.GameAPI.getCitySky && window.GameAPI.getCitySky();
+      if (!noche && cieloCiudad) cieloCiudad.visible = false;
       fireMat.emissiveIntensity = 1.6 + 0.45 * Math.sin(elapsed * 4.8);
       waterMat.emissiveIntensity = 0.20 + 0.07 * Math.sin(elapsed * 2.0);
       tiempoAgua.value = elapsed;
