@@ -9,7 +9,7 @@
   "use strict";
   var PLANETAS = {
     "gliese-667-c-c": {
-      llegada: { x: 285, y: 128, z: 318, yaw: 0.80, pitch: -0.19 }, // lejos y en alto: río y pradera delante, ciudad al fondo y sierra con la cascada a la izquierda
+      llegada: { x: 66, y: 128, z: -2, yaw: 1.60, pitch: -0.19 }, // claro llano a 66 m de la ciudad, con 12 m libres alrededor (libre() de gliese_trozo), de cara a la ciudad
       limite: 1050, techo: 540, pisable: 256, copas: 13,
       mapa: "assets/blender/gliese_667/trozo/mapa.webp", ciudad: "assets/blender/gliese_667/trozo/mapa_ciudad.webp", // el mundo real visto desde arriba: 2048 m y 340 m de lado, centrados en la ciudad
       filtro: [1, 1.07, 1.08], exposicion: 0.98, // los mismos que pone el planeta al montarse
@@ -21,6 +21,7 @@
   /* La bajada es una sola toma: la misma cámara va del espacio a la llegada en las coordenadas del mundo. k va de 0 (espacio) a 1 (llegada).
      El globo es una esfera apoyada en el suelo de la ciudad; su radio crece y su suelo encoge hasta coincidir con el mundo real, que lo releva a partir de RELEVO. */
   var RELEVO = 0.75, LEJOS = Math.log(32), ALTO = 1.08;
+  var VEL_BAJADA = 2.2; // veces el crucero en el tramo libre: la bajada de 667 C c tardaba unos 40 s; el tope por montaje del mundo no cambia
   function lim(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function suave(a, b, x) { var t = lim((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 
@@ -140,6 +141,7 @@
    *      espacio() (el planeta en el mapa del sistema: { pos, radio, nave }, o null si no se está viendo) }
    */
   function iniciar(c) {
+    performance.mark("bajada:inicio");
     var THREE = c.THREE, P = PLANETAS[c.id], S = c.state, dom = c.dom, cam = c.camera, W = null, nave = null, raiz = null, humo = null;
     var fase = "cruce", t = 0, p = 0, v = 0, vel = new THREE.Vector3(), pos = new THREE.Vector3(P.llegada.x, P.llegada.y, P.llegada.z), giro = 0, yaw = P.llegada.yaw, inc = P.llegada.pitch, guino = 0;
     var tf = 0, velo = 0, camP = new THREE.Vector3(), mira = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), eu = new THREE.Euler(0, 0, 0, "YXZ"), normal = new THREE.Vector3(0, 1, 0), rota = false, humea = 0, cartel = null, avisado = 0, mandos = 0, primera = true;
@@ -186,8 +188,9 @@
     }
     function bajar(dt) {
       var k = tecla(), lado = k("a", "arrowleft") - k("d", "arrowright"), listo = W && (W.listo() || W.fallo()); giro += (lado * 0.5 * (1 - suave(0.7, 0.95, p)) - giro) * Math.min(1, dt * 2.5);
+      if (listo && !window.__ml) { window.__ml = 1; performance.mark("bajada:mundo-listo"); }
       // sigue bajando mientras el mundo se monta: más despacio si va por delante, pero nunca se para
-      var cabe = 0.10 + 0.62 * (W && W.avance ? W.avance() : 0), meta = CRUCERO / (L0 * LEJOS) + 0.085 * suave(0, 0.35, 1 - p);
+      var cabe = 0.10 + 0.62 * (W && W.avance ? W.avance() : 0), meta = VEL_BAJADA * CRUCERO / (L0 * LEJOS) + 0.085 * suave(0, 0.35, 1 - p);
       if (!listo) meta = Math.min(meta, Math.max((cabe - p) * 0.5, 0.012, 0) * lim((0.90 - p) / 0.15, 0, 1)); if (asoma < 1) meta = 0.012;
       ritmo += (meta - ritmo) * Math.min(1, dt * 1.5); p = Math.min(1, p + ritmo * dt);
       if (W && listo && p >= RELEVO) releva = Math.min(1, releva + dt / 1.6);
@@ -199,7 +202,7 @@
       if (asoma < 1 && !salir(dt) && cruce.lista) asoma = 1; // si se entra directo, sin mapa del sistema, empieza ya en el globo
     }
     function entrar() { // la nave ya está en el mundo real: solo cambia quién la lleva
-      fase = "vuelo"; tf = 0; v = CRUCERO; camino(1); S.surfYaw = yaw; S.surfPitch = inc; S.surfScrollVel = 0; /* montar la superficie los cambia */ cruce.cerrar(); cruce = null; dom.vrHud.style.display = "none"; cam.near = 0.8; cam.fov = 58; cam.updateProjectionMatrix(); primera = true; cartel.style.display = ""; mandos = t;
+      performance.mark("bajada:mando"); fase = "vuelo"; tf = 0; v = 0; camino(1); S.surfYaw = yaw; S.surfPitch = inc; S.surfScrollVel = 0; /* montar la superficie los cambia */ cruce.cerrar(); cruce = null; dom.vrHud.style.display = "none"; cam.near = 0.8; cam.fov = 58; cam.updateProjectionMatrix(); primera = true; cartel.style.display = ""; mandos = t;
       c.aviso("Estás pilotando la Horizonte-I", "Lleva la nave hasta la ciudad y aterriza donde quieras");
     }
     function aterrizar(sobreAgua) {
@@ -226,6 +229,7 @@
       var rueda = S.surfScrollVel; S.surfScrollVel *= Math.pow(0.45, dt); if (Math.abs(rueda) < 0.4) rueda = 0;
       var obj = gas > 0 ? (turbo ? TURBO : CRUCERO) : gas < 0 ? -9 : rueda * 2.4; v += (obj - v) * (1 - Math.exp(-dt * (gas > 0 ? 1.3 : gas < 0 ? 2.0 : rueda ? 1.4 : 0.42)));
       if (!gas && !rueda && Math.abs(v) < 0.3) v = 0;
+      var altoTope = pos.y - ROCE - suelo(pos.x, pos.z), topeV = 0.5 + 84.5 * suave(12, 40, altoTope); if (altoTope < 40 && Math.abs(v) > topeV) v += (Math.sign(v) * topeV - v) * (1 - Math.exp(-dt * 2.5)); // solo bajo 40 m: el avance se frena cerca del suelo, sin recortar el vuelo normal
       var antes = yaw; yaw += (S.surfYaw - yaw) * (1 - Math.exp(-dt * 4.5)); inc += (S.surfPitch - inc) * (1 - Math.exp(-dt * 4.5));
       giro += (lim((yaw - antes) / Math.max(dt, 1e-3) * 0.55, -0.75, 0.75) - giro) * (1 - Math.exp(-dt * 5));
       var alto = pos.y - ROCE - suelo(pos.x, pos.z), fuerza = sube > 0 ? 16 + Math.max(0, alto) * 0.08 : Math.min(26, 2.5 + Math.max(0, alto) * 0.45); // al bajar con Q la nave frena sola cerca del suelo
