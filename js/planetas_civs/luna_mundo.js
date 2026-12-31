@@ -3,7 +3,7 @@
    window.Luna.altura(x, z) da la altura local; sueloEn(x, z) suma la curvatura del parche. */
 (function () {
   "use strict";
-  var RADIO = 1737400, LADO = 1800, SEG = 520, LUZ_DIR = [-0.92, 0.22, 0.34], TIERRA_DIR = [0.5, 0.45, -0.7];
+  var RADIO = 1737400, LADO = 1800, SEG = 520, LUZ_DIR = [-0.484, 0.222, 0.847], TIERRA_DIR = [0.5, 0.45, -0.7];
   var semilla = 12345;
   function azar() { semilla = (semilla * 16807) % 2147483647; return (semilla - 1) / 2147483646; }
   function normal(v) { var l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; }
