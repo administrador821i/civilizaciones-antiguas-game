@@ -14,6 +14,14 @@
       mapa: "assets/blender/gliese_667/trozo/mapa.webp", ciudad: "assets/blender/gliese_667/trozo/mapa_ciudad.webp", // el mundo real visto desde arriba: 2048 m y 340 m de lado, centrados en la ciudad
       filtro: [1, 1.07, 1.08], exposicion: 0.98, // los mismos que pone el planeta al montarse
       tierra: [[0.020, 0.034, 0.010], [0.060, 0.074, 0.030]], mar: [0.006, 0.040, 0.066], aire: [0.28, 0.55, 0.95], nube: [0.86, 0.90, 0.92]
+    },
+    "gliese-163-b": {
+      llegada: { x: -600, y: 200, z: -2600, yaw: 0, pitch: -0.2 }, // alto sobre el borde norte del cañón (terreno ~ -50 m ahí)
+      centro: { x: 0, z: -1646 }, // el mapa de 163 b está centrado en la lava, no en el origen
+      limite: 2700, techo: 700, pisable: 4096, copas: 0, // límite desde el centro; techo sobre los 669 m del relieve
+      mapa: "assets/blender/gliese_163b/mapa_2048.webp", ciudad: "assets/blender/gliese_163b/ciudad_340.webp",
+      filtro: [1, 1, 1], exposicion: 1,
+      tierra: [[0.16, 0.11, 0.10], [0.50, 0.42, 0.38]], mar: [1.0, 0.36, 0.09], aire: [0.55, 0.25, 0.12], nube: [0.42, 0.40, 0.38]
     }
   };
   var CRUCERO = 38, TURBO = 85, ROCE = 1.95; // m/s, m/s y altura del tren bajo el centro de la nave

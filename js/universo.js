@@ -3647,7 +3647,9 @@
   function cerrarVuelo() { if (vuelo) { vuelo.cerrar(); vuelo = null; } }
 
   /** cruce de la atmósfera y vuelo hasta el suelo a los mandos del jugador */
-  function iniciarVuelo(planet) {
+  function iniciarVuelo(planet, precargado) {
+    // la altura de 163 b llega async: el vuelo llama a construir() y necesita el relieve ya cargado
+    if (planet.id === "gliese-163-b" && window.Gliese163B && !precargado) { window.Gliese163B.precargar().then(function () { iniciarVuelo(planet, true); }); return; }
     cerrarVuelo();
     state.galaxyId = planet.galaxyId || state.galaxyId; state.systemId = planet.systemId || state.systemId; state.planetId = planet.id;
     state.cutawayMode = false; state.scrollThrust = 0; state.shipSpeed = 0; state.nearbyAction = null;
