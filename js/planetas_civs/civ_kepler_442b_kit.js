@@ -99,7 +99,7 @@
     var r = Math.min(Math.max(s.x, s.z) * 0.5 * 0.9 + 0.6, 12);
     var m = new THREE.Mesh(new THREE.PlaneGeometry(2 * r, 2 * r), new THREE.MeshBasicMaterial({ map: texMancha, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.rotation.x = -Math.PI / 2;
-    m.position.y = 0.04;
+    m.position.y = 0.35; // el LOD se coloca bajo la cota mínima del terreno: la mancha sube hasta la superficie
     c0.add(m);
   }
 
