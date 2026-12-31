@@ -160,12 +160,12 @@
       q.setXYZ(i, vx * f * (0.8 + azar() * 0.4), vy * f * (0.6 + azar() * 0.5), vz * f * (0.8 + azar() * 0.4));
     }
     geo.computeVertexNormals();
-    var N = 2400, malla = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x8a8781, roughness: 0.95, flatShading: false }), N), m = new THREE.Matrix4(), pos = new THREE.Vector3(), esc = new THREE.Vector3(), rot = new THREE.Quaternion(), e = new THREE.Euler();
+    var N = 2400, malla = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x55534e, roughness: 0.95 }), N), m = new THREE.Matrix4(), pos = new THREE.Vector3(), esc = new THREE.Vector3(), rot = new THREE.Quaternion(), e = new THREE.Euler();
     for (var k = 0; k < N; k++) {
       var x = (azar() - 0.5) * 1700, z = (azar() - 0.5) * 1700;
       if (Math.abs(x) < 4 && Math.abs(z) < 4) continue;
       var s = 0.05 + Math.pow(azar(), 2.5) * 1.2;
-      pos.set(x, sueloEn(x, z) + s * 0.05, z); // hundida: asoma poco más de la mitad
+      pos.set(x, sueloEn(x, z) - s * 0.25, z); // hundida: asoma poco más de la mitad
       esc.set(s, s * (0.6 + azar() * 0.4), s * (0.8 + azar() * 0.4));
       e.set(azar() * 6.28, azar() * 6.28, azar() * 6.28); rot.setFromEuler(e);
       m.compose(pos, rot, esc); malla.setMatrixAt(k, m);
