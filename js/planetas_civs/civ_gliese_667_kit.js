@@ -66,7 +66,6 @@
 
     var mixers = [];
     var deerActors = [];
-    if (/[?&]captura=1/.test(location.search)) window.__animales = { ciervo: deerActors }; // solo para capturas
     var nave = null;
     var birdActors = [];
     var cache = {};
@@ -111,11 +110,11 @@
     }, undefined, function (err) { console.warn("[civ_gliese_667_kit] Error utopia_ciudad:", err); });
 
     // Fauna animada en 360°: 12 ciervos moteados + 12 aves esmeralda
-    loadPair("ciervo_667").then(function (pair) {
+    loadPair("ciervo_tierra").then(function (pair) {
       if (!pair || !pair[0]) return;
       var baseScene = configureGLB(pair[0].scene, false);
       var clip = pair[0].animations && pair[0].animations[0];
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 12; i++) {
         var deer = i === 0 ? baseScene : cloneSkinned(THREE, baseScene);
         deer.scale.setScalar(0.92 + (i % 3) * 0.10);
         group.add(deer);
@@ -133,7 +132,7 @@
           cz: prado.z,
           r: 5 + (i % 4) * 1.6,
           angle: i * 1.1,
-          speed: 0.70 * deer.scale.x / (5 + (i % 4) * 1.6)   // m/s dividido por el radio: 0,70 m/s a escala 1
+          speed: 0.16 + (i % 3) * 0.03
         });
       }
     });

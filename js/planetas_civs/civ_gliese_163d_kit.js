@@ -450,16 +450,8 @@
       // bandadas: lejos de las torres y del ascensor, a 13–17 m sobre el terreno
       var bandadas = [];
       if (/[?&]captura=1/.test(location.search)) window.__bandadas = bandadas; // solo para capturas
-      var intentosAve = 0;
-      while (bandadas.length < ESPECIES.ave.bandadas && intentosAve++ < 400 && CANDIDATOS.length) {
-        var c2 = CANDIDATOS[Math.floor(rnd() * CANDIDATOS.length)];
-        var bx2 = c2.x + (rnd() - 0.5) * 120, bz2 = c2.z + (rnd() - 0.5) * 120;
-        var libreAve = (DISP.EDIF || []).every(function (e) { return e.h <= 17 || Math.hypot(e.x - bx2, e.z - bz2) > e.r + 20; }); // solo lo que llega a 13–17 m
-        if (!libreAve) continue;
-        if (bandadas.some(function (u) { return Math.hypot(u.x - bx2, u.z - bz2) < 90; })) continue;
-        bandadas.push({ x: bx2, z: bz2 });
-      }
-      if (!bandadas.length && CANDIDATOS.length) bandadas.push({ x: CANDIDATOS[0].x, z: CANDIDATOS[0].z }); // nunca cero aves
+      // centros fijos: para cada edificio de más de 10 m, la bandada (radios 35–48,4 m) queda fuera o dentro del anillo
+      [[-8, 82], [80, 102], [12, 170]].forEach(function (c) { bandadas.push({ x: c[0], z: c[1] }); });
       bandadas.forEach(function (bd) {
         var suelo = -Infinity;
         for (var k = 0; k < 12; k++) suelo = Math.max(suelo, altura(bd.x + Math.cos(k / 12 * 6.283) * 44, bd.z + Math.sin(k / 12 * 6.283) * 44));
