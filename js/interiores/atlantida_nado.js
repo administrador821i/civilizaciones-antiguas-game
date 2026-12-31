@@ -1,0 +1,103 @@
+/* Atlántida por el agua: el recorrido sale de la orilla y sigue nadando (tramos con agua: true).
+ * canal_atlante: cruza el primer canal bajo el puente real hasta el primer anillo de tierra.
+ * mar_atlante: sale por el anillo exterior y nada hasta el mar abierto.
+ * y = 0: superficie del agua. Los puntos con agua llevan ojo bajo (la cabeza sobre el agua). */
+(function () {
+  "use strict";
+  if (!window.Interiores) return;
+
+  var NADO = { agua: true, ojo: 0.6 };
+  var TIERRA = 0x8fae6a, ARENA = 0xd8c7a6;
+
+  function ola(x, z, t) { return Math.sin(x * 0.11 + t * 1.3) * 0.12 + Math.cos(z * 0.09 + t * 0.9) * 0.1; }
+
+  function base(k) {
+    var T = k.THREE, escena = k.escena;
+    escena.add(new T.AmbientLight(0xe8f6ff, 0.8));
+    var sol = new T.DirectionalLight(0xfff4e0, 2.4); sol.position.set(-90, 160, 60); escena.add(sol);
+    escena.fog = new T.FogExp2(0x1f8fa0, 0);
+    var cielo = new T.Mesh(new T.SphereGeometry(400, 24, 12), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false,
+      vertexShader: "varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: "varying vec3 d;void main(){float h=max(d.y,0.);vec3 c=mix(vec3(.80,.90,.96),vec3(.22,.50,.82),pow(h,.45));gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
+    escena.add(cielo);
+    return { T: T, escena: escena, cielo: cielo };
+  }
+
+  function agua(T, escena, tam, segmentos) { // superficie que ondula; sin ondas dentro del canal
+    var g = new T.PlaneGeometry(tam, tam, segmentos, segmentos); g.rotateX(-Math.PI / 2);
+    var m = new T.Mesh(g, new T.MeshStandardMaterial({ color: 0x1ab3c4, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.86 }));
+    escena.add(m);
+    return m;
+  }
+
+  function ondear(m, t, amplitud) {
+    var p = m.geometry.attributes.position, o = m.userData.base || (m.userData.base = p.array.slice());
+    for (var i = 0; i < p.count; i++) p.setY(i, (amplitud ? ola(o[i * 3], o[i * 3 + 2], t) * amplitud : 0));
+    p.needsUpdate = true; m.geometry.computeVertexNormals();
+  }
+
+  function tramoTierra(T, escena, rIn, rOut, alto, mat) { // anillo de tierra: tapa y dos caras
+    var tapa = new T.Mesh(new T.RingGeometry(rIn, rOut, 96), mat);
+    tapa.rotation.x = -Math.PI / 2; tapa.position.y = alto; escena.add(tapa);
+    [rIn, rOut].forEach(function (r) {
+      var c = new T.Mesh(new T.CylinderGeometry(r, r, alto, 96, 1, true), new T.MeshStandardMaterial({ color: ARENA, roughness: 0.9, side: T.DoubleSide }));
+      c.position.y = alto / 2; escena.add(c);
+    });
+  }
+
+  function canal(k) {
+    var b = base(k), T = b.T, escena = b.escena, aguaCanal = agua(T, escena, 500, 2), puente = null;
+    var tierra = new T.MeshStandardMaterial({ color: TIERRA, roughness: 0.9 });
+    var isla = new T.Mesh(new T.CylinderGeometry(24, 24.5, 2.4, 64), tierra); isla.position.y = 1.2; escena.add(isla);
+    tramoTierra(T, escena, 34, 46, 1.8, new T.MeshStandardMaterial({ color: 0xb8a88a, roughness: 0.85 }));
+    var espera = new Promise(function (listo) {
+      new T.GLTFLoader(k.carga).load("assets/blender/atlantis/puente_atlante_lod0.glb", function (g) {
+        g.scene.traverse(function (o) { if (o.isMesh) [].concat(o.material).forEach(function (m) { m.side = T.DoubleSide; }); });
+        g.scene.position.set(33, 0, 0); escena.add(g.scene); puente = g.scene; listo();
+      }, undefined, function (e) { console.warn("[canal] puente", e); listo(); });
+    });
+    return {
+      lamparas: [], llamas: [], espera: espera, exposicion: 1.0,
+      tick: function (dt, t, cam, m) {
+        ondear(aguaCanal, t, 0);
+        escena.fog.density = m.agua ? 0.06 : 0;
+        if (m.agua) cam.position.y += ola(m.x, m.z, t) * 0.5;
+      }
+    };
+  }
+
+  function mar(k) {
+    var b = base(k), T = b.T, escena = b.escena, oceano = agua(T, escena, 1200, 90);
+    var tierra = new T.MeshStandardMaterial({ color: TIERRA, roughness: 0.9 });
+    var anillo = new T.Mesh(new T.CylinderGeometry(84, 84, 1.8, 128), tierra); anillo.position.y = 0.9; escena.add(anillo);
+    return {
+      lamparas: [], llamas: [], espera: Promise.resolve(), exposicion: 1.0,
+      tick: function (dt, t, cam, m) {
+        ondear(oceano, t, 0.35);
+        escena.fog.density = m.agua ? 0.012 : 0;
+        if (m.agua) cam.position.y += ola(m.x, m.z, t) * 0.5;
+      }
+    };
+  }
+
+  window.Interiores.registrar({
+    id: "canal_atlante", civ: "atlantis", nombre: "Canal de los anillos", monumentos: ["Anillos Concéntricos y Puentes"], paso: 1.6, construir: canal,
+    puntos: [
+      { p: [22, 2.4, 2.5], mira: [30, 1, 2.5], nombre: "La orilla de la acrópolis", texto: "Desde la isla central, el primer canal de agua tiene unos 10 metros de ancho. Para llegar al anillo de tierra hay que cruzarlo a nado." },
+      { p: [25.5, 0, 2.5], ojo: 0.6, agua: true },
+      { p: [30, 0, 2.5], ojo: 0.6, agua: true, mira: [33, 2, 2.5], nombre: "Bajo el puente", texto: "El arco del puente real pasa por encima del canal. Desde el agua se ven las pilas de bronce y los faroles de turquesa sobre el tablero." },
+      { p: [38, 0, 2.5], ojo: 0.6, agua: true },
+      { p: [43.5, 1.8, 2.5], mira: [60, 2.5, 2.5], nombre: "El anillo de plata", texto: "Al otro lado, el primer anillo de tierra: adoquines y casas con pórticos. Desde aquí se sigue hacia el puerto." }
+    ]
+  });
+
+  window.Interiores.registrar({
+    id: "mar_atlante", civ: "atlantis", nombre: "Mar exterior", monumentos: [], paso: 1.8, construir: mar,
+    puntos: [
+      { p: [79, 1.8, 0], mira: [90, 1, 0], nombre: "El anillo exterior", texto: "El último anillo de la ciudad. Más allá empieza el mar abierto que Platón describe navegable, con islas al otro lado." },
+      { p: [86, 0, 0], ojo: 0.6, agua: true },
+      { p: [102, 0, 0], ojo: 0.6, agua: true, mira: [140, 0.5, 0], nombre: "El mar abierto", texto: "Olas bajas y agua turquesa. La ciudad queda a la espalda, y el relato dice que se hundió en un solo día y una sola noche." },
+      { p: [130, 0, 0], ojo: 0.6, agua: true, mira: [200, 0.5, 0], nombre: "Hacia el Atlántico", texto: "El fondo se pierde en el azul. Aquí termina el recorrido." }
+    ]
+  });
+})();
