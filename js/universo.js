@@ -2191,6 +2191,7 @@
     if (window.PlanetGameplay && typeof window.PlanetGameplay.cleanup === "function") {
       window.PlanetGameplay.cleanup();
     }
+    if (!worldRoot) return; // aún no hay superficie montada: nada que limpiar
     worldRoot.traverse(function (o) {
       if (o.geometry && typeof o.geometry.dispose === "function") o.geometry.dispose();
       if (o.material) {
@@ -3267,7 +3268,8 @@
       state.surfPos.set(0, 4.0, 14);
     } else {
       var SEG = (isGliese || isFrio) ? 2 : 152; // Gliese trae su propio suelo: este queda oculto
-      var geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); geo.rotateX(-Math.PI / 2);
+      var geo = p.id === "gliese-163-b" ? new THREE.PlaneGeometry(2048, 4096, 255, 511) : new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); geo.rotateX(-Math.PI / 2); // 163 b: la rejilla de su altura (8 m), no el cuadro de 640 m del origen
+      if (p.id === "gliese-163-b") geo.translate(0, 0, -2048); // cubre z -4096..0, donde están el cañón y la lava
       var pa = geo.attributes.position, cols = new Float32Array(pa.count * 3);
       var cOcean = isProxima
         ? new THREE.Color(0.08, 0.06, 0.05)
