@@ -4097,6 +4097,7 @@
     }
     if (animData.accretion) animData.accretion.rotation.z += dt * 0.35;
     if (animData.waterMat) animData.waterMat.uniforms.uTime.value = elapsed;
+    if (window.Gliese163B && window.Gliese163B.tick) window.Gliese163B.tick(elapsed);
     if (animData.cieloSigue && camera) animData.cieloSigue.position.copy(camera.position);
     if (animData.cloudSeaMat) animData.cloudSeaMat.uniforms.uTime.value = elapsed;
 
