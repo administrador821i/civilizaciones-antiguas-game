@@ -26,7 +26,7 @@
     escena.add(cal.malla(k.piedra("caliza")));
     escena.add(metal.malla(new T.MeshStandardMaterial({ color: 0xd9824a, metalness: 0.7, roughness: 0.32 })));
 
-    return { lamparas: [{ p: [0, 5.5, 54], i: 6, r: 18, c: 0xffc690 }] };
+    return { lamparas: [{ p: [0, 4.0, 54], i: 6, r: 18, c: 0xffc690 }] };
   }
 
   window.Interiores.registrar({
