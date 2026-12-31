@@ -32,11 +32,11 @@
   ].join("\n");
   function crearCruce(THREE, P, nave, entorno) {
     var V = function (a) { return new THREE.Vector3(a[0], a[1], a[2]); }, escena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(58, 1, 0.8, 400);
-    var u = { p: { value: 0 }, t: { value: 0 }, asp: { value: 1 }, tf: { value: 0.554 }, R: { value: 5000 }, M: { value: 4 }, cp: { value: new THREE.Vector3() }, base: { value: new THREE.Matrix3() }, conMapa: { value: 0 }, tM: { value: null }, tC: { value: null },
+    var u = { p: { value: 0 }, t: { value: 0 }, asp: { value: 1 }, tf: { value: 0.554 }, R: { value: 5000 }, M: { value: 4 }, cp: { value: new THREE.Vector3() }, base: { value: new THREE.Matrix3() }, conMapa: { value: 0 }, cen: { value: new THREE.Vector2() }, tM: { value: null }, tC: { value: null },
       ti1: { value: V(P.tierra[0]) }, ti2: { value: V(P.tierra[1]) }, mar: { value: V(P.mar) }, aire: { value: V(P.aire) }, nube: { value: V(P.nube) } };
     var fondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: u, depthTest: false, depthWrite: false, vertexShader: "varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,1.,1.); }",
-      fragmentShader: "uniform float p,t,asp,tf,R,M,conMapa; uniform vec3 cp,ti1,ti2,mar,aire,nube; uniform mat3 base; uniform sampler2D tM,tC; varying vec2 v;\n" + RUIDO + [
+      fragmentShader: "uniform float p,t,asp,tf,R,M,conMapa; uniform vec2 cen; uniform vec3 cp,ti1,ti2,mar,aire,nube; uniform mat3 base; uniform sampler2D tM,tC; varying vec2 v;\n" + RUIDO + [
         "float zoom(vec2 q,float L){ float f=floor(L), k=L-f; return mix(fb(q*exp2(f)),fb(q*exp2(f+1.)),k); }", // el detalle crece al acercarse
         "void main(){",
         "  vec3 d=normalize(base*vec3(v.x*asp*tf,v.y*tf,-1.)); float u=1.-p, dens=1.-smoothstep(.22,.72,u);",
@@ -51,7 +51,7 @@
         "    vec2 w=g/1500.; float co=fb(w*1.3+4.2), re=zoom(w+11.,L), r2=zoom(w*1.7+3.,L+1.);",
         "    float ti=smoothstep(.47,.53,co+(re-.5)*.25+.55*(1.-smoothstep(700.,2100.,r))+.5*dens), nb=smoothstep(.52,.70,zoom(w*1.5+vec2(t*.004,9.),max(L-1.,0.))*.62+co*.2+r2*.2);",
         "    vec3 k=mix(mar*(.85+r2*.4),mix(ti1,ti2,smoothstep(.40,.64,re))*(.6+r2*.8),ti);",
-        "    if(conMapa>.5&&r<1100.){ vec2 h=vec2(g.x,-g.y); vec3 a=texture2D(tM,h/2048.+.5).rgb; vec2 hc=abs(h)/170.; float bo=max(hc.x,hc.y); if(bo<1.) a=mix(a,texture2D(tC,h/340.+.5).rgb,1.-smoothstep(.8,.98,bo));",
+        "    if(conMapa>.5&&length(h)<1100.){ vec2 h=vec2(g.x,-g.y)-cen; vec3 a=texture2D(tM,h/2048.+.5).rgb; vec2 hc=abs(h)/170.; float bo=max(hc.x,hc.y); if(bo<1.) a=mix(a,texture2D(tC,h/340.+.5).rgb,1.-smoothstep(.8,.98,bo));",
         "      a+=a*smoothstep(.09,.30,dot(a,vec3(.33)))*(1.-smoothstep(85.,125.,length(g-vec2(0.,-10.))))*5.*smoothstep(.22,.55,u);", // las torres destacan de lejos
        
         "      k=mix(k,a,1.-smoothstep(720.,1000.,r+(re-.5)*420.)); }",
@@ -87,7 +87,7 @@
       escena: escena, cam: cam, u: u, nave: nave, lista: false,
       preparar: function (R) { // texturas subidas y sombreadores compilados antes de enseñar nada
         function foto(url) { return new Promise(function (si, no) { new THREE.TextureLoader().load(url, function (x) { x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; (x.image.decode ? x.image.decode().catch(function () {}) : Promise.resolve()).then(function () { R.initTexture(x); si(x); }); }, undefined, no); }); }
-        var fotos = P.mapa ? Promise.all([foto(P.mapa), foto(P.ciudad)]).then(function (f) { u.tM.value = f[0]; u.tC.value = f[1]; u.conMapa.value = 1; }, function () { console.warn("[vuelo] sin mapa aéreo"); }) : Promise.resolve();
+        u.cen.value.set(P.centro ? P.centro.x : 0, P.centro ? -P.centro.z : 0); var fotos = P.mapa ? Promise.all([foto(P.mapa), foto(P.ciudad)]).then(function (f) { u.tM.value = f[0]; u.tC.value = f[1]; u.conMapa.value = 1; }, function () { console.warn("[vuelo] sin mapa aéreo"); }) : Promise.resolve();
         var previo = R.getRenderTarget(); R.setRenderTarget(lienzo); var x = R.compileAsync(escena, cam); R.setRenderTarget(previo); var y = R.compileAsync(capa, ojo);
         Promise.all([fotos, x, y]).catch(function () {}).then(function () { yo.lista = true; });
       },
@@ -234,7 +234,7 @@
       var n = Math.max(1, Math.ceil(vel.length() * dt / 0.9)), paso = dt / n;
       for (var i = 0; i < n; i++) {
         b.copy(pos); pos.addScaledVector(vel, paso);
-        var r = Math.hypot(pos.x, pos.z); if (r > P.limite) { pos.x *= P.limite / r; pos.z *= P.limite / r; if (t - avisado > 6) { avisado = t; c.aviso("Límite de la zona explorada", "Da la vuelta hacia la ciudad"); } }
+        var cx = P.centro ? P.centro.x : 0, cz = P.centro ? P.centro.z : 0, dx = pos.x - cx, dz = pos.z - cz; var r = Math.hypot(dx, dz); if (r > P.limite) { pos.x = cx + dx * P.limite / r; pos.z = cz + dz * P.limite / r; if (t - avisado > 6) { avisado = t; c.aviso("Límite de la zona explorada", "Da la vuelta hacia la ciudad"); } }
         var g = suelo(pos.x, pos.z), h = pos.y - ROCE - g, mojado = W.hondo(pos.x, pos.z) > 0, fuera = Math.max(Math.abs(pos.x), Math.abs(pos.z)) > P.pisable, vh = Math.hypot(vel.x, vel.z);
         if (h <= 0) {
           if (vel.y < -MAX_V || vh > MAX_H) { pos.y = g + 1; estrellar(NOMBRE[mojado ? "agua" : "suelo"]); return; }
