@@ -228,6 +228,24 @@
     }
     var centroFijo = { position: new THREE.Vector3(0, 0, 0) };
 
+    // Cúpula de desierto: azul en el cénit, arena cálida en el horizonte y un halo junto al sol.
+    // Colores en sRGB directos (ShaderMaterial no pasa por gestión de color); radio dentro de la cámara (far 2200).
+    var cupula = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), new THREE.ShaderMaterial({
+      uniforms: {
+        cenit: { value: new THREE.Vector3(0.17, 0.42, 0.72) },
+        horizonte: { value: new THREE.Vector3(0.94, 0.84, 0.69) },
+        sol: { value: new THREE.Vector3(0.5, 0.7, 0.35).normalize() },
+      },
+      vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "uniform vec3 cenit; uniform vec3 horizonte; uniform vec3 sol; varying vec3 vD;\n" +
+        "void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(horizonte, cenit, pow(h, 0.45));\n" +
+        " float s = max(dot(normalize(vD), normalize(sol)), 0.0); c += vec3(1.0, 0.85, 0.55) * pow(s, 24.0) * 0.6;\n" +
+        " gl_FragColor = vec4(c, 1.0); }",
+      side: THREE.BackSide, depthWrite: false, fog: false,
+    }));
+    cupula.name = "petra_cupula_cielo"; cupula.renderOrder = -1; cupula.frustumCulled = false;
+    group.add(cupula);
+
     // Ambiente de desierto (cielo de polvo, sol cálido, niebla arenosa). Se aplica una vez tras
     // applyCityTimeOfDay, para que el botón de hora de la ciudad siga funcionando después.
     var ambienteAplicado = false;
@@ -242,7 +260,9 @@
       if (hemi) { hemi.color.setHex(0xd6e8f5); hemi.groundColor.setHex(0xb08258); hemi.intensity = 0.95; }
       if (escena && escena.fog) { escena.fog.color.setHex(0xe9c7a0); escena.fog.density = 0.0024; }
       if (escena) escena.background = new THREE.Color(0xe9c7a0);
-      if (sky) { var u = sky.material.uniforms; u.turbidity.value = 6; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.03; }
+      // El cielo de la ciudad (THREE.Sky) sale gris-blanco aquí; Petra usa su propia cúpula de desierto
+      if (sky) sky.visible = false;
+      if (escena) escena.background = new THREE.Color(0xf0d6b0);
     }
 
     // 4 Nabataean incense braziers flanking the Treasury plaza
