@@ -167,14 +167,31 @@
     G: { top: 0x0f3b7d, hor: 0xb7d8f5, sun: 0xfff4dd, fog: 0x92b4d4, hemiSky: 0xc0ddff, hemiGnd: 0x2a3624 }
   };
 
+  // Mapas reales del Sistema Solar: Solar System Scope, CC BY 4.0 (ver assets/texturas_sistema_solar/LICENCIA.md)
+  var REAL_SOLAR_FILES = { sol: "2k_sun.jpg", jupiter: "2k_jupiter.jpg", saturno: "2k_saturn.jpg", urano: "1k_uranus.jpg", neptuno: "1k_neptune.jpg", marte: "1k_mars.jpg", mercurio: "1k_mercury.jpg", venus: "1k_venus_atmosphere.jpg", anillosSaturno: "2k_saturn_ring_alpha.png" };
+  var realSolarCache = {};
+  function getRealSolarTexture(key) {
+    if (!REAL_SOLAR_FILES[key] || (window.location && window.location.protocol === "file:")) return null; // file:// bloquea texturas: queda el material procedural
+    if (!realSolarCache[key]) {
+      var t = new THREE.TextureLoader().load("assets/texturas_sistema_solar/" + REAL_SOLAR_FILES[key]);
+      t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+      if (key === "sol") { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } // sin mipmaps: la costura del atan se ve en el Sol
+      realSolarCache[key] = markCachedTex(t);
+    }
+    return realSolarCache[key];
+  }
+
   function createStarShaderMaterial(starType, solar) {
     var sp = STAR_PALETTE[starType] || STAR_PALETTE.G;
+    var sunMap = solar ? getRealSolarTexture("sol") : null;
     return new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uCore: { value: new THREE.Color(sp.core) },
         uMid: { value: new THREE.Color(sp.mid) },
-        uRim: { value: new THREE.Color(sp.rim) }
+        uRim: { value: new THREE.Color(sp.rim) },
+        uSunMap: { value: sunMap || getDotTex() },
+        uMapOn: { value: sunMap ? 1.0 : 0.0 }
       },
       vertexShader: [
         "varying vec3 vNormal;",
@@ -210,6 +227,8 @@
         "  return v;",
         "}",
         ...(solar ? [
+          "uniform sampler2D uSunMap;",
+          "uniform float uMapOn;",
           "void main(){",
           "  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);",
           "  float gA = noise(vPos * 16.0 + vec3(uTime * 0.10, -uTime * 0.07, uTime * 0.05));",
@@ -221,6 +240,9 @@
           "  col = mix(col, uCore, smoothstep(0.55, 0.92, plasma * pow(ndv, 0.55) + 0.18));",
           "  float spot = smoothstep(0.66, 0.76, fbm(vPos * 3.0 + vec3(0.0, uTime * 0.01, 0.0)));",
           "  col *= 1.0 - 0.42 * spot;",
+          "  vec3 nP = normalize(vPos);",
+          "  vec2 suv = vec2(atan(nP.z, nP.x) / 6.2831853 + 0.5, asin(clamp(nP.y, -1.0, 1.0)) / 3.14159265 + 0.5);",
+          "  col = mix(col, texture2D(uSunMap, suv).rgb * 1.1, 0.5 * uMapOn);", // la mitad procedural conserva el movimiento
           "  col *= mix(0.42, 1.0, pow(ndv, 0.45));",
           "  gl_FragColor = vec4(col * 1.35, 1.0);",
           "}"
@@ -1832,6 +1854,8 @@
       "#uni-entry-mist{position:absolute;inset:0;opacity:0;background:#b7d8f5;transition:opacity .08s linear;}",
       "#uni-vr-hud{position:absolute;top:64px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:12px;background:rgba(4,9,20,0.78);backdrop-filter:blur(10px);border:1px solid rgba(94,234,212,0.48);font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#e0f2fe;letter-spacing:.06em;text-align:center;box-shadow:0 8px 26px rgba(0,0,0,0.55);}",
       "#uni-vr-hud b{color:#f4c454;}",
+      ".uni-credit{position:absolute;right:10px;bottom:6px;font:11px system-ui,sans-serif;color:rgba(255,255,255,.6);z-index:5;}",
+      ".uni-credit a{color:inherit;}",
       "@media (max-width:900px){.uni-drawer{width:270px;bottom:112px;}.uni-hint{display:none;}}"
     ].join("\n");
     document.head.appendChild(st);
@@ -1847,6 +1871,7 @@
       '  <canvas id="uni-canvas"></canvas>',
       '  <div id="uni-labels"></div>',
       '  <div id="uni-reticle" class="show"></div>',
+      '  <div class="uni-credit">Texturas: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>, CC BY 4.0</div>',
       '  <div class="uni-top">',
       '    <button type="button" class="uni-burger" id="uni-tgl-cat">☰ Mundos</button>',
       '    <div class="uni-top-right">',
@@ -2846,6 +2871,8 @@
       var tex = getPlanetTextures(p);
       var real = p.isEarth ? getRealEarthMoonTextures() : null;
       if (real) { tex = Object.assign({}, tex, { map: real.day, normalMap: real.normal, cloudTex: real.clouds, roughMap: real.rough }); }
+      var realSolar = getRealSolarTexture(p.id);
+      if (realSolar) { tex = Object.assign({}, tex, { map: realSolar, normalMap: null, roughMap: null, cloudTex: null }); }
       var pr = p.gasGiant ? Math.min(3.8, 1.8 + p.radius * 0.42) : Math.min(2.6, 0.95 + p.radius * 0.72);
       var mat = new THREE.MeshStandardMaterial({
         map: tex.map,
@@ -2895,7 +2922,7 @@
           uvAttr.setXY(ri, (Math.hypot(rx, ry) - pr * 1.38) / (pr * 1.04), 0.5);
         }
         var ringMat = new THREE.MeshBasicMaterial({
-          map: makeRingTexture(p.seed), transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.92
+          map: (p.id === "saturno" && getRealSolarTexture("anillosSaturno")) || makeRingTexture(p.seed), transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.92
         });
         if (p.id === "saturno" || p.id === "urano" || p.id === "neptuno") addEclipseShadows(ringMat, "ring", pr, 0, 0, false, false);
         var ringMesh = new THREE.Mesh(rGeo, ringMat);
