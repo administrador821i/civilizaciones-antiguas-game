@@ -1828,8 +1828,9 @@
   function getSelectedPlanet() {
     var sys = getSelectedSystem();
     if (!sys || !sys.planets.length) return null;
-    for (var i = 0; i < sys.planets.length; i++) {
-      if (sys.planets[i].id === state.planetId) return sys.planets[i];
+    var todos = sys.planets.concat(sys.satelites || []);
+    for (var i = 0; i < todos.length; i++) {
+      if (todos[i].id === state.planetId) return todos[i];
     }
     return sys.planets[0];
   }
@@ -1859,7 +1860,7 @@
       var isAct = s.id === state.systemId;
       var sCount = s.stars ? s.stars.length : 1;
       var starIcon = sCount === 3 ? "✦✦✦ " : (sCount === 2 ? "✦✦ " : "☀️ ");
-      var pHtml = s.planets.map(function (p) {
+      var pHtml = s.planets.concat(s.satelites || []).map(function (p) {
         var actP = p.id === state.planetId ? " active" : "";
         var hzC = p.habitable ? " hz" : "";
         return '<button type="button" class="uni-pchip' + hzC + actP + '" data-jump-planet="' + p.id + '">' + p.name + '</button>';
@@ -2719,6 +2720,7 @@
           );
           mMesh.position.set(mR, 0.2 * (mi - 0.5), 0);
           mPiv.add(mMesh);
+          if (p.isEarth && mn.name === "Luna") animData.planetMeshes.luna = mMesh; // destino de vuelo y bajada
           animData.pivots.push({ obj: mPiv, speed: 0.65 / (1 + mi * 0.4) });
         });
       }
@@ -3667,8 +3669,17 @@
         return { pos: m.getWorldPosition(new THREE.Vector3()), radio: animData.planetEntries[planet.id].pr, nave: spaceShip };
       },
       golpe: function () { playEntryAudio(false, false); },
-      orbita: function () { startAtmosphericTakeoff(); }, pisar: function () { notifyState(); }
+      orbita: function () { if (planet.esLuna) despegarDeLuna(); else startAtmosphericTakeoff(); }, pisar: function () { notifyState(); }
     });
+  }
+
+  /** al despegar de la Luna: la nave vuelve a órbita lunar dentro del sistema solar */
+  function despegarDeLuna() {
+    cerrarVuelo();
+    state.travel = null; state.shipSpeed = 0; state.scrollThrust = 0;
+    var m = animData.planetMeshes.luna;
+    if (m) { var c = m.getWorldPosition(new THREE.Vector3()); state.shipPos.set(c.x + 1.2, c.y + 0.5, c.z + 1.6); state.shipYaw = Math.atan2(1.2, 1.6); state.shipPitch = -0.1; }
+    showMomentary("🛰️ Órbita lunar", "De vuelta en el sistema solar");
   }
 
   function startAtmosphericEntry(planet) {
@@ -3799,6 +3810,7 @@
     }
     var targetPlanet = opts.planetId ? DATA.findPlanet(opts.planetId) : (targetSys && targetSys.planets[0] ? targetSys.planets[0] : null);
     var targetScale = opts.scale || "system";
+    if (targetPlanet && targetPlanet.esLuna && targetScale === "surface") { targetScale = "system"; opts.entrar = true; } // la Luna siempre llega volando
     if (opts.planetId && targetPlanet && targetSys && targetSys.id === state.systemId && targetGalId === state.galaxyId && targetScale === "system" && flyToPlanetInSystem(targetPlanet, !!opts.entrar)) return;
 
     state.warpActive = true;
@@ -4077,6 +4089,13 @@
 
     state.nearbyAction = null;
     if (vuelo) vuelo.update(dt);
+    if (vuelo && vuelo.propio) { // la Luna dibuja su propia escena: solo el aviso de acción y el render
+      state.nearbyAction = vuelo.accion();
+      if (state.nearbyAction) { dom.proxTxt.textContent = state.nearbyAction.text; dom.proxBtn.textContent = state.nearbyAction.btn; dom.prox.classList.add("show"); }
+      else dom.prox.classList.remove("show");
+      vuelo.propioRender(renderer);
+      return;
+    }
     if (vuelo && vuelo.mandaNave()) {
       state.nearbyAction = vuelo.accion();
       dom.telSpd.textContent = "Pilotando"; dom.telLoc.textContent = getSelectedPlanet().name;

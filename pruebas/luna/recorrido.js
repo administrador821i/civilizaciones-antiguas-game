@@ -1,0 +1,37 @@
+// Recorrido completo en la partida: Tierra (órbita) -> viaje a la Luna -> bajada -> paseo -> despegue.
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errores = [];
+  page.on('pageerror', e => errores.push('PAGE ' + e.message));
+  page.on('console', m => { if (m.type() === 'error') errores.push(m.text().slice(0, 200)); });
+  const out = '/home/user/game/pruebas/luna/capturas/';
+  await page.goto('http://localhost:8765/Tierra-Civilizaciones-Antiguas-3D.html?planet=tierra&mode=orbit', { timeout: 180000 });
+  await page.waitForFunction(() => window.GameUniverse && window.GameUniverse.isOpen && window.GameUniverse.isOpen(), null, { timeout: 180000 });
+  await page.waitForTimeout(6000);
+  await page.screenshot({ path: out + 'partida_00_orbita_tierra.png' });
+  console.log('orbita ok', JSON.stringify(await page.evaluate(() => window.GameUniverse.getCurrentState())));
+  await page.evaluate(() => { window.GameUniverse.setPilotMode(true); });
+  await page.evaluate(() => window.GameUniverse.jumpToPlanet('Luna', 'surface'));
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: out + 'partida_01_viaje_a_luna.png' });
+  console.log('viaje ok');
+  await page.waitForFunction(() => /BAJADA A LA LUNA/.test(document.body.innerText), null, { timeout: 180000 });
+  await page.waitForTimeout(4000);
+  await page.screenshot({ path: out + 'partida_02_bajada.png' });
+  await page.waitForFunction(() => /LUNA · x/.test(document.body.innerText), null, { timeout: 600000 });
+  await page.waitForTimeout(2000);
+  console.log('bajada', JSON.stringify(await page.evaluate(() => window.GameUniverse.getCurrentState())));
+  await page.keyboard.down('KeyW'); await page.waitForTimeout(3000); await page.keyboard.up('KeyW');
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: out + 'partida_03_paseo.png' });
+  await page.evaluate(() => window.__lunaPartida.ir(10, 0));
+  await page.waitForTimeout(3000);
+  await page.keyboard.press('e');
+  await page.waitForTimeout(6000);
+  await page.screenshot({ path: out + 'partida_04_despegue.png' });
+  console.log('despegue', JSON.stringify(await page.evaluate(() => window.GameUniverse.getCurrentState())));
+  console.log('errores', JSON.stringify(errores.slice(0, 8)));
+  await browser.close();
+})().catch(e => { console.error('FALLO', e.message); process.exit(1); });

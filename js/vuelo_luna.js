@@ -68,6 +68,7 @@
     mirar();
     return {
       update: function (dt) { dt = Math.min(dt, 0.05); if (fase === "bajada") bajada(dt); else paseo(dt); },
+      ir: function (x, z) { if (fase === "paseo") { pos.x = x; pos.z = z; } }, // para pruebas: llevar al jugador a un punto
       fase: function () { return fase; },
       cerrar: function () {
         window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku);
@@ -76,5 +77,41 @@
       }
     };
   }
-  window.VueloLuna = { iniciar: iniciar };
+  /* Partida: la Luna dentro del juego. c = la llamada de universo.js (THREE, camera, renderer, canvas, dom, crearNave, orbita, aviso).
+     Dibuja su propia escena (propioRender) y la cámara de universo no se toca mientras dura. */
+  function iniciarPartida(c) {
+    var THREE = c.THREE, L = window.Luna, cam = c.camera || c.camara, canvas = c.canvas || c.renderer.domElement;
+    var escena = new THREE.Scene(); escena.background = new THREE.Color(0x000000);
+    var luna = L.montar(THREE, escena);
+    var nave = c.crearNave(2.2, true);
+    nave.position.set(14, 1.6, 0); escena.add(nave);
+    var hud = document.createElement("div");
+    hud.style.cssText = "position:absolute;left:50%;bottom:46px;transform:translateX(-50%);z-index:18;pointer-events:none;padding:5px 14px;border-radius:12px;background:rgba(4,9,20,.62);border:1px solid rgba(94,234,212,.4);font:11.5px/1.45 ui-monospace,Consolas,monospace;color:#e0f2fe;white-space:nowrap";
+    (c.dom && c.dom.root || document.body).appendChild(hud);
+    var prevSombras = c.renderer.shadowMap.enabled;
+    c.renderer.shadowMap.enabled = true; c.renderer.shadowMap.type = THREE.PCFShadowMap;
+    cam.near = 0.05; cam.far = 1e9; cam.fov = 58; cam.updateProjectionMatrix();
+    var v = iniciar({ THREE: THREE, camara: cam, canvas: canvas, hud: hud, seguir: luna.seguir });
+    window.__lunaPartida = v; // gancho de pruebas (recorrido.js)
+    return {
+      propio: true,
+      update: function (dt) { v.update(dt); },
+      propioRender: function (R) {
+        var w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
+        if (cam.aspect !== w / h) { cam.aspect = w / h; cam.updateProjectionMatrix(); }
+        R.render(escena, cam);
+      },
+      mandaNave: function () { return true; },
+      cruzando: function () { return false; },
+      fase: function () { return v.fase(); },
+      accion: function () {
+        if (v.fase() !== "paseo" || Math.hypot(cam.position.x - 14, cam.position.z) > 9) return null;
+        return { type: "gameplay", text: "Despegar [E]", btn: "Despegar [E]", run: function () { if (c.orbita) c.orbita(); } };
+      },
+      cerrar: function () {
+        v.cerrar(); hud.remove(); c.renderer.shadowMap.enabled = prevSombras;
+      }
+    };
+  }
+  window.VueloLuna = { iniciar: iniciar, iniciarPartida: iniciarPartida };
 })();
