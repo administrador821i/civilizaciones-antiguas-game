@@ -3561,6 +3561,16 @@
         metalness: surfBiome === "glacial_ice" ? 0.12 : 0.04
       }));
       surfMesh.receiveShadow = true;
+      if (p.id === "gliese-163-b" && surfMesh.material.map) { // triplanar: la roca de las paredes ya no se estira desde arriba
+        surfMesh.material.onBeforeCompile = function (sh) {
+          sh.vertexShader = "varying vec3 vWP;\nvarying vec3 vWN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>",
+            "#include <worldpos_vertex>\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);");
+          sh.fragmentShader = "varying vec3 vWP;\nvarying vec3 vWN;\n" + sh.fragmentShader.replace("#include <map_fragment>",
+            "vec3 bw = pow(abs(normalize(vWN)), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);\n" +
+            "  vec3 tri = texture2D(map, vWP.zy * 0.004).rgb * bw.x + texture2D(map, vWP.xz * 0.004).rgb * bw.y + texture2D(map, vWP.xy * 0.004).rgb * bw.z;\n" +
+            "  diffuseColor *= vec4(tri, 1.0);");
+        };
+      }
       worldRoot.add(surfMesh);
 
       // Faldón de curvatura planetaria + cordillera de horizonte 360° (elimina el borde cuadrado desde cualquier altura)
