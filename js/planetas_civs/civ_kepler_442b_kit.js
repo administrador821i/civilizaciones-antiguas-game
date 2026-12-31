@@ -80,29 +80,6 @@
     });
   }
 
-  // Mancha oscura suave bajo cada objeto: da contacto con el suelo sin mapa de sombras
-  var texMancha = null;
-  function manchaSuelo(THREE, c0) {
-    if (!texMancha) {
-      var cv = document.createElement("canvas");
-      cv.width = cv.height = 64;
-      var g = cv.getContext("2d");
-      var gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gr.addColorStop(0, "rgba(0,0,0,0.5)");
-      gr.addColorStop(0.5, "rgba(0,0,0,0.28)");
-      gr.addColorStop(1, "rgba(0,0,0,0)");
-      g.fillStyle = gr;
-      g.fillRect(0, 0, 64, 64);
-      texMancha = new THREE.CanvasTexture(cv);
-    }
-    var s = new THREE.Box3().setFromObject(c0).getSize(new THREE.Vector3());
-    var r = Math.min(Math.max(s.x, s.z) * 0.5 * 0.9 + 0.6, 12);
-    var m = new THREE.Mesh(new THREE.PlaneGeometry(2 * r, 2 * r), new THREE.MeshBasicMaterial({ map: texMancha, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-    m.rotation.x = -Math.PI / 2;
-    m.position.y = 0.04;
-    c0.add(m);
-  }
-
   function spawnLOD(THREE, asset, x, y, z, rotY, scale, label) {
     if (!asset || (!asset.s0 && !asset.s1)) return null;
     var isFar = Math.hypot(x, z) > 105;
@@ -111,7 +88,6 @@
     lod.autoUpdate = true;
     var c0 = (asset.s0 || asset.s1).clone(true);
     prepScene(c0, isFar);
-    manchaSuelo(THREE, c0);
     lod.addLevel(c0, 0);
     if (asset.s1) {
       var c1 = asset.s1.clone(true);
