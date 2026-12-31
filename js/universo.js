@@ -4436,8 +4436,11 @@
     if (animData.waterMat) animData.waterMat.uniforms.uTime.value = elapsed;
     if (window.Gliese163B && window.Gliese163B.tick) window.Gliese163B.tick(elapsed);
     if (animData.cieloSigue && camera) animData.cieloSigue.position.copy(camera.position);
-    if (animData.cieloSigue && worldRoot && (animData.triFrame = (animData.triFrame || 0) + 1) % 60 === 0) { // props de 163 b: se revisa cada 60 fotogramas por si entran props nuevos
-      worldRoot.traverse(function (o) { if (o.isMesh && o.material && o.material.map && !o.material.userData.tri && (o.material.isMeshStandardMaterial || o.material.isMeshPhongMaterial)) aplicarTriplanar(o.material); });
+    if (animData.cieloSigue && worldRoot && !animData.triFin && (animData.triFrame = (animData.triFrame || 0) + 1) % 60 === 0) { // props de 163 b: se repasa hasta que dos pasadas seguidas no encuentran materiales nuevos
+      var nuevos = 0;
+      worldRoot.traverse(function (o) { if (o.isMesh && o.material && o.material.map && !o.material.userData.tri && (o.material.isMeshStandardMaterial || o.material.isMeshPhongMaterial)) { aplicarTriplanar(o.material); nuevos++; } });
+      animData.triQuietas = nuevos ? 0 : (animData.triQuietas || 0) + 1;
+      if (animData.triQuietas >= 2) animData.triFin = true;
     }
     if (animData.cloudSeaMat) animData.cloudSeaMat.uniforms.uTime.value = elapsed;
 
