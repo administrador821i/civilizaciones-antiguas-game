@@ -21,6 +21,7 @@
   /* La bajada es una sola toma: la misma cámara va del espacio a la llegada en las coordenadas del mundo. k va de 0 (espacio) a 1 (llegada).
      El globo es una esfera apoyada en el suelo de la ciudad; su radio crece y su suelo encoge hasta coincidir con el mundo real, que lo releva a partir de RELEVO. */
   var RELEVO = 0.75, LEJOS = Math.log(32), ALTO = 1.08;
+  var VEL_BAJADA = 2.2; // veces el crucero en el tramo libre: la bajada de 667 C c tardaba unos 40 s; el tope por montaje del mundo no cambia
   function lim(x, a, b) { return Math.max(a, Math.min(b, x)); }
   function suave(a, b, x) { var t = lim((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 
@@ -187,7 +188,7 @@
     function bajar(dt) {
       var k = tecla(), lado = k("a", "arrowleft") - k("d", "arrowright"), listo = W && (W.listo() || W.fallo()); giro += (lado * 0.5 * (1 - suave(0.7, 0.95, p)) - giro) * Math.min(1, dt * 2.5);
       // sigue bajando mientras el mundo se monta: más despacio si va por delante, pero nunca se para
-      var cabe = 0.10 + 0.62 * (W && W.avance ? W.avance() : 0), meta = CRUCERO / (L0 * LEJOS) + 0.085 * suave(0, 0.35, 1 - p);
+      var cabe = 0.10 + 0.62 * (W && W.avance ? W.avance() : 0), meta = VEL_BAJADA * CRUCERO / (L0 * LEJOS) + 0.085 * suave(0, 0.35, 1 - p);
       if (!listo) meta = Math.min(meta, Math.max((cabe - p) * 0.5, 0.012, 0) * lim((0.90 - p) / 0.15, 0, 1)); if (asoma < 1) meta = 0.012;
       ritmo += (meta - ritmo) * Math.min(1, dt * 1.5); p = Math.min(1, p + ritmo * dt);
       if (W && listo && p >= RELEVO) releva = Math.min(1, releva + dt / 1.6);
