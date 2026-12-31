@@ -412,21 +412,8 @@
 
     var prevUpdate = root.userData && typeof root.userData.update === "function" ? root.userData.update : null;
     root.userData = root.userData || {};
-    // Sombras de contacto: el mapa de sombras del sol sigue a la cámara (solo Kepler-442 b)
-    var sombraSol = null, sombraRaiz = null, sombraDir = null;
-    root.userData.ajustarEscena = function (ctx) {
-      if (!ctx.sun || !ctx.worldRoot || !ctx.sunDir) return;
-      sombraSol = ctx.sun; sombraRaiz = ctx.worldRoot; sombraDir = ctx.sunDir.clone().normalize();
-      sombraRaiz.add(sombraSol.target);
-    };
-    root.userData.update = function (elapsed, dt, camara) {
+    root.userData.update = function (elapsed, dt) {
       if (prevUpdate) prevUpdate(elapsed, dt);
-      if (sombraSol && camara) {
-        var sx = camara.position.x, sz = camara.position.z, sy = getHeightAt(sx, sz);
-        sombraSol.target.position.set(sx, sy, sz);
-        sombraSol.position.set(sx, sy, sz).addScaledVector(sombraDir, 190);
-        sombraSol.target.updateMatrixWorld();
-      }
       var step = Math.min(dt || 0.016, 0.05);
       waterTex.offset.y = (waterTex.offset.y + step * 0.08) % 1.0;
       lakeTex.offset.x = (lakeTex.offset.x + step * 0.025) % 1.0;
