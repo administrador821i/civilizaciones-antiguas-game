@@ -65,6 +65,7 @@
 
     var mixers = [];
     var deerActors = [];
+    if (/[?&]captura=1/.test(location.search)) window.__animales = { ciervo: deerActors }; // solo para capturas
     var nave = null;
     var birdActors = [];
     var cache = {};

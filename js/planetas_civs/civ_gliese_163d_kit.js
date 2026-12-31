@@ -447,23 +447,25 @@
         if (pisa(pz[1], pz[2])) especies[pz[0]].push({ esp: pz[0], cx: pz[1], cz: pz[2], r: pz[3], theta: 0, omega: ESPECIES[pz[0]].vel / pz[3], alt: 0 });
       });
 
-      // bandadas: lejos de las torres y del ascensor, a 70 m sobre el terreno
+      // bandadas: lejos de las torres y del ascensor, a 13–17 m sobre el terreno
       var bandadas = [];
+      if (/[?&]captura=1/.test(location.search)) window.__bandadas = bandadas; // solo para capturas
       var intentosAve = 0;
       while (bandadas.length < ESPECIES.ave.bandadas && intentosAve++ < 400 && CANDIDATOS.length) {
         var c2 = CANDIDATOS[Math.floor(rnd() * CANDIDATOS.length)];
         var bx2 = c2.x + (rnd() - 0.5) * 120, bz2 = c2.z + (rnd() - 0.5) * 120;
-        var libreAve = (DISP.EDIF || []).every(function (e) { return Math.hypot(e.x - bx2, e.z - bz2) > e.r + 60; });
+        var libreAve = (DISP.EDIF || []).every(function (e) { return e.h <= 17 || Math.hypot(e.x - bx2, e.z - bz2) > e.r + 20; }); // solo lo que llega a 13–17 m
         if (!libreAve) continue;
         if (bandadas.some(function (u) { return Math.hypot(u.x - bx2, u.z - bz2) < 90; })) continue;
         bandadas.push({ x: bx2, z: bz2 });
       }
+      if (!bandadas.length && CANDIDATOS.length) bandadas.push({ x: CANDIDATOS[0].x, z: CANDIDATOS[0].z }); // nunca cero aves
       bandadas.forEach(function (bd) {
         var suelo = -Infinity;
         for (var k = 0; k < 12; k++) suelo = Math.max(suelo, altura(bd.x + Math.cos(k / 12 * 6.283) * 44, bd.z + Math.sin(k / 12 * 6.283) * 44));
         for (var j = 0; j < ESPECIES.ave.por; j++) {
           especies.ave.push({ esp: "ave", cx: bd.x, cz: bd.z, r: 44 * (0.8 + 0.1 * (j % 4)), theta: j / ESPECIES.ave.por * Math.PI * 2,
-            omega: (VEL_AVE / (44 * (0.8 + 0.1 * (j % 4)))) * (j % 2 === 0 ? 1 : -1), alt: Math.max(suelo, 0) + 70 + (j % 3) * 4 });
+            omega: (VEL_AVE / (44 * (0.8 + 0.1 * (j % 4)))) * (j % 2 === 0 ? 1 : -1), alt: Math.max(suelo, 0) + 13 + (j % 3) * 2 });   // 13–17 m sobre el terreno, a la vista del jugador
         }
       });
   
