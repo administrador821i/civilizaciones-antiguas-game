@@ -338,6 +338,7 @@
         }
         grassIM.count = grassN;
         grassIM.frustumCulled = false; // el volumen del triángulo no cubre el campo entero
+        grassIM.castShadow = false; // 24.000 sombras serían caras y casi no se notan
         grassIM.instanceMatrix.needsUpdate = true;
         kitGroup.add(grassIM);
         var treeAssets = [A.roble_frondoso, A.abedul_claro, A.pino_maduro];
