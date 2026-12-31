@@ -32,6 +32,7 @@ const { chromium } = require('playwright');
   await page.waitForTimeout(6000);
   await page.screenshot({ path: out + 'partida_04_despegue.png' });
   console.log('despegue', JSON.stringify(await page.evaluate(() => window.GameUniverse.getCurrentState())));
+  console.log('aviso tierra tras despegue', await page.evaluate(() => /Aterrizar en Tierra/.test(document.body.innerText)));
   console.log('errores', JSON.stringify(errores.slice(0, 8)));
   await browser.close();
 })().catch(e => { console.error('FALLO', e.message); process.exit(1); });

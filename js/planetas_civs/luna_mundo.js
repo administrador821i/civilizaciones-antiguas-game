@@ -63,16 +63,33 @@
   }
   /** altura sobre el origen del suelo real: suma la caída de la curvatura de la Luna */
   var H0 = altura(0, 0); // el punto de aterrizaje queda justo en y = 0
-  function sueloEn(x, z) { return altura(x, z) - H0 - (x * x + z * z) / (2 * RADIO); }
+  var ALT = null; // alturas de la malla, para que lo que se pisa sea lo que se ve
+  /* analítico: el suelo no baja de -2.6 m (el globo está en -3 m) y, más allá de 900 m, se funde con el globo */
+  function suelo(x, z) {
+    var r2 = x * x + z * z, f = Math.max(0, Math.min(1, (Math.sqrt(r2) - 700) / 200));
+    f = f * f * (3 - 2 * f);
+    return Math.max(altura(x, z) - H0, -2.6) * (1 - f) - 3 * f - r2 / (2 * RADIO);
+  }
+  /* shortcut: el suelo de la malla es lineal entre vértices de 3,46 m (los cráteres menores quedan planos), vuelve a 3 m si hace falta */
+  function sueloEn(x, z) {
+    var h = LADO / 2, cel = LADO / SEG, S = SEG + 1;
+    if (!ALT || Math.abs(x) > h || Math.abs(z) > h) return suelo(x, z);
+    var fx = (x + h) / cel, fz = (z + h) / cel, i = Math.min(SEG - 1, Math.floor(fx)), k = Math.min(SEG - 1, Math.floor(fz)), u = fx - i, v = fz - k;
+    var a = ALT[k * S + i], b = ALT[k * S + i + 1], c = ALT[(k + 1) * S + i], d = ALT[(k + 1) * S + i + 1];
+    // mismo corte de cada celda que PlaneGeometry: triángulos (a,b,d) y (b,c,d)
+    return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
+  }
   function albedo(x, z) { return 0.15 + 0.05 * fbm(x * 0.05 + 9, z * 0.05 + 3) + 0.035 * (ruido(x * 1.7, z * 1.7) - 0.5); }
 
   function crearSuelo(THREE) {
     var g = new THREE.PlaneGeometry(LADO, LADO, SEG, SEG);
     g.rotateX(-Math.PI / 2);
-    var p = g.attributes.position, col = new Float32Array(p.count * 3);
+    var p = g.attributes.position, col = new Float32Array(p.count * 3), cel = LADO / SEG, S = SEG + 1;
+    ALT = new Float32Array(S * S);
     for (var i = 0; i < p.count; i++) {
-      var x = p.getX(i), z = p.getZ(i);
-      p.setY(i, sueloEn(x, z));
+      var x = p.getX(i), z = p.getZ(i), y = suelo(x, z);
+      p.setY(i, y);
+      ALT[Math.round((z + LADO / 2) / cel) * S + Math.round((x + LADO / 2) / cel)] = y;
       var a = albedo(x, z);
       col[i * 3] = a; col[i * 3 + 1] = a; col[i * 3 + 2] = a * 0.98;
     }

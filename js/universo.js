@@ -1849,7 +1849,7 @@
       if (flt === "multi" && !(s.stars && s.stars.length > 1)) return false;
       if (q) {
         var hitSys = DATA.norm(s.name).indexOf(q) >= 0 || DATA.norm(s.star).indexOf(q) >= 0 || DATA.norm(s.sector).indexOf(q) >= 0;
-        var hitP = s.planets.some(function (p) { return DATA.norm(p.name).indexOf(q) >= 0; });
+        var hitP = s.planets.concat(s.satelites || []).some(function (p) { return DATA.norm(p.name).indexOf(q) >= 0; });
         return hitSys || hitP;
       }
       return true;
@@ -3746,7 +3746,14 @@
     cerrarVuelo();
     state.travel = null; state.shipSpeed = 0; state.scrollThrust = 0;
     var m = animData.planetMeshes.luna;
-    if (m) { var c = m.getWorldPosition(new THREE.Vector3()); state.shipPos.set(c.x + 1.2, c.y + 0.5, c.z + 1.6); state.shipYaw = Math.atan2(1.2, 1.6); state.shipPitch = -0.1; }
+    if (m) {
+      // la nave se aleja de la Luna en la dirección contraria a la Tierra, fuera de su radio de entrada
+      var c = m.getWorldPosition(new THREE.Vector3()), tierra = m.parent ? m.parent.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3();
+      var away = c.clone().sub(tierra); if (away.lengthSq() < 1e-9) away.set(1, 0, 0); away.normalize();
+      var pos = c.clone().addScaledVector(away, 6); pos.y += 1;
+      state.shipPos.copy(pos); state.shipYaw = Math.atan2(away.x, away.z); state.shipPitch = -0.1;
+      state.autoEnterCooldown = 8; // no volver a entrar en la Tierra al despegar
+    }
     showMomentary("🛰️ Órbita lunar", "De vuelta en el sistema solar");
   }
 
@@ -3938,6 +3945,7 @@
         if (targetSys) state.systemId = targetSys.id;
         state.planetId = targetPlanet ? targetPlanet.id : null;
         setScale(targetScale);
+        if (opts.entrar && targetPlanet && targetPlanet.esLuna && state.scale === "system") startAtmosphericEntry(targetPlanet); // la Luna llega volando desde cualquier sitio
       }
     }
     requestAnimationFrame(frame);
@@ -3959,7 +3967,7 @@
   /* ==================== PICKING 3D Y CONTROLES ==================== */
   var raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   function handlePick3D(e) {
-    if (!camera || !animData.pickables.length || state.scale === "surface") return;
+    if (!camera || !animData.pickables.length || state.scale === "surface" || (vuelo && vuelo.propio)) return;
     var rect = dom.canvas.getBoundingClientRect();
     ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -4028,7 +4036,7 @@
         state.scrollThrust = Math.max(-36, Math.min(96, state.scrollThrust + dir * 18));
       } else {
         state.orbDist = Math.max(3.4, Math.min(420, state.orbDist * (e.deltaY > 0 ? 1.1 : 0.91)));
-        if (state.scale === "system" && !state.cutawayMode && e.deltaY < 0 && state.orbDist <= 3.7 && state.autoEnterCooldown <= 0 && getSelectedPlanet()) {
+        if (state.scale === "system" && !state.cutawayMode && e.deltaY < 0 && state.orbDist <= 3.7 && state.autoEnterCooldown <= 0 && getSelectedPlanet() && !(vuelo && vuelo.propio)) {
           startAtmosphericEntry(getSelectedPlanet());
         }
       }
@@ -4059,6 +4067,7 @@
         var mpMod = document.getElementById("mp-modal-bg");
         if (mpMod && mpMod.classList.contains("show")) return;
         e.stopImmediatePropagation();
+        if (vuelo && vuelo.propio) { despegarDeLuna(); return; }
         if (state.scale === "surface") setScale("system");
         else closeUniverse();
       }

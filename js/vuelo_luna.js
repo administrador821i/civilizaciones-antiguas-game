@@ -13,7 +13,7 @@
     var fx = -Math.sin(yaw0), fz = -Math.cos(yaw0);
     var t = 0, fase = "bajada", yaw = yaw0, pitch = -1.35, vy = 0, enSuelo = false;
     var pos = new THREE.Vector3(), eu = new THREE.Euler(0, 0, 0, "YXZ"), teclas = {}, arrastre = null;
-    var LIM = L.LADO / 2 - 12;
+    var LIM = L.LADO / 2 - 12, joy = c.joy || { x: 0, y: 0 }; // joy: palanca táctil (-1..1)
 
     function kd(e) { teclas[e.code] = true; if (e.code === "Space" || e.code.indexOf("Arrow") === 0) e.preventDefault(); }
     function ku(e) { teclas[e.code] = false; }
@@ -26,8 +26,8 @@
     }
     function mu() { arrastre = null; }
     window.addEventListener("keydown", kd); window.addEventListener("keyup", ku);
-    window.addEventListener("mousemove", mm); window.addEventListener("mouseup", mu);
-    if (c.canvas) c.canvas.addEventListener("mousedown", md);
+    window.addEventListener("pointermove", mm); window.addEventListener("pointerup", mu); // ratón y táctil
+    if (c.canvas) c.canvas.addEventListener("pointerdown", md);
 
     function mirar() { eu.set(pitch, yaw, 0); cam.quaternion.setFromEuler(eu); cam.position.copy(pos); if (c.seguir) c.seguir(pos.x, pos.y, pos.z); }
 
@@ -50,6 +50,7 @@
       if (teclas.KeyS || teclas.ArrowDown) sz += 1;
       if (teclas.KeyA || teclas.ArrowLeft) sx -= 1;
       if (teclas.KeyD || teclas.ArrowRight) sx += 1;
+      sx += joy.x; sz += joy.y;
       var v = teclas.ShiftLeft || teclas.ShiftRight ? CORRER : ANDAR, n = Math.hypot(sx, sz) || 1;
       if (sx || sz) {
         var fwd = [-Math.sin(yaw), -Math.cos(yaw)], rgt = [Math.cos(yaw), -Math.sin(yaw)];
@@ -72,8 +73,8 @@
       fase: function () { return fase; },
       cerrar: function () {
         window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku);
-        window.removeEventListener("mousemove", mm); window.removeEventListener("mouseup", mu);
-        if (c.canvas) c.canvas.removeEventListener("mousedown", md);
+        window.removeEventListener("pointermove", mm); window.removeEventListener("pointerup", mu);
+        if (c.canvas) c.canvas.removeEventListener("pointerdown", md);
       }
     };
   }
@@ -84,14 +85,42 @@
     var escena = new THREE.Scene(); escena.background = new THREE.Color(0x000000);
     var luna = L.montar(THREE, escena);
     var nave = c.crearNave(2.2, true);
-    nave.position.set(14, 1.6, 0); escena.add(nave);
+    if (nave.userData && nave.userData.anillo) nave.userData.anillo.removeFromParent(); // el aro de aparcamiento queda bajo el suelo
+    escena.add(nave);
+    // la nave se posa: su base queda sobre el punto más alto del suelo que ocupa
+    nave.position.set(14, 0, 0); nave.updateMatrixWorld(true);
+    var caja = new THREE.Box3().setFromObject(nave), alto = -Infinity;
+    for (var dx = -1.5; dx <= 1.5; dx += 1.5) for (var dz = -1.5; dz <= 1.5; dz += 1.5) alto = Math.max(alto, L.sueloEn(14 + dx, dz));
+    nave.position.y = alto - caja.min.y + 0.02;
+    var prev = { near: cam.near, far: cam.far, tipo: c.renderer.shadowMap.type };
+    // palanca táctil: solo en pantallas táctiles
+    var stick = null, joy = { x: 0, y: 0 };
+    if (window.matchMedia && matchMedia("(pointer: coarse)").matches) {
+      stick = document.createElement("div");
+      stick.style.cssText = "position:absolute;left:16px;bottom:70px;width:132px;height:132px;border-radius:50%;background:rgba(4,9,20,.35);border:2px solid rgba(94,234,212,.45);touch-action:none;z-index:18";
+      var mando = document.createElement("div");
+      mando.style.cssText = "position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:rgba(94,234,212,.55)";
+      stick.appendChild(mando);
+      var activo = false;
+      var mueve = function (e) {
+        if (!activo) return;
+        var r = stick.getBoundingClientRect(), dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2), dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+        var m = Math.hypot(dx, dy), k = Math.min(1, m) / (m || 1);
+        joy.x = dx * k; joy.y = dy * k; mando.style.transform = "translate(" + joy.x * 40 + "px," + joy.y * 40 + "px)";
+      };
+      var suelta = function () { activo = false; joy.x = 0; joy.y = 0; mando.style.transform = ""; };
+      stick.addEventListener("pointerdown", function (e) { activo = true; stick.setPointerCapture(e.pointerId); mueve(e); });
+      stick.addEventListener("pointermove", mueve);
+      stick.addEventListener("pointerup", suelta); stick.addEventListener("pointercancel", suelta);
+      (c.dom && c.dom.root || document.body).appendChild(stick);
+    }
     var hud = document.createElement("div");
     hud.style.cssText = "position:absolute;left:50%;bottom:46px;transform:translateX(-50%);z-index:18;pointer-events:none;padding:5px 14px;border-radius:12px;background:rgba(4,9,20,.62);border:1px solid rgba(94,234,212,.4);font:11.5px/1.45 ui-monospace,Consolas,monospace;color:#e0f2fe;white-space:nowrap";
     (c.dom && c.dom.root || document.body).appendChild(hud);
     var prevSombras = c.renderer.shadowMap.enabled;
     c.renderer.shadowMap.enabled = true; c.renderer.shadowMap.type = THREE.PCFShadowMap;
     cam.near = 0.05; cam.far = 1e9; cam.fov = 58; cam.updateProjectionMatrix();
-    var v = iniciar({ THREE: THREE, camara: cam, canvas: canvas, hud: hud, seguir: luna.seguir });
+    var v = iniciar({ THREE: THREE, camara: cam, canvas: canvas, hud: hud, seguir: luna.seguir, joy: joy });
     window.__lunaPartida = v; // gancho de pruebas (recorrido.js)
     return {
       propio: true,
@@ -109,7 +138,15 @@
         return { type: "gameplay", text: "Despegar [E]", btn: "Despegar [E]", run: function () { if (c.orbita) c.orbita(); } };
       },
       cerrar: function () {
-        v.cerrar(); hud.remove(); c.renderer.shadowMap.enabled = prevSombras;
+        v.cerrar(); hud.remove(); if (stick) stick.remove();
+        c.renderer.shadowMap.enabled = prevSombras; c.renderer.shadowMap.type = prev.tipo;
+        cam.near = prev.near; cam.far = prev.far; cam.updateProjectionMatrix();
+        escena.remove(nave); // la nave es de universo.js: sus materiales no se liberan
+        escena.traverse(function (o) {
+          if (o.geometry) o.geometry.dispose();
+          [].concat(o.material || []).forEach(function (m) { ["map", "bumpMap"].forEach(function (k) { if (m[k]) m[k].dispose(); }); m.dispose(); });
+        });
+        if (luna.luz.shadow.map) luna.luz.shadow.map.dispose();
       }
     };
   }
