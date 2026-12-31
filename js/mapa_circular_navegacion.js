@@ -373,7 +373,8 @@
       // Proyección equirectangular centrada en el círculo
       if (bp && Array.isArray(bp.continents)) {
         ctx.fillStyle = bp.landColor || "#1f3a2e";
-        bp.continents.forEach(function (poly) {
+        bp.continents.forEach(function (continente) {
+          var poly = Array.isArray(continente) ? continente : continente.points;
           ctx.beginPath();
           poly.forEach(function (pt, idx) {
             var px = cx + (pt[0] / 180) * R;
