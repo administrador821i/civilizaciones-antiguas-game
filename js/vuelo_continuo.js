@@ -291,7 +291,7 @@
         if (fase === "cruce") {
           if (asoma >= 1 && !W) { var r = c.construir(); W = r.mundo; nave = r.nave; raiz = r.raiz; humo = crearHumo(THREE); raiz.add(humo.malla); cam.near = 0.8; cam.fov = 58; cam.updateProjectionMatrix(); } // el planeta se monta por tramos detrás del globo
           bajar(dt); var km = pos.y / 1000 * (1 + 9 * suave(0, 1, 1 - p));
-          dom.vrHud.innerHTML = (p < 0.16 ? "APROXIMACIÓN A " : p < 0.54 ? "ENTRADA EN LA ATMÓSFERA · " : "DESCENSO HACIA LA CIUDAD · ") + "<b>" + c.nombre.toUpperCase() + "</b> · ALTURA " + (km >= 10 ? Math.round(km) : km.toFixed(1)) + " km";
+          dom.vrHud.innerHTML = (p < 0.16 ? "APROXIMACIÓN A " : p < 0.54 ? "ENTRADA EN LA ATMÓSFERA · " : (P.ciudad ? "DESCENSO HACIA LA CIUDAD · " : "DESCENSO HACIA LA SUPERFICIE · ")) + "<b>" + c.nombre.toUpperCase() + "</b> · ALTURA " + (km >= 10 ? Math.round(km) : km.toFixed(1)) + " km";
           if (p >= 1 && releva >= 1) entrar();
           return;
         }
