@@ -134,9 +134,12 @@
     if (fillCol) ctx.fillStyle = fillCol;
     if (strokeCol) ctx.strokeStyle = strokeCol;
     if (f.shape === "ring") {
-      ctx.lineWidth = Math.max(1.5, (f.width || 4) * scale);
+      // Anillos con rIn/rOut: se dibuja la banda entre ambos radios
+      var hasBand = f.rIn != null && f.rOut != null;
+      var rMid = hasBand ? (f.rIn + f.rOut) / 2 : (f.r || 10);
+      ctx.lineWidth = Math.max(1.5, (hasBand ? f.rOut - f.rIn : (f.width || 4)) * scale);
       ctx.beginPath();
-      ctx.arc(fx, fy, Math.max(2, (f.r || 10) * scale), 0, Math.PI * 2);
+      ctx.arc(fx, fy, Math.max(2, rMid * scale), 0, Math.PI * 2);
       ctx.stroke();
     } else if (f.shape === "circle") {
       ctx.beginPath();

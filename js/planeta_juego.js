@@ -1356,6 +1356,13 @@
     },
     getSpeedMult: function () { return getStatsSpec().speedMult; },
     getCareer: function () { return JSON.parse(JSON.stringify(career)); },
-    getRadarEntities: function () { return { nodes: session.nodes || [], drones: session.drones || [] }; }
+    getRadarEntities: function () {
+      var pp = session.ctx && session.ctx.surfPos;
+      // Mismo criterio que drawRadar: no revelar anomalías antes del sonar
+      var visibles = (session.nodes || []).filter(function (n) {
+        return !n.collected && (n.pinged || (pp && pp.distanceTo(n.pos) <= 36));
+      });
+      return { nodes: visibles, drones: session.drones || [] };
+    }
   };
 })();
