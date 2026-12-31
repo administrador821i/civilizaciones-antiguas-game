@@ -3312,6 +3312,18 @@
       worldRoot.add(surfMesh);
 
       // Faldón de curvatura planetaria + cordillera de horizonte 360° (elimina el borde cuadrado desde cualquier altura)
+      if (p.id === "gliese-163-b" && window.Gliese163B) { // 163 b: anillo más allá del borde de la rejilla (z -4096..0), apoyado en el borde del terreno
+        var rg163 = new THREE.RingGeometry(2300, 3400, 160, 10); rg163.rotateX(-Math.PI / 2); rg163.translate(0, 0, -2048);
+        var rp163 = rg163.attributes.position;
+        for (var r163 = 0; r163 < rp163.count; r163++) {
+          var rx = rp163.getX(r163), rz = rp163.getZ(r163), rd = Math.hypot(rx, rz + 2048), ra = Math.atan2(rz + 2048, rx);
+          var rm = Math.sin(ra * 11 + p.seed) * 14 + Math.cos(ra * 23) * 9 + Math.sin(ra * 5) * 18;
+          rp163.setY(r163, window.Gliese163B.altura(rx, rz) - 2 + Math.max(0, 40 + rm) * Math.min(1, Math.max(0, (rd - 2300) / 200)));
+        }
+        rg163.computeVertexNormals();
+        var anillo163 = new THREE.Mesh(rg163, new THREE.MeshStandardMaterial({ color: 0x2a2220, roughness: 0.95, metalness: 0.02, side: THREE.DoubleSide }));
+        worldRoot.add(anillo163);
+      } else {
       var hRingGeo = new THREE.RingGeometry(280, 720, 96, 12);
       hRingGeo.rotateX(-Math.PI / 2);
       var hrPos = hRingGeo.attributes.position;
@@ -3334,6 +3346,7 @@
       }));
       horizonRing.receiveShadow = false;
       worldRoot.add(horizonRing);
+      }
 
       // Ríos de lava incandescente en mundos volcánicos (Sgr A* Ignis, Barnard d)
       if (p.planetClass === "lava_world") {
