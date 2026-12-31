@@ -23,7 +23,7 @@
     var a = rail.puntos[i - 1], b = rail.puntos[i], L = rail.s[i] - rail.s[i - 1] || 1, t = (d - rail.s[i - 1]) / L;
     var m = function (k) { return a.p[k] + (b.p[k] - a.p[k]) * t; };
     var oa = a.ojo || 1.65, ob = b.ojo || 1.65;
-    return { x: m(0), y: m(1), z: m(2), ojo: oa + (ob - oa) * t, dx: (b.p[0] - a.p[0]) / L, dz: (b.p[2] - a.p[2]) / L };
+    return { x: m(0), y: m(1), z: m(2), ojo: oa + (ob - oa) * t, dx: (b.p[0] - a.p[0]) / L, dz: (b.p[2] - a.p[2]) / L, agua: !!(a.agua && b.agua) };
   }
 
   /** Parada siguiente (dir 1) o anterior (dir -1) a `d`; null si no queda ninguna. */
@@ -215,6 +215,7 @@
       "#interior-ficha{position:absolute;left:14px;bottom:14px;width:min(430px,calc(100vw - 28px));pointer-events:auto;background:rgba(14,12,9,.78);border:1px solid rgba(244,196,84,.45);border-radius:14px;padding:12px 16px;backdrop-filter:blur(10px)}" +
       "#interior-ficha small{font-family:'IBM Plex Mono',monospace;font-size:11px;color:#f4c454}" +
       "#interior-ficha h3{margin:2px 0 3px;font-size:16px}#interior-ficha p{margin:0 0 9px;font-size:12.5px;line-height:1.45;color:#e2ddd2}" +
+      "body.interior-nadando #interior-ui{box-shadow:inset 0 0 26vmin rgba(18,120,140,.75)}" +
       "body.interior-andando #interior-ficha p{display:none}body.interior-andando #interior-ficha h3{margin-bottom:9px}" +
       "#interior-botones{display:flex;gap:8px;align-items:center}#interior-ayuda{position:absolute;right:14px;bottom:14px;font-size:11px;color:#d8d2c4;text-shadow:0 1px 3px #000}" +
       "@media(max-width:760px){#interior-ayuda{display:none}#interior-ficha p{font-size:12px}}";
@@ -289,7 +290,7 @@
       var pendiente = Object.keys(texturas).length;
       semilla = 11;
       var obra = def.construir({ THREE: THREE, API: API, escena: escena, Acopio: Acopio, piedra: piedra, textura: textura, llama: llama, azar: azar, v3: v3, X: X, Y: Y, Z: Z, carga: gestor.carga });
-      var esperar = Object.keys(texturas).length > pendiente || obra.espera ? cargado : Promise.resolve();
+      var esperar = Object.keys(texturas).length > pendiente ? cargado : Promise.resolve(); // obra.espera ya va en el Promise.all
       var luces = [];
       for (var i = 0; i < LUCES; i++) { var l = new THREE.PointLight(0xffc690, 0, 16, 1.6); escena.add(l); luces.push(l); }
       return Promise.race([Promise.all([esperar, obra.espera]), new Promise(function (r) { setTimeout(r, 20000); })]).then(function () {
@@ -327,7 +328,7 @@
     API.cityCamera.near = v.cerca; API.cityCamera.updateProjectionMatrix();
     Object.assign(ps, v.fuera); ps.keys = {};
     API.setCityPlayMode(v.modo);
-    document.body.classList.remove("en-interior", "interior-andando");
+    document.body.classList.remove("en-interior", "interior-andando", "interior-nadando");
     v.escena.traverse(function (o) {
       if (o.geometry) o.geometry.dispose();
       if (o.isInstancedMesh) o.dispose();
@@ -358,16 +359,16 @@
     if (Math.abs(pulsa) > 0.05) {
       d.meta = null;
       var cara = -Math.sin(ps.yaw) * m.dx - Math.cos(ps.yaw) * m.dz; // W va hacia donde se mira
-      d.s += pulsa * (cara < -0.15 ? -1 : 1) * (d.def.paso || 2.6) * (teclas.shift ? 2.2 : 1) * dt;
+      d.s += pulsa * (cara < -0.15 ? -1 : 1) * (d.def.paso || 2.6) * (m.agua ? 0.6 : 1) * (teclas.shift ? 2.2 : 1) * dt;
     } else if (d.meta !== null) {
-      var paso = d.vel * (teclas.shift ? 2 : 1) * dt, falta = d.meta - d.s;
+      var paso = d.vel * (m.agua ? 0.6 : 1) * (teclas.shift ? 2 : 1) * dt, falta = d.meta - d.s;
       if (Math.abs(falta) <= paso) { d.s = d.meta; d.meta = null; } else d.s += Math.sign(falta) * paso;
     }
     d.s = Math.max(0, Math.min(rail.largo, d.s));
     m = muestrear(rail, d.s);
     var anda = Math.abs(d.s - antes);
     d.fase += Math.min(anda, 0.12) * 2.1;
-    var y = m.y + m.ojo + (anda > 1e-4 ? Math.abs(Math.sin(d.fase)) * 0.045 : 0);
+    var y = m.y + m.ojo + (anda > 1e-4 ? Math.abs(Math.sin(d.fase)) * 0.045 : 0) + (m.agua ? Math.sin(t * 2.1) * 0.04 : 0);
 
     if (d.mirarSolo) {
       var v, k;
@@ -407,6 +408,7 @@
     if (d.obra.tick) d.obra.tick(dt, t, cam, m, ps);
     pintarFicha();
     document.body.classList.toggle("interior-andando", d.meta !== null || Math.abs(pulsa) > 0.05); // al andar, la ficha se pliega
+    document.body.classList.toggle("interior-nadando", !!m.agua);
     API.renderer.toneMappingExposure = d.obra.exposicion || 1;
     if (API.customRender !== dibujar) { d.dibujo = API.customRender; API.customRender = dibujar; }
   });
