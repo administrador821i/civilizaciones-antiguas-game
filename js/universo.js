@@ -3209,6 +3209,19 @@
     return h * flat;
   }
 
+  // triplanar para materiales con textura: la roca no se estira en paredes ni en props (163 b)
+  function aplicarTriplanar(mat) {
+    mat.onBeforeCompile = function (sh) {
+      sh.vertexShader = "varying vec3 vWP;\nvarying vec3 vWN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>",
+        "#include <worldpos_vertex>\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);");
+      sh.fragmentShader = "varying vec3 vWP;\nvarying vec3 vWN;\n" + sh.fragmentShader.replace("#include <map_fragment>",
+        "vec3 bw = pow(abs(normalize(vWN)), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);\n" +
+        "  vec3 tri = texture2D(map, vWP.zy * 0.004).rgb * bw.x + texture2D(map, vWP.xz * 0.004).rgb * bw.y + texture2D(map, vWP.xy * 0.004).rgb * bw.z;\n" +
+        "  diffuseColor *= vec4(tri, 1.0);");
+    };
+    mat.needsUpdate = true;
+  }
+
   function buildSurfaceScene() {
     clearWorld();
     var p = getSelectedPlanet();
@@ -4416,6 +4429,10 @@
     if (animData.waterMat) animData.waterMat.uniforms.uTime.value = elapsed;
     if (window.Gliese163B && window.Gliese163B.tick) window.Gliese163B.tick(elapsed);
     if (animData.cieloSigue && camera) animData.cieloSigue.position.copy(camera.position);
+    if (animData.cieloSigue && !animData.triHecho && worldRoot) { // props de 163 b: una vez, cuando ya están en la escena
+      animData.triHecho = true;
+      worldRoot.traverse(function (o) { if (o.isMesh && o.material && o.material.map && o.material.type === "MeshStandardMaterial" && !o.material.onBeforeCompile.toString().includes("vWN")) aplicarTriplanar(o.material); });
+    }
     if (animData.cloudSeaMat) animData.cloudSeaMat.uniforms.uTime.value = elapsed;
 
     // Descargas eléctricas 3D dinámicas en mundos con tormentas (Kepler-47c, Júpiter, K2-18b, Venus)
