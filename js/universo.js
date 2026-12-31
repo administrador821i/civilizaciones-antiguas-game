@@ -3621,7 +3621,8 @@
   function drawHopStreaks(k) {
     var can = dom.warpCanvas;
     if (!can) return;
-    if (k <= 0.001) { can.classList.remove("show"); return; }
+    if (k <= 0.001) { can.classList.remove("show"); can.style.background = ""; return; }
+    can.style.background = "transparent";
     var par = can.parentElement || can.parentNode;
     var w = (par && par.clientWidth) || window.innerWidth || 1280;
     var h = (par && par.clientHeight) || window.innerHeight || 720;
@@ -3840,6 +3841,7 @@
   function setPilotMode(on) {
     state.pilotMode = !!on;
     state.travel = null;
+    drawHopStreaks(0);
     dom.pilotTgl.classList.toggle("active", state.pilotMode);
     dom.pilotTgl.textContent = state.pilotMode ? "🕹️ Piloto Nave" : "🎥 Cámara Orbital";
     if (spaceShip) spaceShip.visible = state.pilotMode && state.scale !== "surface";
@@ -3848,6 +3850,7 @@
 
   function warpJump(opts) {
     if (state.warpActive) return;
+    if (state.travel && state.pilotMode) return; // ya hay un vuelo en curso
     var targetGalId = opts.galaxyId || (opts.systemId && DATA.findSystem(opts.systemId) ? DATA.findSystem(opts.systemId).galaxyId : state.galaxyId);
     var intergalactic = targetGalId !== state.galaxyId;
     var targetSys = opts.systemId ? DATA.findSystem(opts.systemId) : null;
@@ -4435,7 +4438,7 @@
           state.shipPos.set(curS.galPos[0] - Math.sin(keepYaw) * 6, curS.galPos[1] + 2, curS.galPos[2] - Math.cos(keepYaw) * 6);
           state.shipSpeed = 0;
           var gpH = hp.sys.galPos, dH = state.shipPos.distanceTo(_travT.set(gpH[0], gpH[1], gpH[2]));
-          state.travel = { kind: "system", sys: hp.sys, t: 0, dur: Math.min(6, Math.max(1.2, dH / 60)), from: state.shipPos.clone(), yaw0: keepYaw, streakT: 0 };
+          state.travel = { kind: "system", sys: hp.sys, t: 0, dur: Math.min(6, Math.max(2.0, dH / 60)), from: state.shipPos.clone(), yaw0: keepYaw, streakT: 0 };
         }
       } else if (state.travel) {
         var tr = state.travel;
