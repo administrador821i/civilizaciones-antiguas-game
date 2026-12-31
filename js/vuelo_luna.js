@@ -70,6 +70,7 @@
     return {
       update: function (dt) { dt = Math.min(dt, 0.05); if (fase === "bajada") bajada(dt); else paseo(dt); },
       ir: function (x, z) { if (fase === "paseo") { pos.x = x; pos.z = z; } }, // para pruebas: llevar al jugador a un punto
+      mirarA: function (x, z) { yaw = Math.atan2(-(x - pos.x), -(z - pos.z)); }, // para pruebas: encuadrar la nave
       fase: function () { return fase; },
       cerrar: function () {
         window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku);
@@ -92,6 +93,7 @@
     var caja = new THREE.Box3().setFromObject(nave), alto = -Infinity;
     for (var dx = -1.5; dx <= 1.5; dx += 1.5) for (var dz = -1.5; dz <= 1.5; dz += 1.5) alto = Math.max(alto, L.sueloEn(14 + dx, dz));
     nave.position.y = alto - caja.min.y + 0.02;
+    nave.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     var prev = { near: cam.near, far: cam.far, tipo: c.renderer.shadowMap.type };
     // palanca táctil: solo en pantallas táctiles
     var stick = null, joy = { x: 0, y: 0 };

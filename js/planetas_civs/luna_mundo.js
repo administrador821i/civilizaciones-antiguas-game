@@ -3,7 +3,7 @@
    window.Luna.altura(x, z) da la altura local; sueloEn(x, z) suma la curvatura del parche. */
 (function () {
   "use strict";
-  var RADIO = 1737400, LADO = 1800, SEG = 520, LUZ_DIR = [-0.55, 0.42, 0.72], TIERRA_DIR = [0.5, 0.45, -0.7];
+  var RADIO = 1737400, LADO = 1800, SEG = 520, LUZ_DIR = [-0.92, 0.22, 0.34], TIERRA_DIR = [0.5, 0.45, -0.7];
   var semilla = 12345;
   function azar() { semilla = (semilla * 16807) % 2147483647; return (semilla - 1) / 2147483646; }
   function normal(v) { var l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; }
@@ -79,7 +79,16 @@
     // mismo corte de cada celda que PlaneGeometry: triángulos (a,b,d) y (b,c,d)
     return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
   }
-  function albedo(x, z) { return 0.15 + 0.05 * fbm(x * 0.05 + 9, z * 0.05 + 3) + 0.035 * (ruido(x * 1.7, z * 1.7) - 0.5); }
+  function albedo(x, z) { return 0.3 + 0.08 * fbm(x * 0.05 + 9, z * 0.05 + 3) + 0.05 * (ruido(x * 1.7, z * 1.7) - 0.5); }
+
+  /* grano del regolito: ruido de lienzo repetido sobre el suelo (detalle fino, barato en la GPU) */
+  function grano(THREE) {
+    var c = lienzo(256, 256), x = c.getContext("2d"), im = x.createImageData(256, 256);
+    for (var i = 0; i < im.data.length; i += 4) { var v = 96 + azar() * 160; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+    x.putImageData(im, 0, 0);
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(LADO / 6, LADO / 6);
+    return t;
+  }
 
   function crearSuelo(THREE) {
     var g = new THREE.PlaneGeometry(LADO, LADO, SEG, SEG);
@@ -95,7 +104,7 @@
     }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     g.computeVertexNormals();
-    var m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0 }));
+    var m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0, bumpMap: grano(THREE), bumpScale: 0.15 }));
     m.receiveShadow = true;
     return m;
   }
@@ -147,7 +156,7 @@
     var N = 4000, pos = new Float32Array(N * 3);
     for (var i = 0; i < N; i++) { var u = azar() * 2 - 1, t = azar() * 6.2832, s = Math.sqrt(1 - u * u); pos.set([s * Math.cos(t) * 5e8, u * 5e8, s * Math.sin(t) * 5e8], i * 3); }
     var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    return new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false }));
+    return new THREE.Points(g, new THREE.PointsMaterial({ color: 0x9aa0a8, size: 1.1, sizeAttenuation: false }));
   }
 
   /** monta la escena de la Luna en `escena` y devuelve luces y lo que hay que actualizar */
