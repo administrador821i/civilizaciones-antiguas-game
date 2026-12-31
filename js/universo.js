@@ -3616,6 +3616,17 @@
   }
 
   /* ==================== TRANSICIONES, SALTO HIPERESPACIAL Y PROXIMIDAD ==================== */
+  // Vuelo continuo por la galaxia hasta un sistema (sin salto): al llegar se entra en el sistema
+  function flyToSystem(sys) {
+    if (!state.pilotMode || state.scale !== "galaxy" || state.entrySeq || state.warpActive || state.travel) return false;
+    state.travel = { kind: "system", sys: sys, t: 0, dur: 6, from: state.shipPos.clone() };
+    state.autoEnterCooldown = 8;
+    state.shipSpeed = 0;
+    state.scrollThrust = 0;
+    showMomentary("🛰️ Rumbo a " + sys.name, "Vuelo continuo por la galaxia · llegada automática");
+    return true;
+  }
+
   // Vuelo continuo por el sistema hasta un planeta (sin salto): la nave se desliza y al llegar entra en la atmósfera
   var _travT = new THREE.Vector3(), _travD = new THREE.Vector3(), _travEnd = new THREE.Vector3();
   function flyToPlanetInSystem(p, entrar) {
@@ -3799,6 +3810,13 @@
     }
     var targetPlanet = opts.planetId ? DATA.findPlanet(opts.planetId) : (targetSys && targetSys.planets[0] ? targetSys.planets[0] : null);
     var targetScale = opts.scale || "system";
+    if (!opts.planetId && targetSys && targetScale === "system" && targetGalId === state.galaxyId && state.scale === "system" && targetSys.id !== state.systemId && state.pilotMode && !state.travel && !state.entrySeq && !state.warpActive) {
+      // Sale del sistema actual hacia el mapa galáctico, desde la posición de la nave, y vuela al destino
+      var curSys = getSelectedSystem();
+      setScale("galaxy");
+      state.shipPos.set(curSys.galPos[0], curSys.galPos[1] + 2, curSys.galPos[2] + 8);
+    }
+    if (!opts.planetId && targetSys && targetScale === "system" && targetGalId === state.galaxyId && flyToSystem(targetSys)) return;
     if (opts.planetId && targetPlanet && targetSys && targetSys.id === state.systemId && targetGalId === state.galaxyId && targetScale === "system" && flyToPlanetInSystem(targetPlanet, !!opts.entrar)) return;
 
     state.warpActive = true;
@@ -4362,16 +4380,32 @@
         var tr = state.travel;
         tr.t += dt;
         var uT = Math.min(1, tr.t / tr.dur), eT = uT * uT * (3 - 2 * uT);
-        animData.planetMeshes[tr.planet.id].getWorldPosition(_travT);
-        var entT = animData.planetEntries[tr.planet.id];
+        if (tr.kind === "system") {
+          var gp = tr.sys.galPos;
+          _travT.set(gp[0], gp[1], gp[2]);
+        } else {
+          animData.planetMeshes[tr.planet.id].getWorldPosition(_travT);
+        }
+        var entT = tr.kind === "system" ? null : animData.planetEntries[tr.planet.id];
         _travD.copy(tr.from).sub(_travT);
         if (_travD.lengthSq() < 1e-6) _travD.set(0, 0, 1);
-        _travEnd.copy(_travT).add(_travD.normalize().multiplyScalar((entT ? entT.pr : 2.2) + 7));
+        _travEnd.copy(_travT).add(_travD.normalize().multiplyScalar(tr.kind === "system" ? 6 : (entT ? entT.pr : 2.2) + 7));
         state.shipPos.lerpVectors(tr.from, _travEnd, eT);
         state.shipYaw = Math.atan2(state.shipPos.x - _travT.x, state.shipPos.z - _travT.z); // el frente es (-sin, -cos)
         state.shipPitch = -0.05;
         state.shipSpeed = 0;
-        if (uT >= 1) { state.travel = null; if (tr.entrar) startAtmosphericEntry(tr.planet); else focusOnPlanet(tr.planet); }
+        if (uT >= 1 && tr.kind === "system") {
+          state.travel = null;
+          state.systemId = tr.sys.id;
+          state.planetId = tr.sys.planets[0] ? tr.sys.planets[0].id : null;
+          setScale("system");
+          state.shipPos.set(0, 8, 90);
+          state.shipYaw = Math.PI;
+          state.shipPitch = -0.05;
+          state.autoEnterCooldown = 3.5;
+        } else if (uT >= 1) {
+          state.travel = null; if (tr.entrar) startAtmosphericEntry(tr.planet); else focusOnPlanet(tr.planet);
+        }
       }
 
       var absS = Math.abs(state.shipSpeed);
