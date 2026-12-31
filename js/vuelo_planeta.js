@@ -13,6 +13,9 @@
       limite: 1050, techo: 540, pisable: 256, copas: 13,
       tierra: [[0.075, 0.12, 0.03], [0.20, 0.19, 0.10]], mar: [0.008, 0.055, 0.085], aire: [0.28, 0.55, 0.95], nube: [0.86, 0.90, 0.92]
     },
+    "kepler-442-b": { // pilotable: entra por la bajada continua (js/vuelo_continuo.js, PLANETAS); sin "ciudad" para que la huella de órbita no se dibuje
+      llegada: { x: 62, y: 120, z: -60, yaw: 2.36, pitch: -0.19 }, limite: 480, techo: 540, pisable: 300, copas: 13
+    },
     "gliese-163-d": {
       llegada: { x: -5, y: 112, z: 232, yaw: 0, pitch: -0.17 }, inicio: { x: -6, z: 82 }, // de frente a la bahía, como la lámina
       limite: 6000, techo: 540, pisable: 6000, copas: 0, llano: true, // sin límite de 1050 m: el terreno lejano llega a 5 km
@@ -336,7 +339,8 @@
    */
   function iniciar(c) {
     if (c.id === "luna") return window.VueloLuna.iniciarPartida(c); // bajada y paseo lunar (js/vuelo_luna.js)
-    if (c.id === "gliese-667-c-c" || c.id === "gliese-163-b") return window.VueloContinuo.iniciar(c); // bajada continua con mapa aéreo (js/vuelo_continuo.js)
+    var continuo = window.VueloContinuo && window.VueloContinuo.PLANETAS[c.id]; // bajada continua si el planeta tiene mapa y ciudad en PLANETAS (js/vuelo_continuo.js)
+    if (continuo && continuo.mapa && continuo.ciudad) return window.VueloContinuo.iniciar(c);
     var THREE = c.THREE, P = PLANETAS[c.id], S = c.state, dom = c.dom, cam = c.camera, W = null, nave = null, raiz = null, humo = null;
     var fase = "cruce", t = 0, p = 0, cuadro = 0, v = 0, vel = new THREE.Vector3(), pos = new THREE.Vector3(P.llegada.x, P.llegada.y, P.llegada.z), giro = 0, yaw = P.llegada.yaw, inc = P.llegada.pitch, guino = 0;
     var tf = 0, velo = 0, fundido = 0, camP = new THREE.Vector3(), mira = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), eu = new THREE.Euler(0, 0, 0, "YXZ"), normal = new THREE.Vector3(0, 1, 0), rota = false, humea = 0, cartel = null, avisado = 0, mandos = 0, primera = true;

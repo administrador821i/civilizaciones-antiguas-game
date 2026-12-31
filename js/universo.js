@@ -3174,7 +3174,16 @@
       if (dSat2 < 74) blendU = Math.min(blendU, (dSat2 - 46) / 28);
       var bN = state.surfNoise(x * 0.011 + 27, z * 0.011 + 11, 4);
       var ridgeH = Math.max(0, (d - 190) / 130) * 28.0; // Cordilleras periféricas tipo valle real
-      return -0.15 * (1 - blendU) + ((bN - 0.36) * 24 + ridgeH * Math.max(0.2, bN)) * blendU;
+      var hKepler = -0.15 * (1 - blendU) + ((bN - 0.36) * 24 + ridgeH * Math.max(0.2, bN)) * blendU;
+      if (p.id === "kepler-442-b") {
+        // Borde: el terreno cercano se hunde bajo el disco del horizonte con una línea irregular (no recta)
+        var dBorde = Math.max(Math.abs(x), Math.abs(z)) + (state.surfNoise(x * 0.02 + 3, z * 0.02 + 9, 3) - 0.5) * 30;
+        var wBorde = Math.min(1, Math.max(0, (dBorde - 225) / 93));
+        wBorde = wBorde * wBorde * (3 - 2 * wBorde);
+        hKepler = hKepler * (1 - wBorde) + (-0.3) * wBorde;
+        if (Math.max(Math.abs(x), Math.abs(z)) > 305) hKepler = -2.3; // franja exterior: nada asoma por encima del disco
+      }
+      return hKepler;
     }
     if (p && p.id === "sgr-a-arenis") {
       // Gran cuenca árida con 3 oasis planos (capital + 2 satélites) y mesetas/cordilleras rojas en 360°
@@ -3555,7 +3564,13 @@
         var x = pa.getX(i), z = pa.getZ(i);
         var h = terrainY(x, z, p);
         pa.setY(i, h);
-        var c = h < -1.0 ? cOcean : (h < 0.6 ? cSand : (h < 7.5 ? cLand.clone().lerp(cRock, (h - 0.6) / 7.5) : cRock.clone().lerp(cSnow, (isCalidoArido || isProxima) ? 0.0 : Math.min(1, (h - 7.5) / 14))));
+        var c = h < -1.0 ? ((isKepler && !(z < -60 && Math.abs(x) < 80)) ? cLand : cOcean) : (h < 0.6 ? cSand : (h < 7.5 ? cLand.clone().lerp(cRock, (h - 0.6) / 7.5) : cRock.clone().lerp(cSnow, (isCalidoArido || isProxima) ? 0.0 : Math.min(1, (h - 7.5) / 14))));
+        if (isKepler) { // mezcla hacia el verde del disco en la franja exterior, con borde irregular
+          var dCol = Math.max(Math.abs(x), Math.abs(z)) + (state.surfNoise(x * 0.02 + 3, z * 0.02 + 9, 3) - 0.5) * 30;
+          var wCol = Math.min(1, Math.max(0, (dCol - 190) / 110)); wCol = wCol * wCol * (3 - 2 * wCol);
+          if (Math.max(Math.abs(x), Math.abs(z)) > 305) wCol = 1;
+          c = c.clone().lerp(new THREE.Color(0.16, 0.36, 0.22), wCol);
+        }
         cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
       }
       geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));

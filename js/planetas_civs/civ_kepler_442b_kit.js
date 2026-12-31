@@ -172,7 +172,7 @@
 
     var lakeTex = waterTex.clone();
     lakeTex.needsUpdate = true;
-    lakeTex.repeat.set(2, 2);
+    lakeTex.repeat.set(1, 1); // una sola vuelta de la textura por estanque: sin cuadrícula repetida
     var lakeWaterMat = waterMat.clone();
     lakeWaterMat.map = lakeTex;
 
@@ -197,15 +197,42 @@
     });
 
     var centralLakeY = sampleMinY(getHeightAt, 0, 18, 16) + 0.08;
-    var streamMesh = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 560), waterMat);
-    streamMesh.rotation.x = -Math.PI * 0.5;
-    streamMesh.position.set(0, centralLakeY - 0.02, 0);
-    streamMesh.receiveShadow = true;
-    kitGroup.add(streamMesh);
+    // Arroyo solo donde el terreno queda por debajo del agua: tramos de 14 m, sin flotar sobre las laderas
+    for (var sz = -280; sz < 280; sz += 14) {
+      if (sz + 7 < -84 || sz + 7 > -4) continue;
+      var gTramo = sampleMinY(getHeightAt, 0, sz + 7, 9);
+      if (gTramo > centralLakeY + 0.3) continue;
+      var tramo = new THREE.Mesh(new THREE.PlaneGeometry(9.5, 14.2), waterMat);
+      tramo.rotation.x = -Math.PI * 0.5;
+      tramo.position.set(0, centralLakeY - 0.02, sz + 7);
+      tramo.receiveShadow = true;
+      kitGroup.add(tramo);
+    }
+
+    var lagos = hubs.map(function (hb, hi) { return { x: hb.x, z: hb.lakeZ, r: hi === 0 ? 22 : 19, ly: centralLakeY }; });
+    var kitListo = false, kitFallo = false; // contrato del mundo para el vuelo (js/vuelo_continuo.js)
+    // Suelo seco: sobre el terreno, fuera de cualquier estanque y del canal
+    function sueloSeco(x, z) {
+      if (sampleMinY(getHeightAt, x, z, 4) < centralLakeY + 0.3) return false;
+      if (Math.abs(x) < 9 && z > -90 && z < 45) return false;
+      return lagos.every(function (lg) { return Math.hypot(x - lg.x, z - lg.z) > lg.r + 3; });
+    }
+    function buscarSuelo(x0, z0) {
+      for (var rr = 0; rr <= 120; rr += 3) {
+        var n = Math.max(8, Math.round(2 * Math.PI * rr / 3));
+        for (var k = 0; k < n; k++) {
+          var an = (k / n) * Math.PI * 2;
+          var cx = x0 + Math.cos(an) * rr, cz = z0 + Math.sin(an) * rr;
+          if (sueloSeco(cx, cz)) return { x: cx, z: cz };
+        }
+      }
+      return null;
+    }
 
     hubs.forEach(function (hb, hi) {
       var ly = sampleMinY(getHeightAt, hb.x, hb.lakeZ, 16) + 0.08;
-      var lake = new THREE.Mesh(new THREE.CircleGeometry(hi === 0 ? 22 : 19, 36), lakeWaterMat);
+      lagos[hi].ly = ly;
+      var lake = new THREE.Mesh(new THREE.CircleGeometry(hi === 0 ? 25 : 22, 36), lakeWaterMat);
       lake.rotation.x = -Math.PI * 0.5;
       lake.position.set(hb.x, ly, hb.lakeZ);
       lake.receiveShadow = true;
@@ -259,18 +286,20 @@
             if (nt) kitGroup.add(nt);
           });
 
-          var pv = spawnLOD(THREE, A.pabellon_madera, hb.x - 22, sampleMinY(getHeightAt, hb.x - 22, hb.z + 10, 6) - 0.12, hb.z + 10, 0.4 + hi, 1.0, "Pabellon_" + hi);
+          var pp = buscarSuelo(hb.x - 22, hb.z + 10);
+          var pv = pp && spawnLOD(THREE, A.pabellon_madera, pp.x, sampleMinY(getHeightAt, pp.x, pp.z, 6) - 0.12, pp.z, 0.4 + hi, 1.0, "Pabellon_" + hi);
           if (pv) kitGroup.add(pv);
           var gh = spawnLOD(THREE, A.invernadero_agricola, hb.x + 34, sampleMinY(getHeightAt, hb.x + 34, hb.z - 22, 8) - 0.15, hb.z - 22, 0.15 + hi, 1.0, "Invernadero_" + hi);
           if (gh) kitGroup.add(gh);
         });
 
         // Puentes peatonales sobre el río extendido
-        [-14, -95, 92, 168].forEach(function (bz, bi) {
-          var by = Math.max(centralLakeY + 0.15, sampleMinY(getHeightAt, 0, bz, 10));
-          var br = spawnLOD(THREE, A.puente_peatonal, 0, by, bz, 0, 1.0, "Puente_" + bi);
+        // Solo donde el puente cruza agua de verdad: el arroyo tiene terreno bajo el nivel del agua
+        var pBz = [-42, -36, -48, -30].find(function (bz) { return sampleMinY(getHeightAt, 0, bz, 4) <= centralLakeY + 0.3; });
+        if (pBz !== undefined) {
+          var br = spawnLOD(THREE, A.puente_peatonal, 0, centralLakeY + 0.15, pBz, 0, 1.0, "Puente_0");
           if (br) kitGroup.add(br);
-        });
+        }
 
         // 14 Arcos de roca musgosa y 5 cascadas repartidos por las colinas y el valle
         for (var ai = 0; ai < 14; ai++) {
@@ -345,7 +374,8 @@
         }
 
         // 4) 1 Nave estacionada + 2 exploradoras patrullando el planeta
-        var parked = spawnLOD(THREE, A.nave_templado_fresco, 14, sampleMinY(getHeightAt, 14, 4, 3.5) + 0.45, 4, -0.5, 0.85, "Nave_Kepler_Parked");
+        var pk = buscarSuelo(14, 4);
+        var parked = pk && spawnLOD(THREE, A.nave_templado_fresco, pk.x, sampleMinY(getHeightAt, pk.x, pk.z, 3.5) + 0.45, pk.z, -0.5, 0.85, "Nave_Kepler_Parked");
         if (parked) kitGroup.add(parked);
         [
           { rx: 68, rz: 54, y: centralLakeY + 34, sp: 0.14, ph: 0.0 },
@@ -354,8 +384,31 @@
           var ship = spawnLOD(THREE, A.nave_templado_fresco, cfg.rx, cfg.y, 0, 0, 0.92, "Nave_Kepler_Patrol_" + si);
           if (ship) { kitGroup.add(ship); patrolShips.push({ mesh: ship, cfg: cfg }); }
         });
+        kitListo = true;
+      }).catch(function (e) { kitFallo = true; console.warn('[kepler] kit', e); });
+    } else kitListo = true;
+
+    // Contrato del mundo para el vuelo: el terreno lo pone universo.js, este kit responde por lo suyo
+    root.userData = root.userData || {};
+    root.userData.listo = function () { return kitListo; };
+    root.userData.fallo = function () { return kitFallo; };
+    root.userData.avance = function () { return kitListo ? 1 : 0.5; };
+    root.userData.altura = function (x, z) { return getHeightAt(x, z); };
+    root.userData.agua = -1000; // sin mar global: solo los lagos y el canal tienen agua
+    root.userData.hondo = function (x, z) { // >0 dentro del agua (profundidad); <0 en tierra (menos la distancia a la orilla)
+      var prof = -Infinity, dmin = Infinity, h = getHeightAt(x, z);
+      lagos.forEach(function (lg) {
+        var dd = Math.hypot(x - lg.x, z - lg.z) - lg.r;
+        if (dd < 0) prof = Math.max(prof, lg.ly - h);
+        dmin = Math.min(dmin, dd);
       });
-    }
+      var enCanal = z > -84 && z < -4, ax = Math.max(Math.abs(x) - 4.75, 0);
+      if (enCanal && Math.abs(x) < 4.75) prof = Math.max(prof, centralLakeY - h);
+      dmin = Math.min(dmin, enCanal ? ax : Math.hypot(ax, Math.max(-84 - z, z + 4, 0)));
+      return prof > 0 ? prof : -Math.max(dmin, 0.5);
+    };
+    root.userData.libre = function (x, z) { return sueloSeco(x, z) && hubs.every(function (hb) { return Math.hypot(x - hb.x, z - hb.z) > 30; }); };
+    root.userData.choque = function () { return null; };
 
     var prevUpdate = root.userData && typeof root.userData.update === "function" ? root.userData.update : null;
     root.userData = root.userData || {};
