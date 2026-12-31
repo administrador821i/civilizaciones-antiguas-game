@@ -43,13 +43,13 @@
   window.Interiores.registrar({
     id: "manantiales_atlante", civ: "atlantis", nombre: "Baños de los manantiales", monumentos: ["Manantiales Sagrados (Cálido y Frío)"], paso: 2.2, construir: construir,
     puntos: [
-      { p: [0, 0, 7], mira: [0, 1.6, 0], nombre: "La entrada de los baños", texto: "Dos manantiales brotan en la colina central: uno de agua caliente y otro helado. Cada uno llena su propia piscina." },
+      { p: [0, 0, 7], mira: [0, 1.6, 0], nombre: "La entrada de los baños", texto: "Dos manantiales brotan en el centro de la sala: uno de agua caliente y otro helado. Cada uno llena su propia piscina." },
       { p: [0, 0, 3.5] },
       { p: [-4, 0, 3.5], mira: [-4, 0.6, -2], nombre: "El manantial cálido", texto: "El agua sube tibia y turquesa, y el brocal de piedra sigue el borde de la piscina." },
       { p: [0, 0, 3.5] },
       { p: [4, 0, 3.5], mira: [4, 0.6, -2], nombre: "El manantial frío", texto: "Al otro lado, el agua helada es de un azul profundo. Los atlantes la usaban para despertar tras el baño caliente." },
       { p: [0, 0, 3.5] },
-      { p: [0, 0, -5], mira: [0, 1.6, -9], nombre: "El fondo de la sala", texto: "Desde aquí se cierran los dos caminos de agua. La sala está iluminada por lámparas de aceite." }
+      { p: [0, 0, -5], mira: [0, 1.6, -9], nombre: "El fondo de la sala", texto: "Desde aquí se ven las dos piscinas, una tibia y otra helada. La sala se ilumina con luces en el techo." }
     ]
   });
 })();
