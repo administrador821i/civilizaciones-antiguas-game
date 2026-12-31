@@ -128,7 +128,7 @@
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(keep), 1));
     g.computeVertexNormals();
     // regolito: mapa de normales y de oclusión de un azulejo de 8 m (generado de antemano, ver assets/luna/)
-    var cargador = new THREE.TextureLoader(), ruta = "assets/luna/", rep8 = LADO / 12;
+    var cargador = new THREE.TextureLoader(), ruta = "assets/luna/", rep8 = LADO / 12; // azulejo de 12 m (regolito_*.png)
     var normal = cargador.load(ruta + "regolito_normal.png"), oclusion = cargador.load(ruta + "regolito_oclusion.png");
     [normal, oclusion].forEach(function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep8, rep8); t.rotation = 0.5; t.center.set(0.5, 0.5); }); // girado: no se ve la rejilla del azulejo
     var mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0, normalMap: normal, normalScale: new THREE.Vector2(0.4, 0.4), aoMap: oclusion, aoMapIntensity: 1 });
@@ -154,15 +154,18 @@
   }
 
   function crearRocas(THREE) {
-    var geo = new THREE.DodecahedronGeometry(1, 0), q = geo.attributes.position;
-    for (var i = 0; i < q.count; i++) q.setXYZ(i, q.getX(i) * (0.8 + azar() * 0.4), q.getY(i) * (0.6 + azar() * 0.5), q.getZ(i) * (0.8 + azar() * 0.4));
+    var geo = new THREE.IcosahedronGeometry(1, 2), q = geo.attributes.position;
+    for (var i = 0; i < q.count; i++) { // caras irregulares: ruido por vértice, suavizado con las normales
+      var vx = q.getX(i), vy = q.getY(i), vz = q.getZ(i), f = 0.85 + 0.3 * ruido(vx * 3 + i * 0.01, vz * 3 + vy * 3);
+      q.setXYZ(i, vx * f * (0.8 + azar() * 0.4), vy * f * (0.6 + azar() * 0.5), vz * f * (0.8 + azar() * 0.4));
+    }
     geo.computeVertexNormals();
-    var N = 2400, malla = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x77736d, roughness: 0.95 }), N), m = new THREE.Matrix4(), pos = new THREE.Vector3(), esc = new THREE.Vector3(), rot = new THREE.Quaternion(), e = new THREE.Euler();
+    var N = 2400, malla = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x8a8781, roughness: 0.95, flatShading: false }), N), m = new THREE.Matrix4(), pos = new THREE.Vector3(), esc = new THREE.Vector3(), rot = new THREE.Quaternion(), e = new THREE.Euler();
     for (var k = 0; k < N; k++) {
       var x = (azar() - 0.5) * 1700, z = (azar() - 0.5) * 1700;
       if (Math.abs(x) < 4 && Math.abs(z) < 4) continue;
       var s = 0.05 + Math.pow(azar(), 2.5) * 1.2;
-      pos.set(x, sueloEn(x, z) + s * 0.2, z);
+      pos.set(x, sueloEn(x, z) + s * 0.05, z); // hundida: asoma poco más de la mitad
       esc.set(s, s * (0.6 + azar() * 0.4), s * (0.8 + azar() * 0.4));
       e.set(azar() * 6.28, azar() * 6.28, azar() * 6.28); rot.setFromEuler(e);
       m.compose(pos, rot, esc); malla.setMatrixAt(k, m);
