@@ -26,7 +26,7 @@
   var ASSET_BASE = "assets/blender/gliese_163d/";
   var AGUA = -0.30;
   var VEL_BUEY = 0.633;          // m/s: Lg * 4A / T del clip Walk de buey_lanudo (21_fauna.py)
-  var VEL_ZORRO = 0.793;         // idem zorro_artico
+  var VEL_ZORRO = 0.50;          // velocidad del clip Walk de zorro_rig (0,793 patinaba)
   var VEL_AVE = 9.0;             // m/s de vuelo en circulo
   var VEL_HUMANO = 0.8;          // m/s: ZANCADA / (0,6 * T) del clip Walk de habitante_* (22_habitantes.py)
   var VEL_ORUGA = 4.0;
@@ -45,8 +45,8 @@
   var HABITANTE_GLB = { paseante: "gliesano_explorador", tecnico: "gliesano_natural", investigador: "gliesano_erudito" };
   var ESPECIES = {
     buey:  { glb: "buey_lanudo", lod: "buey_lanudo_lod1", clip: "Walk", vel: VEL_BUEY, vista: VISTA.buey, manadas: 4, por: 4, radio: 10 },
-    zorro: { glb: "zorro_artico", lod: "zorro_artico_lod1", clip: "Walk", vel: VEL_ZORRO, vista: VISTA.zorro, manadas: 2, por: 4, radio: 8 },
-    ave:   { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: VEL_AVE, vista: VISTA.ave, bandadas: 2, por: 10, radio: 42, aire: true },
+    zorro: { glb: "zorro_artico", lod: "zorro_artico_lod1", clip: "Walk", vel: VEL_ZORRO, vista: VISTA.zorro, manadas: 1, por: 1, radio: 8 },
+    ave:   { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: VEL_AVE, vista: VISTA.ave, bandadas: 3, por: 10, radio: 42, aire: true },
     // fauna de la lámina «Xenobiología y fauna»: sin esqueleto, sin clip; se mueve por código (ver montar) y va instanciada
     kryo:  { glb: "gliesfauna_kryo_estrider", lod: "gliesfauna_kryo_estrider_lod1", clip: null, vel: 0.9, vista: VISTA.fauna, manadas: 1, por: 2, radio: 9 },
     deslizador: { glb: "gliesfauna_deslizador_ventisca", lod: "gliesfauna_deslizador_ventisca_lod1", clip: null, vel: 1.4, vista: VISTA.fauna, manadas: 1, por: 3, radio: 12, flota: 2.4 },
@@ -372,6 +372,7 @@
       // ---------- fauna: manadas en tierra firme, bandadas en el aire ----------
       var especies = {};
       Object.keys(ESPECIES).forEach(function (k) { especies[k] = []; });
+      if (/[?&]captura=1/.test(location.search)) window.__animales = especies; // solo para capturas: lista viva de animales
       function centroValido(cx, cz, r) {
         for (var k = 0; k < 12; k++) {
           var a = k / 12 * Math.PI * 2;
@@ -446,23 +447,17 @@
         if (pisa(pz[1], pz[2])) especies[pz[0]].push({ esp: pz[0], cx: pz[1], cz: pz[2], r: pz[3], theta: 0, omega: ESPECIES[pz[0]].vel / pz[3], alt: 0 });
       });
 
-      // bandadas: lejos de las torres y del ascensor, a 70 m sobre el terreno
+      // bandadas: lejos de las torres y del ascensor, a 13–17 m sobre el terreno
       var bandadas = [];
-      var intentosAve = 0;
-      while (bandadas.length < ESPECIES.ave.bandadas && intentosAve++ < 400 && CANDIDATOS.length) {
-        var c2 = CANDIDATOS[Math.floor(rnd() * CANDIDATOS.length)];
-        var bx2 = c2.x + (rnd() - 0.5) * 120, bz2 = c2.z + (rnd() - 0.5) * 120;
-        var libreAve = (DISP.EDIF || []).every(function (e) { return Math.hypot(e.x - bx2, e.z - bz2) > e.r + 60; });
-        if (!libreAve) continue;
-        if (bandadas.some(function (u) { return Math.hypot(u.x - bx2, u.z - bz2) < 90; })) continue;
-        bandadas.push({ x: bx2, z: bz2 });
-      }
+      if (/[?&]captura=1/.test(location.search)) window.__bandadas = bandadas; // solo para capturas
+      // centros fijos: para cada edificio de más de 10 m, la bandada (radios 35–48,4 m) queda fuera o dentro del anillo
+      [[-8, 82], [80, 102], [12, 170]].forEach(function (c) { bandadas.push({ x: c[0], z: c[1] }); });
       bandadas.forEach(function (bd) {
         var suelo = -Infinity;
         for (var k = 0; k < 12; k++) suelo = Math.max(suelo, altura(bd.x + Math.cos(k / 12 * 6.283) * 44, bd.z + Math.sin(k / 12 * 6.283) * 44));
         for (var j = 0; j < ESPECIES.ave.por; j++) {
           especies.ave.push({ esp: "ave", cx: bd.x, cz: bd.z, r: 44 * (0.8 + 0.1 * (j % 4)), theta: j / ESPECIES.ave.por * Math.PI * 2,
-            omega: (VEL_AVE / (44 * (0.8 + 0.1 * (j % 4)))) * (j % 2 === 0 ? 1 : -1), alt: Math.max(suelo, 0) + 70 + (j % 3) * 4 });
+            omega: (VEL_AVE / (44 * (0.8 + 0.1 * (j % 4)))) * (j % 2 === 0 ? 1 : -1), alt: Math.max(suelo, 0) + 13 + (j % 3) * 2 });   // 13–17 m sobre el terreno, a la vista del jugador
         }
       });
   
