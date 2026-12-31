@@ -38,10 +38,18 @@
       sh.vertexShader = "varying vec3 vM;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n  vM = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = "uniform float uT;\nvarying vec3 vM;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>",
         "#include <emissivemap_fragment>\n  float g = sin(vM.x * 0.11 + uT * 0.5) * cos(vM.z * 0.09 - uT * 0.35) + 0.5 * sin((vM.x - vM.z) * 0.27 + uT * 0.9);\n" +
-        "  float grieta = smoothstep(0.14, 0.0, abs(g));\n  totalEmissiveRadiance = mix(vec3(0.55, 0.12, 0.02), vec3(1.0, 0.82, 0.35), grieta) * (0.12 + 2.4 * grieta);");
+        "  float grieta = smoothstep(0.30, 0.0, abs(g));\n  float nucleo = pow(grieta, 4.0);\n" +
+        "  totalEmissiveRadiance = mix(vec3(0.16, 0.04, 0.02), vec3(1.0, 0.36, 0.05), grieta) * (0.10 + 1.9 * grieta) + vec3(1.0, 0.85, 0.3) * nucleo * 0.9;");
     };
     new THREE.GLTFLoader().load(BASE + "lava.glb", function (g) {
-      g.scene.traverse(function (o) { if (o.isMesh) o.material = mat; });
+      g.scene.updateMatrixWorld(true);
+      g.scene.traverse(function (o) {
+        if (!o.isMesh) return;
+        o.material = mat;
+        // nada flotando: fuera de la rejilla, o con la base más de 4 m sobre el terreno que tiene debajo
+        var caja = new THREE.Box3().setFromObject(o), c = caja.getCenter(new THREE.Vector3());
+        if (Math.abs(c.x) > 1020 || c.z < -4080 || c.z > -10 || caja.min.y - altura(c.x, c.z) > 4) o.visible = false;
+      });
       grupo.add(g.scene);
     }, undefined, function () { console.warn("[gliese_163b] falta lava.glb"); });
   }
