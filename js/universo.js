@@ -4894,8 +4894,8 @@
 
     var cw = dom.canvas.clientWidth || 1, ch = dom.canvas.clientHeight || 1;
     var activeCutId = (state.cutawayMode && state.scale === "system" && getSelectedPlanet()) ? getSelectedPlanet().id : null;
-    // Durante un vuelo solo se ve la etiqueta del destino; en reposo, las que se pisan se ocultan (gana la más cercana)
-    var travMesh = (state.travel && state.travel.kind === "planet") ? animData.planetMeshes[state.travel.planet.id] : null;
+    // En vuelo a un planeta se ve solo su etiqueta; en saltos y descensos se ocultan todas. En reposo, las que se pisan se ocultan (gana la más cercana)
+    var travMesh = (state.travel && state.travel.planet) ? animData.planetMeshes[state.travel.planet.id] : null;
     var enVuelo = !!state.travel || !!(vuelo && vuelo.cruzando());
     var candidatas = [];
     for (var li = 0; li < animData.labels.length; li++) {
