@@ -3625,10 +3625,11 @@
   /* ==================== TRANSICIONES, SALTO HIPERESPACIAL Y PROXIMIDAD ==================== */
   // Salto visual sin corte: estelas sobre la escena actual (fondo transparente), sin pantalla negra
   var _hopStars = null;
-  function drawHopStreaks(k) {
+  function drawHopStreaks(k, flash) {
     var can = dom.warpCanvas;
     if (!can) return;
-    if (k <= 0.001) { can.classList.remove("show"); can.style.background = ""; return; }
+    flash = flash || 0;
+    if (k <= 0.001 && flash <= 0.001) { can.classList.remove("show"); can.style.background = ""; return; }
     can.style.background = "transparent";
     var par = can.parentElement || can.parentNode;
     var w = (par && par.clientWidth) || window.innerWidth || 1280;
@@ -3638,18 +3639,22 @@
     var ctx = can.getContext("2d");
     ctx.clearRect(0, 0, w, h);
     can.classList.add("show");
+    if (flash > 0.001) {
+      ctx.fillStyle = "rgba(226,244,255," + (flash * 0.85).toFixed(3) + ")";
+      ctx.fillRect(0, 0, w, h);
+    }
     if (!_hopStars) {
       _hopStars = [];
-      for (var i = 0; i < 180; i++) _hopStars.push({ x: (Math.random() - 0.5) * w * 1.5, y: (Math.random() - 0.5) * h * 1.5, z: Math.random() * 1100 + 80 });
+      for (var i = 0; i < 320; i++) _hopStars.push({ x: (Math.random() - 0.5) * w * 1.5, y: (Math.random() - 0.5) * h * 1.5, z: Math.random() * 1100 + 80 });
     }
-    var spd = 20 + 90 * k;
-    ctx.globalAlpha = k;
+    var spd = 30 + 160 * k;
+    ctx.globalAlpha = Math.max(k, flash);
     for (var j = 0; j < _hopStars.length; j++) {
       var st = _hopStars[j], oz = st.z;
       st.z -= spd;
       if (st.z <= 10) { st.z = 1100; oz = 1100; }
       ctx.strokeStyle = j % 3 === 0 ? "rgba(94,234,212,0.95)" : "rgba(219,234,254,0.95)";
-      ctx.lineWidth = 1 + (1 - st.z / 1100) * 2.4;
+      ctx.lineWidth = (1 + (1 - st.z / 1100) * 2.4) * (0.6 + 0.8 * k);
       ctx.beginPath();
       ctx.moveTo(w * 0.5 + (st.x / oz) * 380, h * 0.5 + (st.y / oz) * 380);
       ctx.lineTo(w * 0.5 + (st.x / st.z) * 380, h * 0.5 + (st.y / st.z) * 380);
@@ -3659,14 +3664,29 @@
   }
 
   // Salto sin corte: acelera en la escena del sistema, cambia a la galaxia a mitad de las estelas y sigue
-  function startHop(sys) {
-    if (!state.pilotMode || state.scale !== "system" || state.entrySeq || state.warpActive || state.travel) return false;
+  // target: { kind: "system", sys } desde un sistema, o { kind: "galaxy", gal } desde una galaxia
+  function startHop(target) {
+    if (!state.pilotMode || state.entrySeq || state.warpActive || state.travel) return false;
+    if (state.scale !== (target.kind === "system" ? "system" : "galaxy")) return false;
     _hopStars = null;
-    state.travel = { kind: "hop", sys: sys, t: 0, dur: 2.4, switched: false };
+    state.travel = { kind: "hop", target: target, t: 0, dur: 2.4, switched: false };
     state.autoEnterCooldown = 8;
     state.shipSpeed = 0;
     state.scrollThrust = 0;
-    showMomentary("🛰️ Rumbo a " + sys.name, "Salida del sistema · llegada automática");
+    var nombre = target.kind === "system" ? target.sys.name : target.gal.name;
+    showMomentary("🛰️ Rumbo a " + nombre, "Salto continuo · llegada automática");
+    return true;
+  }
+
+  // Vuelo continuo en el grupo local hasta una galaxia
+  function flyToGalaxy(gal) {
+    if (!state.pilotMode || state.scale !== "localgroup" || state.entrySeq || state.warpActive || state.travel) return false;
+    var gp = gal.pos, dist = state.shipPos.distanceTo(_travT.set(gp[0], gp[1], gp[2]));
+    state.travel = { kind: "galaxy", gal: gal, t: 0, dur: Math.min(6, Math.max(1.6, dist / 60)), from: state.shipPos.clone() };
+    state.autoEnterCooldown = 8;
+    state.shipSpeed = 0;
+    state.scrollThrust = 0;
+    showMomentary("🛰️ Rumbo a " + gal.name, "Vuelo continuo entre galaxias · llegada automática");
     return true;
   }
 
@@ -3870,9 +3890,14 @@
     var targetPlanet = opts.planetId ? DATA.findPlanet(opts.planetId) : (targetSys && targetSys.planets[0] ? targetSys.planets[0] : null);
     var targetScale = opts.scale || "system";
     if (!opts.planetId && targetSys && targetScale === "system" && targetGalId === state.galaxyId && state.scale === "system" && targetSys.id !== state.systemId && state.pilotMode && !state.travel && !state.entrySeq && !state.warpActive) {
-      if (startHop(targetSys)) return;
+      if (startHop({ kind: "system", sys: targetSys })) return;
     }
     if (!opts.planetId && targetSys && targetScale === "system" && targetGalId === state.galaxyId && flyToSystem(targetSys)) return;
+    if (!opts.systemId && opts.galaxyId && targetGalId !== state.galaxyId && state.pilotMode && !state.travel) {
+      var gDest = DATA.findGalaxy(opts.galaxyId);
+      if (gDest && state.scale === "localgroup" && flyToGalaxy(gDest)) return;
+      if (gDest && state.scale === "galaxy" && startHop({ kind: "galaxy", gal: gDest })) return;
+    }
     if (opts.planetId && targetPlanet && targetSys && targetSys.id === state.systemId && targetGalId === state.galaxyId && targetScale === "system" && flyToPlanetInSystem(targetPlanet, !!opts.entrar)) return;
 
     state.warpActive = true;
@@ -4439,34 +4464,44 @@
         var vH = 30 + 220 * uH * uH;
         state.shipPos.x -= Math.sin(state.shipYaw) * vH * dt;
         state.shipPos.z -= Math.cos(state.shipYaw) * vH * dt;
-        drawHopStreaks(uH < 0.5 ? uH / 0.5 : 1);
+        var flashH = Math.max(0, 1 - Math.abs(hp.t - hp.dur * 0.5) / (hp.dur * 0.15));
+        drawHopStreaks(uH < 0.5 ? uH / 0.5 : 1, flashH);
         if (!hp.switched && hp.t >= hp.dur * 0.5) {
           hp.switched = true;
-          var keepYaw = state.shipYaw, curS = getSelectedSystem();
-          setScale("galaxy"); // limpia state.travel: se reasigna abajo
-          state.shipPos.set(curS.galPos[0] - Math.sin(keepYaw) * 6, curS.galPos[1] + 2, curS.galPos[2] - Math.cos(keepYaw) * 6);
+          var keepYaw = state.shipYaw, tg = hp.target, dest, nuevoKind;
+          if (tg.kind === "system") {
+            var curS = getSelectedSystem();
+            setScale("galaxy"); // limpia state.travel: se reasigna abajo
+            state.shipPos.set(curS.galPos[0] - Math.sin(keepYaw) * 6, curS.galPos[1] + 2, curS.galPos[2] - Math.cos(keepYaw) * 6);
+            dest = tg.sys.galPos; nuevoKind = "system";
+          } else {
+            var curG = DATA.findGalaxy(state.galaxyId);
+            setScale("localgroup");
+            state.shipPos.set(curG.pos[0] - Math.sin(keepYaw) * 12, curG.pos[1] + 4, curG.pos[2] - Math.cos(keepYaw) * 12);
+            dest = tg.gal.pos; nuevoKind = "galaxy";
+          }
           state.shipSpeed = 0;
-          var gpH = hp.sys.galPos, dH = state.shipPos.distanceTo(_travT.set(gpH[0], gpH[1], gpH[2]));
-          state.travel = { kind: "system", sys: hp.sys, t: 0, dur: Math.min(6, Math.max(2.0, dH / 60)), from: state.shipPos.clone(), yaw0: keepYaw, streakT: 0 };
+          var dH = state.shipPos.distanceTo(_travT.set(dest[0], dest[1], dest[2]));
+          state.travel = { kind: nuevoKind, sys: tg.sys, gal: tg.gal, t: 0, dur: Math.min(6, Math.max(2.0, dH / 60)), from: state.shipPos.clone(), yaw0: keepYaw, streakT: 0 };
         }
       } else if (state.travel) {
         var tr = state.travel;
         if (tr.streakT !== undefined) {
           tr.streakT += dt;
-          drawHopStreaks(Math.max(0, 1 - tr.streakT / 1.4));
+          drawHopStreaks(Math.max(0, 1 - tr.streakT / 1.4), Math.max(0, 1 - tr.streakT / 0.45));
         }
         tr.t += dt;
         var uT = Math.min(1, tr.t / tr.dur), eT = uT * uT * (3 - 2 * uT);
-        if (tr.kind === "system") {
-          var gp = tr.sys.galPos;
+        if (tr.kind === "system" || tr.kind === "galaxy") {
+          var gp = tr.kind === "system" ? tr.sys.galPos : tr.gal.pos;
           _travT.set(gp[0], gp[1], gp[2]);
         } else {
           animData.planetMeshes[tr.planet.id].getWorldPosition(_travT);
         }
-        var entT = tr.kind === "system" ? null : animData.planetEntries[tr.planet.id];
+        var entT = tr.kind === "planet" ? animData.planetEntries[tr.planet.id] : null;
         _travD.copy(tr.from).sub(_travT);
         if (_travD.lengthSq() < 1e-6) _travD.set(0, 0, 1);
-        _travEnd.copy(_travT).add(_travD.normalize().multiplyScalar(tr.kind === "system" ? 6 : (entT ? entT.pr : 2.2) + 7));
+        _travEnd.copy(_travT).add(_travD.normalize().multiplyScalar(tr.kind === "system" ? 6 : (tr.kind === "galaxy" ? 12 : (entT ? entT.pr : 2.2) + 7)));
         state.shipPos.lerpVectors(tr.from, _travEnd, eT);
         var wantYaw = Math.atan2(state.shipPos.x - _travT.x, state.shipPos.z - _travT.z); // el frente es (-sin, -cos)
         if (tr.yaw0 !== undefined) {
@@ -4487,6 +4522,12 @@
           state.shipYaw = 0; // el frente (-sin, -cos) mira al sol en el origen
           state.shipPitch = -0.05;
           state.autoEnterCooldown = 3.5;
+        } else if (uT >= 1 && tr.kind === "galaxy") {
+          state.travel = null;
+          state.galaxyId = tr.gal.id;
+          var g1 = DATA.systemsInGalaxy(tr.gal.id)[0];
+          state.systemId = g1 ? g1.id : state.systemId;
+          setScale("galaxy");
         } else if (uT >= 1) {
           state.travel = null; if (tr.entrar) startAtmosphericEntry(tr.planet); else focusOnPlanet(tr.planet);
         }
