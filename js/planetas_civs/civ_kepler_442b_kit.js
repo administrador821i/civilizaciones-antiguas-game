@@ -316,6 +316,30 @@
         });
 
         // 2) Bosque mixto denso 360° (r = 28..290 m): 180 árboles + 120 helechos
+        // 2a) Hierba a pie: 24000 brizas instanciadas en cruz (una draw call), r = 3..263 m; también junto a la nave
+        var bladeGeo = new THREE.BufferGeometry();
+        bladeGeo.setAttribute("position", new THREE.Float32BufferAttribute([-0.2, 0, 0, 0.2, 0, 0, 0, 0.8, 0, 0, 0, -0.2, 0, 0, 0.2, 0, 0.8, 0], 3));
+        var grassMat = new THREE.MeshStandardMaterial({ color: 0x8cbc4c, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+        var grassIM = new THREE.InstancedMesh(bladeGeo, grassMat, 24000);
+        var grassDummy = new THREE.Object3D(), grassN = 0;
+        for (var g = 0; g < 24000; g++) {
+          var ga = seededRand(g * 7.7) * Math.PI * 2;
+          var gd = 3 + Math.sqrt(seededRand(g * 3.3)) * 260;
+          var gx = Math.cos(ga) * gd, gz = Math.sin(ga) * gd;
+          if (Math.abs(gx) < 8) continue; // el río central
+          var gy = sampleMinY(getHeightAt, gx, gz, 0.8);
+          if (lagos.some(function (lg) { return Math.hypot(gx - lg.x, gz - lg.z) < lg.r + 1; })) continue; // sin hierba dentro de los lagos
+          var gs = 0.7 + seededRand(g * 5.5) * 0.9;
+          grassDummy.position.set(gx, gy, gz);
+          grassDummy.rotation.set(0, seededRand(g * 9.1) * Math.PI * 2, 0);
+          grassDummy.scale.set(gs, gs * (0.8 + seededRand(g * 2.2) * 0.6), gs);
+          grassDummy.updateMatrix();
+          grassIM.setMatrixAt(grassN++, grassDummy.matrix);
+        }
+        grassIM.count = grassN;
+        grassIM.frustumCulled = false; // el volumen del triángulo no cubre el campo entero
+        grassIM.instanceMatrix.needsUpdate = true;
+        kitGroup.add(grassIM);
         var treeAssets = [A.roble_frondoso, A.abedul_claro, A.pino_maduro];
         for (var t = 0; t < 180; t++) {
           var ang = seededRand(t * 23.7) * Math.PI * 2;
