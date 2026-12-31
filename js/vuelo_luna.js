@@ -70,6 +70,7 @@
     return {
       update: function (dt) { dt = Math.min(dt, 0.05); if (fase === "bajada") bajada(dt); else paseo(dt); },
       ir: function (x, z) { if (fase === "paseo") { pos.x = x; pos.z = z; } }, // para pruebas: llevar al jugador a un punto
+      mirarA: function (x, z, p) { yaw = Math.atan2(-(x - pos.x), -(z - pos.z)); if (p !== undefined) pitch = p; }, // para pruebas: encuadrar la nave o el suelo
       fase: function () { return fase; },
       cerrar: function () {
         window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku);
@@ -92,6 +93,7 @@
     var caja = new THREE.Box3().setFromObject(nave), alto = -Infinity;
     for (var dx = -1.5; dx <= 1.5; dx += 1.5) for (var dz = -1.5; dz <= 1.5; dz += 1.5) alto = Math.max(alto, L.sueloEn(14 + dx, dz));
     nave.position.y = alto - caja.min.y + 0.02;
+    nave.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.geometry.type === "ConeGeometry" && o.material.transparent) o.visible = false; } if (o.isLight) o.intensity = 0; }); // llamas de motor y luces propias de la nave: apagadas en tierra
     var prev = { near: cam.near, far: cam.far, tipo: c.renderer.shadowMap.type };
     // palanca táctil: solo en pantallas táctiles
     var stick = null, joy = { x: 0, y: 0 };
@@ -141,10 +143,11 @@
         v.cerrar(); hud.remove(); if (stick) stick.remove();
         c.renderer.shadowMap.enabled = prevSombras; c.renderer.shadowMap.type = prev.tipo;
         cam.near = prev.near; cam.far = prev.far; cam.updateProjectionMatrix();
-        escena.remove(nave); // la nave es de universo.js: sus materiales no se liberan
+        escena.remove(nave); // la nave es de universo.js: sus materiales y texturas no se liberan
+        nave.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); // sus geometrías se crean en cada visita
         escena.traverse(function (o) {
           if (o.geometry) o.geometry.dispose();
-          [].concat(o.material || []).forEach(function (m) { ["map", "bumpMap"].forEach(function (k) { if (m[k]) m[k].dispose(); }); m.dispose(); });
+          [].concat(o.material || []).forEach(function (m) { ["map", "normalMap"].forEach(function (k) { if (m[k]) m[k].dispose(); }); m.dispose(); });
         });
         if (luna.luz.shadow.map) luna.luz.shadow.map.dispose();
       }
