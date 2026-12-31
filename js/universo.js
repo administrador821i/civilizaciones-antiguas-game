@@ -3490,6 +3490,13 @@
     }
     state.surfYaw = isGliese ? 0.14 : (isProxima ? 0.04 : (isCalidoArido ? 0.05 : (isKepler ? -0.15 : 0.0)));
     state.surfPitch = isProxima ? -0.09 : (isFullPlanetKit ? -0.02 : 0.04);
+    if (PRUEBA_PIE) { // shortcut: y se queda la del punto por defecto, no la del terreno en x, z
+      var pq = new URLSearchParams(location.search);
+      if (pq.has("x")) state.surfPos.x = parseFloat(pq.get("x"));
+      if (pq.has("z")) state.surfPos.z = parseFloat(pq.get("z"));
+      if (pq.has("yaw")) state.surfYaw = parseFloat(pq.get("yaw"));
+      if (pq.has("pitch")) state.surfPitch = parseFloat(pq.get("pitch"));
+    }
 
     // Relámpagos volumétricos 3D azul-violeta en atmósferas tormentosas (Kepler-47c, Júpiter, Saturno, K2-18 b, Venus)
     if (p.hasLightning && !p.noAtm) {
@@ -3643,7 +3650,9 @@
     }
   }
 
-  function esPilotable(p) { return !!(p && window.VueloPlaneta && window.VueloPlaneta.PLANETAS[p.id]); }
+  // prueba (sin efecto si no está): ?prueba=pie salta la bajada y arranca a pie; x, z, yaw y pitch opcionales
+  var PRUEBA_PIE = new URLSearchParams(location.search).get("prueba") === "pie";
+  function esPilotable(p) { return !PRUEBA_PIE && !!(p && window.VueloPlaneta && window.VueloPlaneta.PLANETAS[p.id]); }
   function cerrarVuelo() { if (vuelo) { vuelo.cerrar(); vuelo = null; } }
 
   /** cruce de la atmósfera y vuelo hasta el suelo a los mandos del jugador */
