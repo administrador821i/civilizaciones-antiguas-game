@@ -16,28 +16,6 @@
   var ASSET_BASE = "assets/blender/gliese_667/";
   var UTOPIA_BASE = "assets/blender/utopia/";
 
-  /** busca un cuadrado de `lado` metros en tierra firme, llano y fuera de la capital; devuelve su centro o null */
-  function buscarSitio(mundo, lado) {
-    var h = lado / 2, paso = 8, mejor = null;
-    // la capital (x -100..100, z -110..90) queda fuera, con 15 m de margen
-    for (var z = -300; z <= 300; z += paso) for (var x = -300; x <= 300; x += paso) {
-      if (x + h > -85 && x - h < 115 && z + h > -125 && z - h < 105) continue;
-      var ok = true, hmin = Infinity, hmax = -Infinity, suma = 0;
-      for (var j = -2; j <= 2 && ok; j++) for (var i = -2; i <= 2 && ok; i++) {
-        var px = x + i * h / 2, pz = z + j * h / 2;
-        if (!mundo.libre(px, pz)) { ok = false; break; }
-        var y = mundo.altura(px, pz); hmin = Math.min(hmin, y); hmax = Math.max(hmax, y); suma += y;
-      }
-      if (!ok) continue;
-      var dispersion = hmax - hmin;
-      if (dispersion < 4) return { x: x, z: z, y: suma / 25, dispersion: dispersion };
-      if (!mejor || dispersion < mejor.dispersion) mejor = { x: x, z: z, y: suma / 25, dispersion: dispersion };
-    }
-    // sin un sitio llano: el que menos desnivel tiene, asentado en su altura media
-    if (mejor) console.warn("[civ_gliese_667_kit] Utopía en el sitio menos llano, desnivel " + mejor.dispersion.toFixed(1) + " m");
-    return mejor;
-  }
-
   function safeY(getHeightAt, x, z) {
     if (typeof getHeightAt !== "function") return 0;
     var h = getHeightAt(x, z);
@@ -124,7 +102,7 @@
     loader.load(UTOPIA_BASE + "utopia_ciudad_ligero.glb", function (gltf) {
       var ciudad = gltf.scene;
       var caja = new THREE.Box3().setFromObject(ciudad), centro = caja.getCenter(new THREE.Vector3());
-      var sitio = buscarSitio(mundo, Math.max(caja.max.x - caja.min.x, caja.max.z - caja.min.z));
+      var sitio = mundo.utopia();
       if (!sitio) return console.warn("[civ_gliese_667_kit] sin sitio libre para Utopía");
       ciudad.name = "utopia_ciudad";
       ciudad.position.set(sitio.x - centro.x, sitio.y - caja.min.y, sitio.z - centro.z);
