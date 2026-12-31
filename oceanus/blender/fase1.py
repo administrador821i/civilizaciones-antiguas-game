@@ -1,7 +1,7 @@
-import bpy, math
+import bpy, math, os
 from mathutils import Vector
 
-OUT = "/home/user/oceanus_work"
+OUT = os.path.dirname(os.path.abspath(__file__))
 
 # Limpiar escena
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -49,7 +49,11 @@ fm = dom.modifiers.new("Fluidos", 'FLUID')
 fm.fluid_type = 'DOMAIN'
 fm.domain_settings.domain_type = 'LIQUID'
 fm.domain_settings.use_flip_particles = True
-dom["viscosidad_mPa_s"] = 1.05
+# Viscosidad cinemática nativa de Mantaflow: 1.02e-6 m²/s (≈ 1.05 mPa·s / 1028 kg/m³)
+fm.domain_settings.use_viscosity = True
+fm.domain_settings.viscosity_base = 1.02
+fm.domain_settings.viscosity_exponent = 6
+fm.domain_settings.use_diffusion = True
 dom["densidad_kg_m3"] = 1028
 
 # Cámara y luz K2V (solo para el preview de comprobación)
