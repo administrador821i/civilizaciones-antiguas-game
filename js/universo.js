@@ -210,19 +210,130 @@
         "  return v;",
         "}",
         "void main(){",
-        "  float n1 = fbm(vPos * 4.5 + vec3(uTime * 0.08, -uTime * 0.05, uTime * 0.06));",
-        "  float n2 = fbm(vPos * 11.0 - vec3(uTime * 0.12, uTime * 0.09, 0.0));",
-        "  float plasma = clamp(n1 * 0.68 + n2 * 0.42, 0.0, 1.0);",
         "  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);",
-        "  float limb = pow(ndv, 0.55);",
+        "  float gA = noise(vPos * 16.0 + vec3(uTime * 0.10, -uTime * 0.07, uTime * 0.05));",
+        "  float gB = noise(vPos * 38.0 - vec3(uTime * 0.23, uTime * 0.18, 0.0));",
+        "  float gran = gA * 0.6 + gB * 0.4;",
+        "  float n1 = fbm(vPos * 4.5 + vec3(uTime * 0.08, -uTime * 0.05, uTime * 0.06));",
+        "  float plasma = clamp(n1 * 0.68 + gran * 0.42, 0.0, 1.0);",
         "  vec3 col = mix(uRim, uMid, smoothstep(0.18, 0.62, plasma));",
-        "  col = mix(col, uCore, smoothstep(0.55, 0.92, plasma * limb + 0.18));",
-        "  float corona = pow(1.0 - ndv, 2.6) * 0.65;",
-        "  col += uMid * corona;",
+        "  col = mix(col, uCore, smoothstep(0.55, 0.92, plasma * pow(ndv, 0.55) + 0.18));",
+        "  float spot = smoothstep(0.66, 0.76, fbm(vPos * 3.0 + vec3(0.0, uTime * 0.01, 0.0)));",
+        "  col *= 1.0 - 0.42 * spot;",
+        "  col *= mix(0.42, 1.0, pow(ndv, 0.45));",
         "  gl_FragColor = vec4(col * 1.35, 1.0);",
         "}"
       ].join("\n")
     });
+  }
+
+  // Corona irregular: capa exterior con protuberancias de ruido que se mueven (sustituye al halo liso)
+  function createSunCoronaMaterial(sp) {
+    return new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uMid: { value: new THREE.Color(sp.mid) } },
+      vertexShader: [
+        "varying vec3 vNormal;",
+        "varying vec3 vPos;",
+        "varying vec3 vViewDir;",
+        "void main(){",
+        "  vPos = normalize(position);",
+        "  vNormal = normalize(normalMatrix * normal);",
+        "  vec4 mv = modelViewMatrix * vec4(position, 1.0);",
+        "  vViewDir = normalize(-mv.xyz);",
+        "  gl_Position = projectionMatrix * mv;",
+        "}"
+      ].join("\n"),
+      fragmentShader: [
+        "uniform float uTime;",
+        "uniform vec3 uMid;",
+        "varying vec3 vNormal;",
+        "varying vec3 vPos;",
+        "varying vec3 vViewDir;",
+        "float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }",
+        "float noise(vec3 x){",
+        "  vec3 i = floor(x); vec3 f = fract(x); f = f*f*(3.0-2.0*f);",
+        "  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x), mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),",
+        "             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x), mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);",
+        "}",
+        "float fbm(vec3 p){ float v = 0.0, a = 0.5; for(int i=0;i<4;i++){ v += a*noise(p); p *= 2.1; a *= 0.5; } return v; }",
+        "void main(){",
+        "  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);",
+        "  vec3 d = normalize(vPos);",
+        "  float prot = fbm(d * 5.0 + vec3(uTime * 0.05, 0.0, -uTime * 0.03));",
+        "  float rays = fbm(d * 13.0 - vec3(0.0, uTime * 0.08, 0.0));",
+        "  float shape = smoothstep(0.42, 0.78, prot * 0.6 + rays * 0.55);",
+        "  float a = pow(1.0 - ndv, 2.0) * smoothstep(0.0, 0.5, ndv) * (0.25 + 1.1 * shape) * 0.9;",
+        "  gl_FragColor = vec4(uMid * a * 1.6, 1.0);",
+        "}"
+      ].join("\n"),
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+    });
+  }
+
+  // Sombras sin shadow maps: el shader traza el rayo hacia el Sol (origen del mundo) y comprueba si corta el anillo o el planeta.
+  // role "planet": sombra de los anillos sobre el planeta (+ limbo oscuro si limb). role "ring": sombra del planeta sobre el anillo.
+  function addEclipseShadows(mat, role, pr, rin, rout, limb) {
+    mat.onBeforeCompile = function (shader) {
+      shader.uniforms.uSunW = { value: new THREE.Vector3(0, 0, 0) };
+      shader.uniforms.uPr = { value: pr };
+      shader.uniforms.uRin = { value: rin };
+      shader.uniforms.uRout = { value: rout };
+      shader.uniforms.uLimb = { value: limb ? 1.0 : 0.0 };
+      var rn = role === "planet" ? "vec3(0.0, 1.0, 0.0)" : "vec3(0.0, 0.0, 1.0)";
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vWP; varying vec3 vCW; varying vec3 vRN;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vCW = modelMatrix[3].xyz;\n  vRN = normalize(mat3(modelMatrix) * " + rn + ");");
+      var glsl;
+      if (role === "planet") {
+        glsl = [
+          "uniform vec3 uSunW; uniform float uPr; uniform float uRin; uniform float uRout; uniform float uLimb;",
+          "varying vec3 vWP; varying vec3 vCW; varying vec3 vRN;",
+          "float eclipsePlanet(){",
+          "  float f = 1.0;",
+          "  if (uRout > uRin) {",
+          "    vec3 L = normalize(uSunW - vWP);",
+          "    float den = dot(L, vRN);",
+          "    if (abs(den) > 1e-4) {",
+          "      float t = dot(vCW - vWP, vRN) / den;",
+          "      if (t > 0.0) {",
+          "        float rq = length(vWP + L * t - vCW);",
+          "        float tt = (rq - uRin) / (uRout - uRin);",
+          "        if (tt > 0.0 && tt < 1.0) {",
+          "          float gap = (tt > 0.46 && tt < 0.54) ? 0.08 : 1.0;",
+          "          f = 1.0 - sin(tt * 3.14159) * gap * 0.68 * smoothstep(0.02, 0.25, abs(den));",
+          "        }",
+          "      }",
+          "    }",
+          "  }",
+          "  if (uLimb > 0.5) {",
+          "    float ndv = max(dot(normalize(vWP - vCW), normalize(cameraPosition - vWP)), 0.0);",
+          "    f *= mix(0.72, 1.0, pow(ndv, 0.5));",
+          "  }",
+          "  return f;",
+          "}"
+        ].join("\n");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\n" + glsl)
+          .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.rgb *= eclipsePlanet();");
+      } else {
+        glsl = [
+          "uniform vec3 uSunW; uniform float uPr;",
+          "varying vec3 vWP; varying vec3 vCW;",
+          "float eclipseRing(){",
+          "  vec3 d = vWP - vCW;",
+          "  vec3 L = normalize(uSunW - vWP);",
+          "  float b = dot(d, L);",
+          "  float c = dot(d, d) - uPr * uPr;",
+          "  if (c > 0.0 && b < 0.0 && b * b - c > 0.0) return 0.25;",
+          "  return 1.0;",
+          "}"
+        ].join("\n");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\n" + glsl)
+          .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.rgb *= eclipseRing();");
+      }
+    };
+    mat.customProgramCacheKey = function () { return "eclipse-" + role + (limb ? "-limb" : ""); };
   }
 
   function makeNoise3D(seed) {
@@ -654,9 +765,15 @@
           }
 
           var warp = n1(uu * 6.5, vv * 13.0, 4) * 0.095 + n2(uu * 18.0, vv * 26.0, 3) * 0.038;
-          var jet = Math.sin((vv + warp) * Math.PI * (isWaterGiant ? 9.5 : 12.5)) * 0.5 + 0.5;
+          // Ruido encadenado: el ruido desplaza las coordenadas de otro ruido (bandas deformadas, no rectas)
+          // Coordenada circular en u: el ruido no tiene costura en el meridiano 0/1
+          var ca2 = uu * Math.PI * 2;
+          var warp2 = n1(Math.cos(ca2) * 1.6 + warp * 5.0, Math.sin(ca2) * 1.6 + vv * 6.0 + warp * 3.0, 5) * 0.11;
+          var jet = Math.sin((vv + warp + warp2) * Math.PI * (isWaterGiant ? 9.5 : 12.5)) * 0.5 + 0.5;
           var eddy = n2(uu * 32 + warp * 8, vv * 22, 3);
-          var cloudCrest = Math.min(1, Math.max(0, jet * 0.68 + eddy * 0.36 + spiralArm * 0.58 - stormCore * 0.55));
+          // Bordes turbulentos: más ruido fino donde las bandas cambian de tono
+          var edgeNoise = n2(Math.cos(ca2) * 11.0, Math.sin(ca2) * 11.0 + vv * 90.0, 6) * 0.07 * (1 - Math.abs(2 * jet - 1));
+          var cloudCrest = Math.min(1, Math.max(0, jet * 0.68 + eddy * 0.36 + spiralArm * 0.58 - stormCore * 0.55 + edgeNoise));
 
           var r, g, b;
           if (isWaterGiant) {
@@ -681,6 +798,9 @@
             r = pal.ocean[0] + (pal.land[0] - pal.ocean[0]) * cloudCrest + (pal.high[0] - pal.land[0]) * (eddy - 0.4) * 0.45;
             g = pal.ocean[1] + (pal.land[1] - pal.ocean[1]) * cloudCrest + (pal.high[1] - pal.land[1]) * (eddy - 0.4) * 0.45;
             b = pal.ocean[2] + (pal.land[2] - pal.ocean[2]) * cloudCrest + (pal.high[2] - pal.land[2]) * (eddy - 0.4) * 0.45;
+            // Colores menos saturados (gaseosos reales: crema y ocre apagados)
+            var lumG = 0.3 * r + 0.59 * g + 0.11 * b;
+            r = lumG + (r - lumG) * 0.82; g = lumG + (g - lumG) * 0.82; b = lumG + (b - lumG) * 0.82;
           }
           var polarShade = 0.82 + 0.18 * poleFade;
           var idx = (y * W + x) * 4;
@@ -2481,6 +2601,10 @@
       corona2.scale.setScalar(stR * 7.8);
       stMesh.add(corona2);
 
+      var coronaMat = createSunCoronaMaterial(sp);
+      animData.starShaders.push(coronaMat);
+      stMesh.add(new THREE.Mesh(new THREE.SphereGeometry(stR * 1.16, 48, 36), coronaMat));
+
       if (showLabel) {
         addTag(stCfg.name.toUpperCase() + '<small>' + stCfg.spectral + '</small>', "gold", stMesh, stR * 1.45, null);
       }
@@ -2699,6 +2823,7 @@
         emissiveMap: real ? real.lights : (tex.emissiveMap || null),
         emissiveIntensity: real ? 0.55 : (tex.emissiveMap ? 1.45 : 0.0)
       });
+      addEclipseShadows(mat, "planet", pr, p.hasRings ? pr * 1.38 : 0, p.hasRings ? pr * 2.42 : 0, !!p.gasGiant);
       var mesh = new THREE.Mesh(new THREE.SphereGeometry(pr, 44, 32), mat);
       mesh.userData.pickPlanet = p.id;
       tiltGrp.add(mesh);
@@ -2733,9 +2858,11 @@
           var rx = posAttr.getX(ri), ry = posAttr.getY(ri);
           uvAttr.setXY(ri, (Math.hypot(rx, ry) - pr * 1.38) / (pr * 1.04), 0.5);
         }
-        var ringMesh = new THREE.Mesh(rGeo, new THREE.MeshBasicMaterial({
+        var ringMat = new THREE.MeshBasicMaterial({
           map: makeRingTexture(p.seed), transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.92
-        }));
+        });
+        addEclipseShadows(ringMat, "ring", pr, 0, 0, false);
+        var ringMesh = new THREE.Mesh(rGeo, ringMat);
         ringMesh.rotation.x = Math.PI / 2;
         tiltGrp.add(ringMesh);
       }
