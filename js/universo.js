@@ -3868,7 +3868,7 @@
   // target: { kind: "system", sys } desde un sistema, o { kind: "galaxy", gal } desde una galaxia
   function startHop(target) {
     if (!state.pilotMode || state.entrySeq || state.warpActive || state.travel) return false;
-    if (state.scale !== (target.kind === "system" ? "system" : "galaxy")) return false;
+    if (target.kind === "system" ? state.scale !== "system" : (state.scale !== "galaxy" && state.scale !== "system")) return false;
     _hopStars = null;
     state.travel = { kind: "hop", target: target, t: 0, dur: 2.4, switched: false };
     state.autoEnterCooldown = 8;
@@ -4115,7 +4115,7 @@
     if (!opts.systemId && opts.galaxyId && targetGalId !== state.galaxyId && state.pilotMode && !state.travel) {
       var gDest = DATA.findGalaxy(opts.galaxyId);
       if (gDest && state.scale === "localgroup" && flyToGalaxy(gDest)) return;
-      if (gDest && state.scale === "galaxy" && startHop({ kind: "galaxy", gal: gDest })) return;
+      if (gDest && (state.scale === "galaxy" || state.scale === "system") && startHop({ kind: "galaxy", gal: gDest })) return;
     }
     if (opts.planetId && targetPlanet && targetSys && targetSys.id === state.systemId && targetGalId === state.galaxyId && targetScale === "system" && flyToPlanetInSystem(targetPlanet, !!opts.entrar)) return;
 
