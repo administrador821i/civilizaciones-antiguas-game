@@ -167,7 +167,7 @@
     G: { top: 0x0f3b7d, hor: 0xb7d8f5, sun: 0xfff4dd, fog: 0x92b4d4, hemiSky: 0xc0ddff, hemiGnd: 0x2a3624 }
   };
 
-  function createStarShaderMaterial(starType) {
+  function createStarShaderMaterial(starType, solar) {
     var sp = STAR_PALETTE[starType] || STAR_PALETTE.G;
     return new THREE.ShaderMaterial({
       uniforms: {
@@ -209,20 +209,35 @@
         "  for(int i=0;i<4;i++){ v += a*noise(p); p *= 2.15; a *= 0.5; }",
         "  return v;",
         "}",
+        ...(solar ? [
+          "void main(){",
+          "  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);",
+          "  float gA = noise(vPos * 16.0 + vec3(uTime * 0.10, -uTime * 0.07, uTime * 0.05));",
+          "  float gB = noise(vPos * 38.0 - vec3(uTime * 0.23, uTime * 0.18, 0.0));",
+          "  float gran = gA * 0.6 + gB * 0.4;",
+          "  float n1 = fbm(vPos * 4.5 + vec3(uTime * 0.08, -uTime * 0.05, uTime * 0.06));",
+          "  float plasma = clamp(n1 * 0.68 + gran * 0.42, 0.0, 1.0);",
+          "  vec3 col = mix(uRim, uMid, smoothstep(0.18, 0.62, plasma));",
+          "  col = mix(col, uCore, smoothstep(0.55, 0.92, plasma * pow(ndv, 0.55) + 0.18));",
+          "  float spot = smoothstep(0.66, 0.76, fbm(vPos * 3.0 + vec3(0.0, uTime * 0.01, 0.0)));",
+          "  col *= 1.0 - 0.42 * spot;",
+          "  col *= mix(0.42, 1.0, pow(ndv, 0.45));",
+          "  gl_FragColor = vec4(col * 1.35, 1.0);",
+          "}"
+        ] : [
         "void main(){",
-        "  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);",
-        "  float gA = noise(vPos * 16.0 + vec3(uTime * 0.10, -uTime * 0.07, uTime * 0.05));",
-        "  float gB = noise(vPos * 38.0 - vec3(uTime * 0.23, uTime * 0.18, 0.0));",
-        "  float gran = gA * 0.6 + gB * 0.4;",
         "  float n1 = fbm(vPos * 4.5 + vec3(uTime * 0.08, -uTime * 0.05, uTime * 0.06));",
-        "  float plasma = clamp(n1 * 0.68 + gran * 0.42, 0.0, 1.0);",
+        "  float n2 = fbm(vPos * 11.0 - vec3(uTime * 0.12, uTime * 0.09, 0.0));",
+        "  float plasma = clamp(n1 * 0.68 + n2 * 0.42, 0.0, 1.0);",
+        "  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);",
+        "  float limb = pow(ndv, 0.55);",
         "  vec3 col = mix(uRim, uMid, smoothstep(0.18, 0.62, plasma));",
-        "  col = mix(col, uCore, smoothstep(0.55, 0.92, plasma * pow(ndv, 0.55) + 0.18));",
-        "  float spot = smoothstep(0.66, 0.76, fbm(vPos * 3.0 + vec3(0.0, uTime * 0.01, 0.0)));",
-        "  col *= 1.0 - 0.42 * spot;",
-        "  col *= mix(0.42, 1.0, pow(ndv, 0.45));",
+        "  col = mix(col, uCore, smoothstep(0.55, 0.92, plasma * limb + 0.18));",
+        "  float corona = pow(1.0 - ndv, 2.6) * 0.65;",
+        "  col += uMid * corona;",
         "  gl_FragColor = vec4(col * 1.35, 1.0);",
         "}"
+        ]),
       ].join("\n")
     });
   }
@@ -272,9 +287,10 @@
 
   // Sombras sin shadow maps: el shader traza el rayo hacia el Sol (origen del mundo) y comprueba si corta el anillo o el planeta.
   // role "planet": sombra de los anillos sobre el planeta (+ limbo oscuro si limb). role "ring": sombra del planeta sobre el anillo.
-  function addEclipseShadows(mat, role, pr, rin, rout, limb) {
+  function addEclipseShadows(mat, role, pr, rin, rout, limb, nightMask) {
     mat.onBeforeCompile = function (shader) {
       shader.uniforms.uSunW = { value: new THREE.Vector3(0, 0, 0) };
+      shader.uniforms.uNightMask = { value: nightMask ? 1.0 : 0.0 };
       shader.uniforms.uPr = { value: pr };
       shader.uniforms.uRin = { value: rin };
       shader.uniforms.uRout = { value: rout };
@@ -286,7 +302,7 @@
       var glsl;
       if (role === "planet") {
         glsl = [
-          "uniform vec3 uSunW; uniform float uPr; uniform float uRin; uniform float uRout; uniform float uLimb;",
+          "uniform vec3 uSunW; uniform float uPr; uniform float uRin; uniform float uRout; uniform float uLimb; uniform float uNightMask;",
           "varying vec3 vWP; varying vec3 vCW; varying vec3 vRN;",
           "float eclipsePlanet(){",
           "  float f = 1.0;",
@@ -300,7 +316,7 @@
           "        float tt = (rq - uRin) / (uRout - uRin);",
           "        if (tt > 0.0 && tt < 1.0) {",
           "          float gap = (tt > 0.46 && tt < 0.54) ? 0.08 : 1.0;",
-          "          f = 1.0 - sin(tt * 3.14159) * gap * 0.68 * smoothstep(0.02, 0.25, abs(den));",
+          "          f = 1.0 - sin(tt * 3.14159) * gap * 0.92 * smoothstep(0.02, 0.25, abs(den));",
           "        }",
           "      }",
           "    }",
@@ -314,6 +330,7 @@
         ].join("\n");
         shader.fragmentShader = shader.fragmentShader
           .replace("#include <common>", "#include <common>\n" + glsl)
+          .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= mix(1.0, 1.0 - smoothstep(-0.1, 0.1, dot(normalize(vWP - vCW), normalize(uSunW - vCW))), uNightMask);")
           .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.rgb *= eclipsePlanet();");
       } else {
         glsl = [
@@ -333,7 +350,7 @@
           .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.rgb *= eclipseRing();");
       }
     };
-    mat.customProgramCacheKey = function () { return "eclipse-" + role + (limb ? "-limb" : ""); };
+    mat.customProgramCacheKey = function () { return "eclipse-" + role + (limb ? "-limb" : "") + (nightMask ? "-night" : ""); };
   }
 
   function makeNoise3D(seed) {
@@ -670,6 +687,8 @@
   var realEarthMoonCache = null;
   function getRealEarthMoonTextures() {
     if (realEarthMoonCache) return realEarthMoonCache;
+    // Con file:// el navegador bloquea las texturas (CORS): se conserva el material procedural en vez de una Tierra negra
+    if (window.location && window.location.protocol === "file:") return null;
     var loader = new THREE.TextureLoader();
     var base = "assets/texturas_tierra_luna/";
     function load(file, srgb) {
@@ -726,6 +745,8 @@
 
     if (p.gasGiant || p.planetClass === "water_cloud_giant") {
       var isWaterGiant = p.planetClass === "water_cloud_giant";
+      // Gaseosos del sistema solar: bandas con ruido encadenado y coordenadas circulares (sin costura)
+      var solarGG = !isWaterGiant && (p.id === "jupiter" || p.id === "saturno" || p.id === "urano" || p.id === "neptuno");
       var vortices = [];
       var vCount = isWaterGiant ? 4 : 3;
       for (var vi = 0; vi < vCount; vi++) {
@@ -765,15 +786,16 @@
             }
           }
 
-          var warp = n1(uu * 6.5, vv * 13.0, 4) * 0.095 + n2(uu * 18.0, vv * 26.0, 3) * 0.038;
+          var cPer = Math.cos(uu * Math.PI * 2), sPer = Math.sin(uu * Math.PI * 2);
+          var warp = solarGG
+            ? n1(cPer * 1.035, sPer * 1.035 + vv * 13.0, 4) * 0.095 + n2(cPer * 2.86, sPer * 2.86 + vv * 26.0, 3) * 0.038
+            : n1(uu * 6.5, vv * 13.0, 4) * 0.095 + n2(uu * 18.0, vv * 26.0, 3) * 0.038;
           // Ruido encadenado: el ruido desplaza las coordenadas de otro ruido (bandas deformadas, no rectas)
-          // Coordenada circular en u: el ruido no tiene costura en el meridiano 0/1
-          var ca2 = uu * Math.PI * 2;
-          var warp2 = n1(Math.cos(ca2) * 1.6 + warp * 5.0, Math.sin(ca2) * 1.6 + vv * 6.0 + warp * 3.0, 5) * 0.11;
+          var warp2 = solarGG ? n1(cPer * 0.52 + warp * 5.0, sPer * 0.52 + vv * 6.0 + warp * 3.0, 5) * 0.11 : 0;
           var jet = Math.sin((vv + warp + warp2) * Math.PI * (isWaterGiant ? 9.5 : 12.5)) * 0.5 + 0.5;
-          var eddy = n2(uu * 32 + warp * 8, vv * 22, 3);
+          var eddy = solarGG ? n2(cPer * 5.1 + warp * 8, sPer * 5.1 + vv * 22, 3) : n2(uu * 32 + warp * 8, vv * 22, 3);
           // Bordes turbulentos: más ruido fino donde las bandas cambian de tono
-          var edgeNoise = n2(Math.cos(ca2) * 11.0, Math.sin(ca2) * 11.0 + vv * 90.0, 6) * 0.07 * (1 - Math.abs(2 * jet - 1));
+          var edgeNoise = solarGG ? n2(cPer * 11.0, sPer * 11.0 + vv * 90.0, 6) * 0.07 * (1 - Math.abs(2 * jet - 1)) : 0;
           var cloudCrest = Math.min(1, Math.max(0, jet * 0.68 + eddy * 0.36 + spiralArm * 0.58 - stormCore * 0.55 + edgeNoise));
 
           var r, g, b;
@@ -800,8 +822,10 @@
             g = pal.ocean[1] + (pal.land[1] - pal.ocean[1]) * cloudCrest + (pal.high[1] - pal.land[1]) * (eddy - 0.4) * 0.45;
             b = pal.ocean[2] + (pal.land[2] - pal.ocean[2]) * cloudCrest + (pal.high[2] - pal.land[2]) * (eddy - 0.4) * 0.45;
             // Colores menos saturados (gaseosos reales: crema y ocre apagados)
-            var lumG = 0.3 * r + 0.59 * g + 0.11 * b;
-            r = lumG + (r - lumG) * 0.82; g = lumG + (g - lumG) * 0.82; b = lumG + (b - lumG) * 0.82;
+            if (solarGG) {
+              var lumG = 0.3 * r + 0.59 * g + 0.11 * b;
+              r = lumG + (r - lumG) * 0.82; g = lumG + (g - lumG) * 0.82; b = lumG + (b - lumG) * 0.82;
+            }
           }
           var polarShade = 0.82 + 0.18 * poleFade;
           var idx = (y * W + x) * 4;
@@ -2591,7 +2615,8 @@
       var stType = stCfg.type || sys.starType || "G";
       var sp = STAR_PALETTE[stType] || STAR_PALETTE.G;
       var stR = sp.r * (stCfg.relRadius || 1.0);
-      var stMat = createStarShaderMaterial(stType);
+      var isSolarStar = sys.id === "sol";
+      var stMat = createStarShaderMaterial(stType, isSolarStar);
       animData.starShaders.push(stMat);
       var stMesh = new THREE.Mesh(new THREE.SphereGeometry(stR, 40, 32), stMat);
 
@@ -2607,9 +2632,11 @@
       corona2.scale.setScalar(stR * 7.8);
       stMesh.add(corona2);
 
-      var coronaMat = createSunCoronaMaterial(sp);
-      animData.starShaders.push(coronaMat);
-      stMesh.add(new THREE.Mesh(new THREE.SphereGeometry(stR * 1.16, 48, 36), coronaMat));
+      if (isSolarStar) {
+        var coronaMat = createSunCoronaMaterial(sp);
+        animData.starShaders.push(coronaMat);
+        stMesh.add(new THREE.Mesh(new THREE.SphereGeometry(stR * 1.16, 48, 36), coronaMat));
+      }
 
       if (showLabel) {
         addTag(stCfg.name.toUpperCase() + '<small>' + stCfg.spectral + '</small>', "gold", stMesh, stR * 1.45, null);
@@ -2829,7 +2856,8 @@
         emissiveMap: real ? real.lights : (tex.emissiveMap || null),
         emissiveIntensity: real ? 0.55 : (tex.emissiveMap ? 1.45 : 0.0)
       });
-      addEclipseShadows(mat, "planet", pr, p.hasRings ? pr * 1.38 : 0, p.hasRings ? pr * 2.42 : 0, !!p.gasGiant);
+      var solarP = (p.id === "jupiter" || p.id === "saturno" || p.id === "urano" || p.id === "neptuno");
+      if (solarP || p.isEarth) addEclipseShadows(mat, "planet", pr, solarP && p.hasRings ? pr * 1.38 : 0, solarP && p.hasRings ? pr * 2.42 : 0, solarP && !!p.gasGiant, !!p.isEarth);
       var mesh = new THREE.Mesh(new THREE.SphereGeometry(pr, 44, 32), mat);
       mesh.userData.pickPlanet = p.id;
       tiltGrp.add(mesh);
@@ -2867,7 +2895,7 @@
         var ringMat = new THREE.MeshBasicMaterial({
           map: makeRingTexture(p.seed), transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.92
         });
-        addEclipseShadows(ringMat, "ring", pr, 0, 0, false);
+        if (p.id === "saturno" || p.id === "urano" || p.id === "neptuno") addEclipseShadows(ringMat, "ring", pr, 0, 0, false, false);
         var ringMesh = new THREE.Mesh(rGeo, ringMat);
         ringMesh.rotation.x = Math.PI / 2;
         tiltGrp.add(ringMesh);
@@ -2883,7 +2911,7 @@
           var mMesh = new THREE.Mesh(
             new THREE.SphereGeometry(mn.radius || 0.28, 32, 24),
             mn.name === "Luna"
-              ? new THREE.MeshStandardMaterial({ map: getRealEarthMoonTextures().moon, bumpMap: getRealEarthMoonTextures().moon, bumpScale: 0.045, roughness: 0.96, metalness: 0 })
+              ? (getRealEarthMoonTextures() ? new THREE.MeshStandardMaterial({ map: getRealEarthMoonTextures().moon, bumpMap: getRealEarthMoonTextures().moon, bumpScale: 0.045, roughness: 0.96, metalness: 0 }) : new THREE.MeshStandardMaterial({ color: mn.color || 0xc2beb6, roughness: 0.92 }))
               : new THREE.MeshStandardMaterial({ color: mn.color || 0xc2beb6, roughness: 0.92 })
           );
           mMesh.position.set(mR, 0.2 * (mi - 0.5), 0);
