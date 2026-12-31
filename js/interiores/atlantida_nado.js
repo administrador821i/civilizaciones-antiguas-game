@@ -81,7 +81,10 @@
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n{ vec2 p = vWp; float a = sin(p.x * 0.9 + p.y * 0.35 + uTiempo * 1.6), b = sin(p.y * 1.2 - p.x * 0.4 + uTiempo * 2.1), c = sin((p.x + p.y) * 2.3 + uTiempo * 3.1); normal = normalize(normal + vec3(a * 0.14 + c * 0.05, 0.0, b * 0.14 - c * 0.05)); }");
     };
     var tierra = new T.MeshStandardMaterial({ color: TIERRA, roughness: 0.9 });
-    var anillo = new T.Mesh(new T.CylinderGeometry(84, 84, 1.8, 128), tierra); anillo.position.y = 0.9; escena.add(anillo);
+    var forma = new T.Shape(); forma.absarc(0, 0, 88, 0, Math.PI * 2, false);
+    var hueco = new T.Path(); hueco.absarc(0, 0, 70, 0, Math.PI * 2, true); forma.holes.push(hueco);
+    var geoAnillo = new T.ExtrudeGeometry(forma, { depth: 1.8, bevelEnabled: false, curveSegments: 128 }); geoAnillo.rotateX(-Math.PI / 2);
+    escena.add(new T.Mesh(geoAnillo, tierra)); // anillo de tierra: dentro de r70 queda el agua de la ciudad
     return {
       lamparas: [], llamas: [], espera: Promise.resolve(), exposicion: 1.0,
       tick: function (dt, t, cam, m) {

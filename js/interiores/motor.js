@@ -290,7 +290,7 @@
       var pendiente = Object.keys(texturas).length;
       semilla = 11;
       var obra = def.construir({ THREE: THREE, API: API, escena: escena, Acopio: Acopio, piedra: piedra, textura: textura, llama: llama, azar: azar, v3: v3, X: X, Y: Y, Z: Z, carga: gestor.carga });
-      var esperar = Object.keys(texturas).length > pendiente || obra.espera ? cargado : Promise.resolve();
+      var esperar = Object.keys(texturas).length > pendiente ? cargado : Promise.resolve(); // obra.espera ya va en el Promise.all
       var luces = [];
       for (var i = 0; i < LUCES; i++) { var l = new THREE.PointLight(0xffc690, 0, 16, 1.6); escena.add(l); luces.push(l); }
       return Promise.race([Promise.all([esperar, obra.espera]), new Promise(function (r) { setTimeout(r, 20000); })]).then(function () {
@@ -361,7 +361,7 @@
       var cara = -Math.sin(ps.yaw) * m.dx - Math.cos(ps.yaw) * m.dz; // W va hacia donde se mira
       d.s += pulsa * (cara < -0.15 ? -1 : 1) * (d.def.paso || 2.6) * (m.agua ? 0.6 : 1) * (teclas.shift ? 2.2 : 1) * dt;
     } else if (d.meta !== null) {
-      var paso = d.vel * (teclas.shift ? 2 : 1) * dt, falta = d.meta - d.s;
+      var paso = d.vel * (m.agua ? 0.6 : 1) * (teclas.shift ? 2 : 1) * dt, falta = d.meta - d.s;
       if (Math.abs(falta) <= paso) { d.s = d.meta; d.meta = null; } else d.s += Math.sign(falta) * paso;
     }
     d.s = Math.max(0, Math.min(rail.largo, d.s));
