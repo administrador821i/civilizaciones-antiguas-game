@@ -3853,11 +3853,10 @@
   /* ==================== TRANSICIONES, SALTO HIPERESPACIAL Y PROXIMIDAD ==================== */
   // Salto visual sin corte: estelas sobre la escena actual (fondo transparente), sin pantalla negra
   var _hopStars = null;
-  function drawHopStreaks(k, flash) {
+  function drawHopStreaks(k) {
     var can = dom.warpCanvas;
     if (!can) return;
-    flash = flash || 0;
-    if (k <= 0.001 && flash <= 0.001) { can.classList.remove("show"); can.style.background = ""; return; }
+    if (k <= 0.001) { can.classList.remove("show"); can.style.background = ""; return; }
     can.style.background = "transparent";
     var par = can.parentElement || can.parentNode;
     var w = (par && par.clientWidth) || window.innerWidth || 1280;
@@ -3867,16 +3866,12 @@
     var ctx = can.getContext("2d");
     ctx.clearRect(0, 0, w, h);
     can.classList.add("show");
-    if (flash > 0.001) {
-      ctx.fillStyle = "rgba(226,244,255," + (flash * 0.85).toFixed(3) + ")";
-      ctx.fillRect(0, 0, w, h);
-    }
     if (!_hopStars) {
       _hopStars = [];
       for (var i = 0; i < 320; i++) _hopStars.push({ x: (Math.random() - 0.5) * w * 1.5, y: (Math.random() - 0.5) * h * 1.5, z: Math.random() * 1100 + 80 });
     }
     var spd = 30 + 160 * k;
-    ctx.globalAlpha = Math.max(k, flash);
+    ctx.globalAlpha = k;
     for (var j = 0; j < _hopStars.length; j++) {
       var st = _hopStars[j], oz = st.z;
       st.z -= spd;
@@ -4719,8 +4714,7 @@
         var vH = 30 + 220 * uH * uH;
         state.shipPos.x -= Math.sin(state.shipYaw) * vH * dt;
         state.shipPos.z -= Math.cos(state.shipYaw) * vH * dt;
-        var flashH = Math.max(0, 1 - Math.abs(hp.t - hp.dur * 0.5) / (hp.dur * 0.15));
-        drawHopStreaks(uH < 0.5 ? uH / 0.5 : 1, flashH);
+        drawHopStreaks(uH < 0.5 ? uH / 0.5 : 1);
         if (!hp.switched && hp.t >= hp.dur * 0.5) {
           hp.switched = true;
           var keepYaw = state.shipYaw, tg = hp.target, dest, nuevoKind;
@@ -4743,7 +4737,7 @@
         var tr = state.travel;
         if (tr.streakT !== undefined) {
           tr.streakT += dt;
-          drawHopStreaks(Math.max(0, 1 - tr.streakT / 1.4), Math.max(0, 1 - tr.streakT / 0.45));
+          drawHopStreaks(Math.max(0, 1 - tr.streakT / 1.4));
         }
         tr.t += dt;
         var uT = Math.min(1, tr.t / tr.dur), eT = uT * uT * (3 - 2 * uT);
@@ -4927,22 +4921,47 @@
 
     var cw = dom.canvas.clientWidth || 1, ch = dom.canvas.clientHeight || 1;
     var activeCutId = (state.cutawayMode && state.scale === "system" && getSelectedPlanet()) ? getSelectedPlanet().id : null;
+    // En vuelo a un planeta se ve solo su etiqueta; en saltos y descensos se ocultan todas. En reposo, las que se pisan se ocultan (gana la más cercana)
+    var travMesh = (state.travel && state.travel.planet) ? animData.planetMeshes[state.travel.planet.id] : null;
+    var enVuelo = !!state.travel || !!(vuelo && vuelo.cruzando());
+    var candidatas = [];
     for (var li = 0; li < animData.labels.length; li++) {
       var L = animData.labels[li];
       if (L.ownerCutawayId && L.ownerCutawayId !== activeCutId) {
         L.el.style.display = "none";
         continue;
       }
+      if ((enVuelo && L.obj !== travMesh) || (vuelo && vuelo.mandaNave())) {
+        L.el.style.display = "none";
+        continue;
+      }
       L.obj.getWorldPosition(_tmpV);
       _tmpV.y += L.dy;
+      var distL = camera.position.distanceTo(_tmpV);
       _tmpV.project(camera);
-      if (_tmpV.z > 1 || _tmpV.z < -1 || (vuelo && vuelo.mandaNave())) {
+      if (_tmpV.z > 1 || _tmpV.z < -1) {
         L.el.style.display = "none";
       } else {
-        L.el.style.display = "block";
-        L.el.style.left = Math.max(48, Math.min(cw - 48, (_tmpV.x * 0.5 + 0.5) * cw)) + "px";
-        L.el.style.top = Math.max(24, Math.min(ch - 24, (-_tmpV.y * 0.5 + 0.5) * ch)) + "px";
+        candidatas.push({ L: L, x: Math.max(48, Math.min(cw - 48, (_tmpV.x * 0.5 + 0.5) * cw)), y: Math.max(24, Math.min(ch - 24, (-_tmpV.y * 0.5 + 0.5) * ch)), d: distL, fijo: L.obj === travMesh });
       }
+    }
+    candidatas.sort(function (a, b) { return (b.fijo - a.fijo) || (a.d - b.d); });
+    var ocupadas = [];
+    for (var ci = 0; ci < candidatas.length; ci++) {
+      var C = candidatas[ci];
+      C.L.el.style.display = "block";
+      C.L.el.style.left = C.x + "px";
+      C.L.el.style.top = C.y + "px";
+      var rc = C.L.el.getBoundingClientRect();
+      var solapa = false;
+      if (!C.fijo) {
+        for (var oi = 0; oi < ocupadas.length && !solapa; oi++) {
+          var o = ocupadas[oi];
+          solapa = rc.left < o.right + 4 && rc.right + 4 > o.left && rc.top < o.bottom + 4 && rc.bottom + 4 > o.top;
+        }
+      }
+      if (solapa) C.L.el.style.display = "none";
+      else ocupadas.push(rc);
     }
 
     if (vuelo && vuelo.cruzando()) vuelo.render(renderer, pintarEscena);
