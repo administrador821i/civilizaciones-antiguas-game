@@ -1,0 +1,62 @@
+import bpy, bmesh, math, os, sys
+from mathutils import Vector
+OUT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, OUT)
+from shapes import LOMO, VIENTRE, FINS, panel_to_model, curve_at
+BODY_ONLY = "--body-only" in sys.argv
+bpy.ops.wm.read_factory_settings(use_empty=True)
+N_SEC, RING = 44, 32
+def sec_k(t):  # semianchura / semialtura: 0.9 en el pecho, 0.5 en el pedúnculo
+    if t < 0.1: return 0.85
+    if t < 0.45: return 0.9
+    return max(0.5, 0.9 - 0.4*(t-0.45)/0.4)
+bm = bmesh.new()
+x_nose = panel_to_model(18, 0)[0]; x_stock = panel_to_model(725, 0)[0]
+rings = []
+for i in range(N_SEC + 1):
+    t = i / N_SEC
+    x = x_nose + (x_stock - x_nose)*t
+    px = 18 + (x + 14.0)*28.06
+    top = panel_to_model(px, curve_at(LOMO, px))[1]
+    bot = panel_to_model(px, curve_at(VIENTRE, px))[1]
+    zc, hz = (top+bot)/2, max(0.12, (top-bot)/2)
+    hy = sec_k(t)*hz
+    rings.append([bm.verts.new((x, hy*math.cos(2*math.pi*k/RING), zc + hz*math.sin(2*math.pi*k/RING))) for k in range(RING)])
+for i in range(N_SEC):
+    for k in range(RING):
+        k2 = (k+1) % RING
+        bm.faces.new((rings[i][k], rings[i][k2], rings[i+1][k2], rings[i+1][k]))
+for ring, flip in ((rings[0], False), (rings[-1], True)):
+    c = bm.verts.new((sum(v.co.x for v in ring)/RING, 0.0, sum(v.co.z for v in ring)/RING))
+    for k in range(RING):
+        k2 = (k+1) % RING
+        bm.faces.new((c, ring[k], ring[k2]) if flip else (c, ring[k2], ring[k]))
+def fin_slab(poly_px, th):
+    pts = []
+    for px, py in poly_px:
+        mx, mz = panel_to_model(px, py)
+        pts.append(Vector((mx, 0.0, mz)))
+    top = [bm.verts.new(p + Vector((0, th, 0))) for p in pts]
+    bot = [bm.verts.new(p - Vector((0, th, 0))) for p in pts]
+    n = len(pts)
+    bm.faces.new(top); bm.faces.new(bot[::-1])
+    for k in range(n):
+        k2 = (k+1) % n
+        bm.faces.new((top[k], top[k2], bot[k2], bot[k]))
+if not BODY_ONLY:
+    for poly in FINS.values():
+        fin_slab(poly, 0.07)
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+mesh = bpy.data.meshes.new("Leviatan_Filtrador_28m"); bm.to_mesh(mesh); bm.free(); mesh.update()
+obj = bpy.data.objects.new(mesh.name, mesh); bpy.context.scene.collection.objects.link(obj)
+bpy.context.view_layer.objects.active = obj
+bpy.ops.object.shade_smooth()
+bpy.ops.object.modifier_add(type='SUBSURF'); obj.modifiers["Subdivision"].levels = 1
+bpy.ops.object.modifier_apply(modifier="Subdivision")
+uv = mesh.uv_layers.new(name="UVMap")
+for loop in mesh.loops:
+    p = mesh.vertices[loop.vertex_index].co
+    px = 18 + (p.x + 14.0)*28.06
+    crop_x = px/1.5126
+    crop_y = (131.0 - p.z*28.8)/1.5126
+    uv.data[loop.index].uv = (min(1,max(0,crop_x/595.0)), min(1,max(0,1 - crop_y/205.0)))
