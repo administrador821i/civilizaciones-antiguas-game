@@ -40,6 +40,28 @@
     p.needsUpdate = true; m.geometry.computeVertexNormals();
   }
 
+  // Gerstner: tres trenes con longitud de onda >= 18 m, que la malla de 7,5 m resuelve. Devuelve [dx, dy, dz].
+  var ONDAS = [[60, 0.5, 1, 0.3], [28, 0.22, 0.6, -0.8], [18, 0.08, -0.3, 1]].map(function (w) {
+    var k = 2 * Math.PI / w[0], n = Math.hypot(w[2], w[3]);
+    return { k: k, a: w[1], dx: w[2] / n, dz: w[3] / n, q: 0.35 / (k * w[1] * 3), om: Math.sqrt(9.8 * k) };
+  });
+  function desplaza(x, z, t, out) {
+    out[0] = out[1] = out[2] = 0;
+    for (var j = 0; j < ONDAS.length; j++) {
+      var w = ONDAS[j], f = w.k * (w.dx * x + w.dz * z) - w.om * t;
+      out[0] += w.q * w.a * w.dx * Math.cos(f); out[1] += w.a * Math.sin(f); out[2] += w.q * w.a * w.dz * Math.cos(f);
+    }
+    return out;
+  }
+  function gerstner(m, t) {
+    var p = m.geometry.attributes.position, o = m.userData.base || (m.userData.base = p.array.slice()), d = [0, 0, 0];
+    for (var i = 0; i < p.count; i++) {
+      desplaza(o[i * 3], o[i * 3 + 2], t, d);
+      p.setXYZ(i, o[i * 3] + d[0], d[1], o[i * 3 + 2] + d[2]);
+    }
+    p.needsUpdate = true; m.geometry.computeVertexNormals();
+  }
+
   function tramoTierra(T, escena, rIn, rOut, alto, mat) { // anillo de tierra: tapa y dos caras
     var tapa = new T.Mesh(new T.RingGeometry(rIn, rOut, 96), mat);
     tapa.rotation.x = -Math.PI / 2; tapa.position.y = alto; escena.add(tapa);
@@ -75,9 +97,10 @@
     // Rizado fino sin más vértices: normales que se mueven en el fragmento sobre la posición en el mundo
     oceano.material.onBeforeCompile = function (s) {
       s.uniforms.uTiempo = uTiempo;
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vWp;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xz;");
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vWp;\nuniform float uTiempo;")
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vWp;\nvarying float vAlt;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xz; vAlt = transformed.y;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vWp;\nvarying float vAlt;\nuniform float uTiempo;")
+        .replace("#include <color_fragment>", "#include <color_fragment>\n{ float r = sin(vWp.x * 0.9 + uTiempo * 0.4) * sin(vWp.y * 1.1 - uTiempo * 0.3) * 0.5 + 0.5; float esp = smoothstep(0.42, 0.6, vAlt + (r - 0.5) * 0.12); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.97, 1.0), esp * 0.55); }")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n{ vec2 p = vWp; float a = sin(p.x * 0.9 + p.y * 0.35 + uTiempo * 1.6), b = sin(p.y * 1.2 - p.x * 0.4 + uTiempo * 2.1), c = sin((p.x + p.y) * 2.3 + uTiempo * 3.1); normal = normalize(normal + vec3(a * 0.14 + c * 0.05, 0.0, b * 0.14 - c * 0.05)); }");
     };
     var tierra = new T.MeshStandardMaterial({ color: TIERRA, roughness: 0.9 });
@@ -88,9 +111,9 @@
     return {
       lamparas: [], llamas: [], espera: Promise.resolve(), exposicion: 1.0,
       tick: function (dt, t, cam, m) {
-        ondear(oceano, t, olaMar); uTiempo.value = t;
+        gerstner(oceano, t); uTiempo.value = t;
         escena.fog.density = m.agua ? 0.004 : 0;
-        if (m.agua) cam.position.y += olaMar(m.x, m.z, t) * 0.6;
+        if (m.agua) cam.position.y += desplaza(m.x, m.z, t, [0, 0, 0])[1] * 0.6;
       }
     };
   }
