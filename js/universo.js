@@ -3821,6 +3821,7 @@
   }
 
   function setScale(newScale, opts) {
+    if (!(opts && opts.hop)) drawHopStreaks(0); // un cambio de escena manual no deja estelas congeladas
     if (newScale === "surface" && !getSelectedPlanet()) newScale = "system";
     if (newScale === "surface" && !(opts && (opts.vuelo || opts.aPie)) && esPilotable(getSelectedPlanet())) { iniciarVuelo(getSelectedPlanet()); return; }
     if (!(opts && opts.vuelo)) cerrarVuelo();
@@ -4471,12 +4472,12 @@
           var keepYaw = state.shipYaw, tg = hp.target, dest, nuevoKind;
           if (tg.kind === "system") {
             var curS = getSelectedSystem();
-            setScale("galaxy"); // limpia state.travel: se reasigna abajo
+            setScale("galaxy", { hop: true }); // limpia state.travel: se reasigna abajo
             state.shipPos.set(curS.galPos[0] - Math.sin(keepYaw) * 6, curS.galPos[1] + 2, curS.galPos[2] - Math.cos(keepYaw) * 6);
             dest = tg.sys.galPos; nuevoKind = "system";
           } else {
             var curG = DATA.findGalaxy(state.galaxyId);
-            setScale("localgroup");
+            setScale("localgroup", { hop: true });
             state.shipPos.set(curG.pos[0] - Math.sin(keepYaw) * 12, curG.pos[1] + 4, curG.pos[2] - Math.cos(keepYaw) * 12);
             dest = tg.gal.pos; nuevoKind = "galaxy";
           }
@@ -4750,6 +4751,7 @@
   }
 
   function closeUniverse() {
+    drawHopStreaks(0);
     state.open = false;
     state.entrySeq = null;
     cerrarVuelo();
