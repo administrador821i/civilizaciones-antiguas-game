@@ -167,14 +167,38 @@
     G: { top: 0x0f3b7d, hor: 0xb7d8f5, sun: 0xfff4dd, fog: 0x92b4d4, hemiSky: 0xc0ddff, hemiGnd: 0x2a3624 }
   };
 
-  function createStarShaderMaterial(starType) {
+  // Mapas reales del Sistema Solar: Solar System Scope, CC BY 4.0 (ver assets/texturas_sistema_solar/LICENCIA.md)
+  var REAL_SOLAR_FILES = { sol: "2k_sun.jpg", jupiter: "2k_jupiter.jpg", saturno: "2k_saturn.jpg", urano: "1k_uranus.jpg", neptuno: "1k_neptune.jpg", marte: "1k_mars.jpg", mercurio: "1k_mercury.jpg", venus: "1k_venus_atmosphere.jpg", anillosSaturno: "2k_saturn_ring_alpha.png" };
+  var realSolarCache = {}, realSolarFail = {};
+  // Si la textura no carga (red, ruta), la caché queda en null y quien la esperaba vuelve al material procedural
+  function onRealSolarFail(key, fn) { if (realSolarCache[key] === null) fn(); else (realSolarFail[key] = realSolarFail[key] || []).push(fn); }
+  function getRealSolarTexture(key) {
+    if (!REAL_SOLAR_FILES[key] || (window.location && window.location.protocol === "file:")) return null; // file:// bloquea texturas: queda el material procedural
+    if (realSolarCache[key] === undefined) {
+      var t = new THREE.TextureLoader().load("assets/texturas_sistema_solar/" + REAL_SOLAR_FILES[key], null, null, function () {
+        realSolarCache[key] = null;
+        (realSolarFail[key] || []).forEach(function (fn) { fn(); });
+      });
+      t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+      if (key === "sol") { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } // sin mipmaps: la costura del atan se ve en el Sol
+      realSolarCache[key] = markCachedTex(t);
+    }
+    return realSolarCache[key];
+  }
+
+  function createStarShaderMaterial(starType, solar) {
     var sp = STAR_PALETTE[starType] || STAR_PALETTE.G;
+    var sunMap = solar ? getRealSolarTexture("sol") : null;
+    var uMapOnU = { value: sunMap ? 1.0 : 0.0 };
+    if (sunMap) onRealSolarFail("sol", function () { uMapOnU.value = 0.0; });
     return new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
         uCore: { value: new THREE.Color(sp.core) },
         uMid: { value: new THREE.Color(sp.mid) },
-        uRim: { value: new THREE.Color(sp.rim) }
+        uRim: { value: new THREE.Color(sp.rim) },
+        uSunMap: { value: sunMap || getDotTex() },
+        uMapOn: uMapOnU
       },
       vertexShader: [
         "varying vec3 vNormal;",
@@ -209,6 +233,27 @@
         "  for(int i=0;i<4;i++){ v += a*noise(p); p *= 2.15; a *= 0.5; }",
         "  return v;",
         "}",
+        ...(solar ? [
+          "uniform sampler2D uSunMap;",
+          "uniform float uMapOn;",
+          "void main(){",
+          "  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);",
+          "  float gA = noise(vPos * 16.0 + vec3(uTime * 0.10, -uTime * 0.07, uTime * 0.05));",
+          "  float gB = noise(vPos * 38.0 - vec3(uTime * 0.23, uTime * 0.18, 0.0));",
+          "  float gran = gA * 0.6 + gB * 0.4;",
+          "  float n1 = fbm(vPos * 4.5 + vec3(uTime * 0.08, -uTime * 0.05, uTime * 0.06));",
+          "  float plasma = clamp(n1 * 0.68 + gran * 0.42, 0.0, 1.0);",
+          "  vec3 col = mix(uRim, uMid, smoothstep(0.18, 0.62, plasma));",
+          "  col = mix(col, uCore, smoothstep(0.55, 0.92, plasma * pow(ndv, 0.55) + 0.18));",
+          "  float spot = smoothstep(0.66, 0.76, fbm(vPos * 3.0 + vec3(0.0, uTime * 0.01, 0.0)));",
+          "  col *= 1.0 - 0.42 * spot;",
+          "  vec3 nP = normalize(vPos);",
+          "  vec2 suv = vec2(atan(nP.z, nP.x) / 6.2831853 + 0.5, asin(clamp(nP.y, -1.0, 1.0)) / 3.14159265 + 0.5);",
+          "  col = mix(col, texture2D(uSunMap, suv).rgb * 1.1, 0.5 * uMapOn);", // la mitad procedural conserva el movimiento
+          "  col *= mix(0.42, 1.0, pow(ndv, 0.45));",
+          "  gl_FragColor = vec4(col * 1.35, 1.0);",
+          "}"
+        ] : [
         "void main(){",
         "  float n1 = fbm(vPos * 4.5 + vec3(uTime * 0.08, -uTime * 0.05, uTime * 0.06));",
         "  float n2 = fbm(vPos * 11.0 - vec3(uTime * 0.12, uTime * 0.09, 0.0));",
@@ -221,8 +266,128 @@
         "  col += uMid * corona;",
         "  gl_FragColor = vec4(col * 1.35, 1.0);",
         "}"
+        ]),
       ].join("\n")
     });
+  }
+
+  // Corona irregular: capa exterior con protuberancias de ruido que se mueven (sustituye al halo liso)
+  function createSunCoronaMaterial(sp) {
+    return new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uMid: { value: new THREE.Color(sp.mid) } },
+      vertexShader: [
+        "varying vec3 vNormal;",
+        "varying vec3 vPos;",
+        "varying vec3 vViewDir;",
+        "void main(){",
+        "  vPos = normalize(position);",
+        "  vNormal = normalize(normalMatrix * normal);",
+        "  vec4 mv = modelViewMatrix * vec4(position, 1.0);",
+        "  vViewDir = normalize(-mv.xyz);",
+        "  gl_Position = projectionMatrix * mv;",
+        "}"
+      ].join("\n"),
+      fragmentShader: [
+        "uniform float uTime;",
+        "uniform vec3 uMid;",
+        "varying vec3 vNormal;",
+        "varying vec3 vPos;",
+        "varying vec3 vViewDir;",
+        "float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }",
+        "float noise(vec3 x){",
+        "  vec3 i = floor(x); vec3 f = fract(x); f = f*f*(3.0-2.0*f);",
+        "  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x), mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),",
+        "             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x), mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);",
+        "}",
+        "float fbm(vec3 p){ float v = 0.0, a = 0.5; for(int i=0;i<4;i++){ v += a*noise(p); p *= 2.1; a *= 0.5; } return v; }",
+        "void main(){",
+        "  float ndv = clamp(dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);",
+        "  vec3 d = normalize(vPos);",
+        "  float prot = fbm(d * 5.0 + vec3(uTime * 0.05, 0.0, -uTime * 0.03));",
+        "  float rays = fbm(d * 13.0 - vec3(0.0, uTime * 0.08, 0.0));",
+        "  float shape = smoothstep(0.42, 0.78, prot * 0.6 + rays * 0.55);",
+        "  float rs = sqrt(max(0.0, 1.0 - ndv * ndv));", // radio en pantalla de la cáscara: 0 centro, 1 borde exterior
+        "  float t = clamp((rs - 0.862) / 0.138, 0.0, 1.0);", // 0 en el borde del disco (1/1.16), 1 en el borde exterior
+        "  float a = pow(1.0 - t, 2.0) * (0.25 + 1.1 * shape) * 0.9;",
+        "  a *= smoothstep(0.78, 0.862, rs);", // casi nada dentro del disco: la cáscara queda por fuera
+        "  gl_FragColor = vec4(uMid * a * 1.6, 1.0);",
+        "}"
+      ].join("\n"),
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+    });
+  }
+
+  // Sombras sin shadow maps: el shader traza el rayo hacia el Sol (origen del mundo) y comprueba si corta el anillo o el planeta.
+  // role "planet": sombra de los anillos sobre el planeta (+ limbo oscuro si limb). role "ring": sombra del planeta sobre el anillo.
+  function addEclipseShadows(mat, role, pr, rin, rout, limb, nightMask, ringKey) {
+    mat.onBeforeCompile = function (shader) {
+      shader.uniforms.uSunW = { value: new THREE.Vector3(0, 0, 0) };
+      shader.uniforms.uNightMask = { value: nightMask ? 1.0 : 0.0 };
+      shader.uniforms.uPr = { value: pr };
+      shader.uniforms.uRin = { value: rin };
+      shader.uniforms.uRout = { value: rout };
+      shader.uniforms.uLimb = { value: limb ? 1.0 : 0.0 };
+      var ringTex = ringKey ? getRealSolarTexture(ringKey) : null; // división de Cassini real: la alfa del anillo marca la sombra
+      shader.uniforms.uRingA = { value: ringTex || getDotTex() };
+      shader.uniforms.uUseRingA = { value: ringTex ? 1.0 : 0.0 };
+      if (ringKey) onRealSolarFail(ringKey, function () { shader.uniforms.uUseRingA.value = 0.0; });
+      var rn = role === "planet" ? "vec3(0.0, 1.0, 0.0)" : "vec3(0.0, 0.0, 1.0)";
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vWP; varying vec3 vCW; varying vec3 vRN;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vCW = modelMatrix[3].xyz;\n  vRN = normalize(mat3(modelMatrix) * " + rn + ");");
+      var glsl;
+      if (role === "planet") {
+        glsl = [
+          "uniform vec3 uSunW; uniform float uPr; uniform float uRin; uniform float uRout; uniform float uLimb; uniform float uNightMask;",
+          "uniform sampler2D uRingA; uniform float uUseRingA;",
+          "varying vec3 vWP; varying vec3 vCW; varying vec3 vRN;",
+          "float eclipsePlanet(){",
+          "  float f = 1.0;",
+          "  if (uRout > uRin) {",
+          "    vec3 L = normalize(uSunW - vWP);",
+          "    float den = dot(L, vRN);",
+          "    if (abs(den) > 1e-4) {",
+          "      float t = dot(vCW - vWP, vRN) / den;",
+          "      if (t > 0.0) {",
+          "        float rq = length(vWP + L * t - vCW);",
+          "        float tt = (rq - uRin) / (uRout - uRin);",
+          "        if (tt > 0.0 && tt < 1.0) {",
+          "          float opac = uUseRingA > 0.5 ? texture2D(uRingA, vec2(tt, 0.5)).a : sin(tt * 3.14159) * ((tt > 0.46 && tt < 0.54) ? 0.08 : 1.0);",
+          "          f = 1.0 - opac * 0.92 * smoothstep(0.02, 0.25, abs(den));",
+          "        }",
+          "      }",
+          "    }",
+          "  }",
+          "  if (uLimb > 0.5) {",
+          "    float ndv = max(dot(normalize(vWP - vCW), normalize(cameraPosition - vWP)), 0.0);",
+          "    f *= mix(0.72, 1.0, pow(ndv, 0.5));",
+          "  }",
+          "  return f;",
+          "}"
+        ].join("\n");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\n" + glsl)
+          .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= mix(1.0, 1.0 - smoothstep(-0.1, 0.1, dot(normalize(vWP - vCW), normalize(uSunW - vCW))), uNightMask);")
+          .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.rgb *= eclipsePlanet();");
+      } else {
+        glsl = [
+          "uniform vec3 uSunW; uniform float uPr;",
+          "varying vec3 vWP; varying vec3 vCW;",
+          "float eclipseRing(){",
+          "  vec3 d = vWP - vCW;",
+          "  vec3 L = normalize(uSunW - vWP);",
+          "  float b = dot(d, L);",
+          "  float c = dot(d, d) - uPr * uPr;",
+          "  if (c > 0.0 && b < 0.0 && b * b - c > 0.0) return 0.25;",
+          "  return 1.0;",
+          "}"
+        ].join("\n");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\n" + glsl)
+          .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n  gl_FragColor.rgb *= eclipseRing();");
+      }
+    };
+    mat.customProgramCacheKey = function () { return "eclipse-" + role + (limb ? "-limb" : "") + (nightMask ? "-night" : ""); };
   }
 
   function makeNoise3D(seed) {
@@ -555,6 +720,42 @@
     }
   }
 
+  // Tierra y Luna con texturas reales de dominio público (NASA vía three.js examples, ver assets/texturas_tierra_luna/LICENCIA.md)
+  var realEarthMoonCache = null;
+  function getRealEarthMoonTextures() {
+    if (realEarthMoonCache) return realEarthMoonCache;
+    // Con file:// el navegador bloquea las texturas (CORS): se conserva el material procedural en vez de una Tierra negra
+    if (window.location && window.location.protocol === "file:") return null;
+    var loader = new THREE.TextureLoader();
+    var base = "assets/texturas_tierra_luna/";
+    function load(file, srgb) {
+      var t = loader.load(base + file);
+      t.anisotropy = 8;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      return markCachedTex(t);
+    }
+    // Especular de la Tierra: blanco = océano (brillo). Se invierte para usarlo como roughnessMap (verde = rugosidad).
+    var rough = load("earth_specular_2048.jpg", false);
+    loader.load(base + "earth_specular_2048.jpg", function (img) {
+      var src = img.image || img; // TextureLoader entrega una Texture; la imagen real está en .image
+      var cv = document.createElement("canvas"); cv.width = src.width; cv.height = src.height;
+      var cx = cv.getContext("2d"); cx.drawImage(src, 0, 0);
+      var d = cx.getImageData(0, 0, cv.width, cv.height), px = d.data;
+      for (var i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = 255 - px[i]; }
+      cx.putImageData(d, 0, 0);
+      rough.image = cv; rough.needsUpdate = true;
+    });
+    realEarthMoonCache = {
+      day: load("earth_atmos_2048.jpg", true),
+      normal: load("earth_normal_2048.jpg", false),
+      rough: rough,
+      lights: load("earth_lights_2048.png", true),
+      clouds: load("earth_clouds_1024.png", true),
+      moon: load("moon_1024.jpg", true)
+    };
+    return realEarthMoonCache;
+  }
+
   // Caché de texturas PBR HD (ciclones espirales, óvalos de tormenta, crestas tectónicas, cráteres y normalMap Sobel real)
   var texCache = {};
   function getPlanetTextures(p) {
@@ -581,6 +782,8 @@
 
     if (p.gasGiant || p.planetClass === "water_cloud_giant") {
       var isWaterGiant = p.planetClass === "water_cloud_giant";
+      // Gaseosos del sistema solar: bandas con ruido encadenado y coordenadas circulares (sin costura)
+      var solarGG = !isWaterGiant && (p.id === "jupiter" || p.id === "saturno" || p.id === "urano" || p.id === "neptuno");
       var vortices = [];
       var vCount = isWaterGiant ? 4 : 3;
       for (var vi = 0; vi < vCount; vi++) {
@@ -620,10 +823,17 @@
             }
           }
 
-          var warp = n1(uu * 6.5, vv * 13.0, 4) * 0.095 + n2(uu * 18.0, vv * 26.0, 3) * 0.038;
-          var jet = Math.sin((vv + warp) * Math.PI * (isWaterGiant ? 9.5 : 12.5)) * 0.5 + 0.5;
-          var eddy = n2(uu * 32 + warp * 8, vv * 22, 3);
-          var cloudCrest = Math.min(1, Math.max(0, jet * 0.68 + eddy * 0.36 + spiralArm * 0.58 - stormCore * 0.55));
+          var cPer = Math.cos(uu * Math.PI * 2), sPer = Math.sin(uu * Math.PI * 2);
+          var warp = solarGG
+            ? n1(cPer * 1.035, sPer * 1.035 + vv * 13.0, 4) * 0.095 + n2(cPer * 2.86, sPer * 2.86 + vv * 26.0, 3) * 0.038
+            : n1(uu * 6.5, vv * 13.0, 4) * 0.095 + n2(uu * 18.0, vv * 26.0, 3) * 0.038;
+          // Ruido encadenado: el ruido desplaza las coordenadas de otro ruido (bandas deformadas, no rectas)
+          var warp2 = solarGG ? n1(cPer * 0.52 + warp * 5.0, sPer * 0.52 + vv * 6.0 + warp * 3.0, 5) * 0.11 : 0;
+          var jet = Math.sin((vv + warp + warp2) * Math.PI * (isWaterGiant ? 9.5 : 12.5)) * 0.5 + 0.5;
+          var eddy = solarGG ? n2(cPer * 5.1 + warp * 8, sPer * 5.1 + vv * 22, 3) : n2(uu * 32 + warp * 8, vv * 22, 3);
+          // Bordes turbulentos: más ruido fino donde las bandas cambian de tono
+          var edgeNoise = solarGG ? n2(cPer * 11.0, sPer * 11.0 + vv * 90.0, 6) * 0.07 * (1 - Math.abs(2 * jet - 1)) : 0;
+          var cloudCrest = Math.min(1, Math.max(0, jet * 0.68 + eddy * 0.36 + spiralArm * 0.58 - stormCore * 0.55 + edgeNoise));
 
           var r, g, b;
           if (isWaterGiant) {
@@ -648,6 +858,11 @@
             r = pal.ocean[0] + (pal.land[0] - pal.ocean[0]) * cloudCrest + (pal.high[0] - pal.land[0]) * (eddy - 0.4) * 0.45;
             g = pal.ocean[1] + (pal.land[1] - pal.ocean[1]) * cloudCrest + (pal.high[1] - pal.land[1]) * (eddy - 0.4) * 0.45;
             b = pal.ocean[2] + (pal.land[2] - pal.ocean[2]) * cloudCrest + (pal.high[2] - pal.land[2]) * (eddy - 0.4) * 0.45;
+            // Colores menos saturados (gaseosos reales: crema y ocre apagados)
+            if (solarGG) {
+              var lumG = 0.3 * r + 0.59 * g + 0.11 * b;
+              r = lumG + (r - lumG) * 0.82; g = lumG + (g - lumG) * 0.82; b = lumG + (b - lumG) * 0.82;
+            }
           }
           var polarShade = 0.82 + 0.18 * poleFade;
           var idx = (y * W + x) * 4;
@@ -796,6 +1011,7 @@
       uniforms: {
         uTime: { value: 0 },
         uCloudMap: { value: cloudTex },
+        uRealClouds: { value: p && p.isEarth && getRealEarthMoonTextures() ? 1.0 : 0.0 },
         uSunPos: { value: sunPos ? sunPos.clone() : new THREE.Vector3(0, 0, 0) },
         uDayTint: { value: dayTint },
         uRimTint: { value: rimTint },
@@ -815,7 +1031,8 @@
         "}"
       ].join("\n"),
       fragmentShader: [
-        "uniform float uTime, uSwirl, uOpacity;",
+        "uniform float uTime, uSwirl, uOpacity, uRealClouds;",
+        "uniform sampler2D uCloudMap;",
         "uniform vec3 uSunPos, uDayTint, uRimTint;",
         "varying vec3 vLocalDir;",
         "varying vec3 vNormalW, vWorldPos;",
@@ -848,7 +1065,10 @@
         "  float bands = sin(d.y * 12.0 + w * 4.5) * 0.12;",
         "  float live = fbm3(sp * 6.4 + vec3(w * 1.4, -w * 0.9, uTime * 0.04)) + bands;",
         "  float cyclone = smoothstep(0.55, 0.06, ed) * (sin(atan(sp.y - eyeC.y, sp.x - eyeC.x) * 3.0 - ed * 18.0 + uTime * 0.4) * 0.5 + 0.5) * uSwirl * 0.52;",
-        "  float alpha = clamp((smoothstep(0.36, 0.78, live) * 0.88 + cyclone) * uOpacity, 0.0, 0.95);",
+        "  vec3 dl = normalize(vLocalDir);",
+        "  vec2 cuv = vec2(atan(dl.z, dl.x) / 6.2831853 + 0.5, asin(clamp(dl.y, -1.0, 1.0)) / 3.1415927 + 0.5);",
+        "  float realC = texture2D(uCloudMap, cuv).a;",
+        "  float alpha = clamp((smoothstep(0.36, 0.78, live) * 0.88 + cyclone) * uOpacity * mix(1.0, smoothstep(0.2, 0.65, realC), uRealClouds), 0.0, 0.95);",
         "  vec3 N = normalize(vNormalW);",
         "  vec3 L = normalize(uSunPos - vWorldPos);",
         "  vec3 V = normalize(cameraPosition - vWorldPos);",
@@ -1649,6 +1869,8 @@
       "#uni-entry-mist{position:absolute;inset:0;opacity:0;background:#b7d8f5;transition:opacity .08s linear;}",
       "#uni-vr-hud{position:absolute;top:64px;left:50%;transform:translateX(-50%);padding:7px 16px;border-radius:12px;background:rgba(4,9,20,0.78);backdrop-filter:blur(10px);border:1px solid rgba(94,234,212,0.48);font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#e0f2fe;letter-spacing:.06em;text-align:center;box-shadow:0 8px 26px rgba(0,0,0,0.55);}",
       "#uni-vr-hud b{color:#f4c454;}",
+      ".uni-credit{position:absolute;right:10px;bottom:6px;font:11px system-ui,sans-serif;color:rgba(255,255,255,.6);z-index:5;}",
+      ".uni-credit a{color:inherit;}",
       "@media (max-width:900px){.uni-drawer{width:270px;bottom:112px;}.uni-hint{display:none;}}"
     ].join("\n");
     document.head.appendChild(st);
@@ -1664,6 +1886,7 @@
       '  <canvas id="uni-canvas"></canvas>',
       '  <div id="uni-labels"></div>',
       '  <div id="uni-reticle" class="show"></div>',
+      '  <div class="uni-credit">Texturas: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>, CC BY 4.0</div>',
       '  <div class="uni-top">',
       '    <button type="button" class="uni-burger" id="uni-tgl-cat">☰ Mundos</button>',
       '    <div class="uni-top-right">',
@@ -1828,8 +2051,9 @@
   function getSelectedPlanet() {
     var sys = getSelectedSystem();
     if (!sys || !sys.planets.length) return null;
-    for (var i = 0; i < sys.planets.length; i++) {
-      if (sys.planets[i].id === state.planetId) return sys.planets[i];
+    var todos = sys.planets.concat(sys.satelites || []);
+    for (var i = 0; i < todos.length; i++) {
+      if (todos[i].id === state.planetId) return todos[i];
     }
     return sys.planets[0];
   }
@@ -1848,7 +2072,7 @@
       if (flt === "multi" && !(s.stars && s.stars.length > 1)) return false;
       if (q) {
         var hitSys = DATA.norm(s.name).indexOf(q) >= 0 || DATA.norm(s.star).indexOf(q) >= 0 || DATA.norm(s.sector).indexOf(q) >= 0;
-        var hitP = s.planets.some(function (p) { return DATA.norm(p.name).indexOf(q) >= 0; });
+        var hitP = s.planets.concat(s.satelites || []).some(function (p) { return DATA.norm(p.name).indexOf(q) >= 0; });
         return hitSys || hitP;
       }
       return true;
@@ -1859,7 +2083,7 @@
       var isAct = s.id === state.systemId;
       var sCount = s.stars ? s.stars.length : 1;
       var starIcon = sCount === 3 ? "✦✦✦ " : (sCount === 2 ? "✦✦ " : "☀️ ");
-      var pHtml = s.planets.map(function (p) {
+      var pHtml = s.planets.concat(s.satelites || []).map(function (p) {
         var actP = p.id === state.planetId ? " active" : "";
         var hzC = p.habitable ? " hz" : "";
         return '<button type="button" class="uni-pchip' + hzC + actP + '" data-jump-planet="' + p.id + '">' + p.name + '</button>';
@@ -2434,7 +2658,8 @@
       var stType = stCfg.type || sys.starType || "G";
       var sp = STAR_PALETTE[stType] || STAR_PALETTE.G;
       var stR = sp.r * (stCfg.relRadius || 1.0);
-      var stMat = createStarShaderMaterial(stType);
+      var isSolarStar = sys.id === "sol";
+      var stMat = createStarShaderMaterial(stType, isSolarStar);
       animData.starShaders.push(stMat);
       var stMesh = new THREE.Mesh(new THREE.SphereGeometry(stR, 40, 32), stMat);
 
@@ -2449,6 +2674,12 @@
       }));
       corona2.scale.setScalar(stR * 7.8);
       stMesh.add(corona2);
+
+      if (isSolarStar) {
+        var coronaMat = createSunCoronaMaterial(sp);
+        animData.starShaders.push(coronaMat);
+        stMesh.add(new THREE.Mesh(new THREE.SphereGeometry(stR * 1.16, 48, 36), coronaMat));
+      }
 
       if (showLabel) {
         addTag(stCfg.name.toUpperCase() + '<small>' + stCfg.spectral + '</small>', "gold", stMesh, stR * 1.45, null);
@@ -2654,18 +2885,27 @@
       pivot.add(tiltGrp);
 
       var tex = getPlanetTextures(p);
+      var real = p.isEarth ? getRealEarthMoonTextures() : null;
+      if (real) { tex = Object.assign({}, tex, { map: real.day, normalMap: real.normal, cloudTex: real.clouds, roughMap: real.rough }); }
+      var realSolar = getRealSolarTexture(p.id);
+      var procTex = tex;
+      if (realSolar) { tex = Object.assign({}, tex, { map: realSolar, normalMap: null, roughMap: null }); }
       var pr = p.gasGiant ? Math.min(3.8, 1.8 + p.radius * 0.42) : Math.min(2.6, 0.95 + p.radius * 0.72);
       var mat = new THREE.MeshStandardMaterial({
         map: tex.map,
         normalMap: tex.normalMap,
         normalScale: new THREE.Vector2(p.gasGiant ? 0.55 : 1.55, p.gasGiant ? 0.55 : 1.55),
         roughnessMap: tex.roughMap,
-        roughness: 0.88,
+        roughness: real ? 1.0 : 0.88,
         metalness: 0.06,
-        emissive: tex.emissiveMap ? new THREE.Color(0xff5a1f) : new THREE.Color(0x000000),
-        emissiveMap: tex.emissiveMap || null,
-        emissiveIntensity: tex.emissiveMap ? 1.45 : 0.0
+        emissive: real ? new THREE.Color(0xffc477) : (tex.emissiveMap ? new THREE.Color(0xff5a1f) : new THREE.Color(0x000000)),
+        emissiveMap: real ? real.lights : (tex.emissiveMap || null),
+        emissiveIntensity: real ? 0.55 : (tex.emissiveMap ? 1.45 : 0.0)
       });
+      if (realSolar) onRealSolarFail(p.id, function () { mat.map = procTex.map; mat.normalMap = procTex.normalMap; mat.roughnessMap = procTex.roughMap; mat.needsUpdate = true; });
+      var solarP = (p.id === "jupiter" || p.id === "saturno" || p.id === "urano" || p.id === "neptuno");
+      var ringIn = p.id === "urano" ? pr * 1.7 : pr * 1.38, ringOut = p.id === "urano" ? pr * 1.95 : pr * 2.42; // Urano: anillos finos
+      if (solarP || p.isEarth) addEclipseShadows(mat, "planet", pr, solarP && p.hasRings ? ringIn : 0, solarP && p.hasRings ? ringOut : 0, solarP && !!p.gasGiant, !!p.isEarth, p.id === "saturno" ? "anillosSaturno" : null);
       var mesh = new THREE.Mesh(new THREE.SphereGeometry(pr, 44, 32), mat);
       mesh.userData.pickPlanet = p.id;
       tiltGrp.add(mesh);
@@ -2693,16 +2933,22 @@
         tiltGrp.add(atmMesh);
       }
 
+      if (clMesh && realSolar) { clMesh.visible = false; onRealSolarFail(p.id, function () { clMesh.visible = true; }); }
       if (p.hasRings) {
-        var rGeo = new THREE.RingGeometry(pr * 1.38, pr * 2.42, 72);
+        var rGeo = new THREE.RingGeometry(ringIn, ringOut, 72);
         var posAttr = rGeo.attributes.position, uvAttr = rGeo.attributes.uv;
         for (var ri = 0; ri < posAttr.count; ri++) {
           var rx = posAttr.getX(ri), ry = posAttr.getY(ri);
-          uvAttr.setXY(ri, (Math.hypot(rx, ry) - pr * 1.38) / (pr * 1.04), 0.5);
+          uvAttr.setXY(ri, (Math.hypot(rx, ry) - ringIn) / (ringOut - ringIn), 0.5);
         }
-        var ringMesh = new THREE.Mesh(rGeo, new THREE.MeshBasicMaterial({
-          map: makeRingTexture(p.seed), transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.92
-        }));
+        var realRing = p.id === "saturno" ? getRealSolarTexture("anillosSaturno") : null;
+        var ringMat = new THREE.MeshBasicMaterial({
+          map: realRing || makeRingTexture(p.seed), transparent: true, side: THREE.DoubleSide, depthWrite: false,
+          opacity: p.id === "urano" ? 0.4 : 0.92, color: p.id === "urano" ? 0x5a6670 : 0xffffff
+        });
+        if (realRing) onRealSolarFail("anillosSaturno", function () { ringMat.map = makeRingTexture(p.seed); ringMat.needsUpdate = true; });
+        if (p.id === "saturno" || p.id === "urano" || p.id === "neptuno") addEclipseShadows(ringMat, "ring", pr, 0, 0, false, false);
+        var ringMesh = new THREE.Mesh(rGeo, ringMat);
         ringMesh.rotation.x = Math.PI / 2;
         tiltGrp.add(ringMesh);
       }
@@ -2714,12 +2960,16 @@
           mPiv.rotation.y = mi * 2.1;
           tiltGrp.add(mPiv);
           var mR = Math.max(1.5, pr + (mn.dist || 2.0));
+          var esLunaReal = p.isEarth && mn.name === "Luna" && getRealEarthMoonTextures();
           var mMesh = new THREE.Mesh(
-            new THREE.SphereGeometry(mn.radius || 0.28, 18, 14),
-            new THREE.MeshStandardMaterial({ color: mn.color || 0xc2beb6, roughness: 0.92 })
+            esLunaReal ? new THREE.SphereGeometry(mn.radius || 0.28, 32, 24) : new THREE.SphereGeometry(mn.radius || 0.28, 18, 14),
+            esLunaReal
+              ? new THREE.MeshStandardMaterial({ map: esLunaReal.moon, bumpMap: esLunaReal.moon, bumpScale: 0.045, roughness: 0.96, metalness: 0 })
+              : new THREE.MeshStandardMaterial({ color: mn.color || 0xc2beb6, roughness: 0.92 })
           );
           mMesh.position.set(mR, 0.2 * (mi - 0.5), 0);
           mPiv.add(mMesh);
+          if (p.isEarth && mn.name === "Luna") animData.planetMeshes.luna = mMesh; // destino de vuelo y bajada
           animData.pivots.push({ obj: mPiv, speed: 0.65 / (1 + mi * 0.4) });
         });
       }
@@ -2747,10 +2997,12 @@
         marca.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([aC.clone().multiplyScalar(pr), aC.clone().multiplyScalar(pr * 1.6)]), matC));
         mesh.add(marca);
       }
+      var cutTex = realSolar ? Object.assign({}, tex, { cloudTex: null }) : tex; // el corte 3D no lleva nubes procedurales sobre la textura real
+      if (realSolar) onRealSolarFail(p.id, function () { cutTex.map = procTex.map; cutTex.cloudTex = procTex.cloudTex; });
       animData.planetEntries[p.id] = {
         planet: p,
         pr: pr,
-        tex: tex,
+        tex: cutTex,
         pivot: pivot,
         tiltGrp: tiltGrp,
         mesh: mesh,
@@ -3657,16 +3909,16 @@
     can.classList.add("show");
     if (!_hopStars) {
       _hopStars = [];
-      for (var i = 0; i < 180; i++) _hopStars.push({ x: (Math.random() - 0.5) * w * 1.5, y: (Math.random() - 0.5) * h * 1.5, z: Math.random() * 1100 + 80 });
+      for (var i = 0; i < 320; i++) _hopStars.push({ x: (Math.random() - 0.5) * w * 1.5, y: (Math.random() - 0.5) * h * 1.5, z: Math.random() * 1100 + 80 });
     }
-    var spd = 20 + 90 * k;
+    var spd = 30 + 160 * k;
     ctx.globalAlpha = k;
     for (var j = 0; j < _hopStars.length; j++) {
       var st = _hopStars[j], oz = st.z;
       st.z -= spd;
       if (st.z <= 10) { st.z = 1100; oz = 1100; }
       ctx.strokeStyle = j % 3 === 0 ? "rgba(94,234,212,0.95)" : "rgba(219,234,254,0.95)";
-      ctx.lineWidth = 1 + (1 - st.z / 1100) * 2.4;
+      ctx.lineWidth = (1 + (1 - st.z / 1100) * 2.4) * (0.6 + 0.8 * k);
       ctx.beginPath();
       ctx.moveTo(w * 0.5 + (st.x / oz) * 380, h * 0.5 + (st.y / oz) * 380);
       ctx.lineTo(w * 0.5 + (st.x / st.z) * 380, h * 0.5 + (st.y / st.z) * 380);
@@ -3676,14 +3928,29 @@
   }
 
   // Salto sin corte: acelera en la escena del sistema, cambia a la galaxia a mitad de las estelas y sigue
-  function startHop(sys) {
-    if (!state.pilotMode || state.scale !== "system" || state.entrySeq || state.warpActive || state.travel) return false;
+  // target: { kind: "system", sys } desde un sistema, o { kind: "galaxy", gal } desde una galaxia
+  function startHop(target) {
+    if (!state.pilotMode || state.entrySeq || state.warpActive || state.travel) return false;
+    if (target.kind === "system" ? state.scale !== "system" : (state.scale !== "galaxy" && state.scale !== "system")) return false;
     _hopStars = null;
-    state.travel = { kind: "hop", sys: sys, t: 0, dur: 2.4, switched: false };
+    state.travel = { kind: "hop", target: target, t: 0, dur: 2.4, switched: false };
     state.autoEnterCooldown = 8;
     state.shipSpeed = 0;
     state.scrollThrust = 0;
-    showMomentary("🛰️ Rumbo a " + sys.name, "Salida del sistema · llegada automática");
+    var nombre = target.kind === "system" ? target.sys.name : target.gal.name;
+    showMomentary("🛰️ Rumbo a " + nombre, "Salto continuo · llegada automática");
+    return true;
+  }
+
+  // Vuelo continuo en el grupo local hasta una galaxia
+  function flyToGalaxy(gal) {
+    if (!state.pilotMode || state.scale !== "localgroup" || state.entrySeq || state.warpActive || state.travel) return false;
+    var gp = gal.pos, dist = state.shipPos.distanceTo(_travT.set(gp[0], gp[1], gp[2]));
+    state.travel = { kind: "galaxy", gal: gal, t: 0, dur: Math.min(6, Math.max(1.6, dist / 60)), from: state.shipPos.clone() };
+    state.autoEnterCooldown = 8;
+    state.shipSpeed = 0;
+    state.scrollThrust = 0;
+    showMomentary("🛰️ Rumbo a " + gal.name, "Vuelo continuo entre galaxias · llegada automática");
     return true;
   }
 
@@ -3729,7 +3996,7 @@
   // prueba (sin efecto si no está): ?prueba=pie salta la bajada y arranca a pie; x, z, yaw y pitch opcionales
   var PRUEBA_PIE = new URLSearchParams(location.search).get("prueba") === "pie";
   function esPilotable(p) { return !PRUEBA_PIE && !!(p && window.VueloPlaneta && window.VueloPlaneta.PLANETAS[p.id]); }
-  function cerrarVuelo() { if (vuelo) { vuelo.cerrar(); vuelo = null; } }
+  function cerrarVuelo() { if (vuelo) { var propio = vuelo.propio; vuelo.cerrar(); vuelo = null; if (propio) dom.canvas.style.filter = ""; } }
 
   /** cruce de la atmósfera y vuelo hasta el suelo a los mandos del jugador */
   function iniciarVuelo(planet, precargado) {
@@ -3741,6 +4008,7 @@
     if (dom.catDrawer) dom.catDrawer.classList.add("closed");
     if (dom.entryPlasma) dom.entryPlasma.classList.remove("vacuum");
     playEntryAudio(false, false);
+    dom.canvas.style.filter = planet.esLuna ? "none" : dom.canvas.style.filter; // la Luna va sin el filtro de oscurecer del lienzo
     vuelo = window.VueloPlaneta.iniciar({
       THREE: THREE, id: planet.id, nombre: planet.name, state: state, camera: camera, renderer: renderer, dom: dom, entorno: scene.environment,
       teclas: function () { return keys; }, crearNave: createSpaceShipMesh, aviso: showMomentary,
@@ -3754,8 +4022,24 @@
         return { pos: m.getWorldPosition(new THREE.Vector3()), radio: animData.planetEntries[planet.id].pr, nave: spaceShip };
       },
       golpe: function () { playEntryAudio(false, false); },
-      orbita: function () { startAtmosphericTakeoff(); }, pisar: function () { notifyState(); }
+      orbita: function () { if (planet.esLuna) despegarDeLuna(); else startAtmosphericTakeoff(); }, pisar: function () { notifyState(); }
     });
+  }
+
+  /** al despegar de la Luna: la nave vuelve a órbita lunar dentro del sistema solar */
+  function despegarDeLuna() {
+    cerrarVuelo();
+    state.travel = null; state.shipSpeed = 0; state.scrollThrust = 0;
+    var m = animData.planetMeshes.luna;
+    if (m) {
+      // la nave se aleja de la Luna en la dirección contraria a la Tierra, fuera de su radio de entrada
+      var c = m.getWorldPosition(new THREE.Vector3()), tierra = m.parent ? m.parent.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3();
+      var away = c.clone().sub(tierra); if (away.lengthSq() < 1e-9) away.set(1, 0, 0); away.normalize();
+      var pos = c.clone().addScaledVector(away, 12); pos.y += 1;
+      state.shipPos.copy(pos); state.shipYaw = Math.atan2(away.x, away.z); state.shipPitch = -0.1;
+      state.autoEnterCooldown = 8; // no volver a entrar en la Tierra al despegar
+    }
+    showMomentary("🛰️ Órbita lunar", "De vuelta en el sistema solar");
   }
 
   function startAtmosphericEntry(planet) {
@@ -3820,6 +4104,7 @@
   }
 
   function setScale(newScale, opts) {
+    if (!(opts && opts.hop)) drawHopStreaks(0); // un cambio de escena manual no deja estelas congeladas
     if (newScale === "surface" && !getSelectedPlanet()) newScale = "system";
     if (newScale === "surface" && !(opts && (opts.vuelo || opts.aPie)) && esPilotable(getSelectedPlanet())) { iniciarVuelo(getSelectedPlanet()); return; }
     if (!(opts && opts.vuelo)) cerrarVuelo();
@@ -3888,10 +4173,16 @@
     }
     var targetPlanet = opts.planetId ? DATA.findPlanet(opts.planetId) : (targetSys && targetSys.planets[0] ? targetSys.planets[0] : null);
     var targetScale = opts.scale || "system";
+    if (targetPlanet && targetPlanet.esLuna && targetScale === "surface") { targetScale = "system"; opts.entrar = true; } // la Luna siempre llega volando
     if (!opts.planetId && targetSys && targetScale === "system" && targetGalId === state.galaxyId && state.scale === "system" && targetSys.id !== state.systemId && state.pilotMode && !state.travel && !state.entrySeq && !state.warpActive) {
-      if (startHop(targetSys)) return;
+      if (startHop({ kind: "system", sys: targetSys })) return;
     }
     if (!opts.planetId && targetSys && targetScale === "system" && targetGalId === state.galaxyId && flyToSystem(targetSys)) return;
+    if (!opts.systemId && opts.galaxyId && targetGalId !== state.galaxyId && state.pilotMode && !state.travel) {
+      var gDest = DATA.findGalaxy(opts.galaxyId);
+      if (gDest && state.scale === "localgroup" && flyToGalaxy(gDest)) return;
+      if (gDest && (state.scale === "galaxy" || state.scale === "system") && startHop({ kind: "galaxy", gal: gDest })) return;
+    }
     if (opts.planetId && targetPlanet && targetSys && targetSys.id === state.systemId && targetGalId === state.galaxyId && targetScale === "system" && flyToPlanetInSystem(targetPlanet, !!opts.entrar)) return;
 
     state.warpActive = true;
@@ -3945,6 +4236,7 @@
         if (targetSys) state.systemId = targetSys.id;
         state.planetId = targetPlanet ? targetPlanet.id : null;
         setScale(targetScale);
+        if (opts.entrar && targetPlanet && targetPlanet.esLuna && state.scale === "system") startAtmosphericEntry(targetPlanet); // la Luna llega volando desde cualquier sitio
       }
     }
     requestAnimationFrame(frame);
@@ -3966,7 +4258,7 @@
   /* ==================== PICKING 3D Y CONTROLES ==================== */
   var raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
   function handlePick3D(e) {
-    if (!camera || !animData.pickables.length || state.scale === "surface") return;
+    if (!camera || !animData.pickables.length || state.scale === "surface" || (vuelo && vuelo.propio)) return;
     var rect = dom.canvas.getBoundingClientRect();
     ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
@@ -4035,7 +4327,7 @@
         state.scrollThrust = Math.max(-36, Math.min(96, state.scrollThrust + dir * 18));
       } else {
         state.orbDist = Math.max(3.4, Math.min(420, state.orbDist * (e.deltaY > 0 ? 1.1 : 0.91)));
-        if (state.scale === "system" && !state.cutawayMode && e.deltaY < 0 && state.orbDist <= 3.7 && state.autoEnterCooldown <= 0 && getSelectedPlanet()) {
+        if (state.scale === "system" && !state.cutawayMode && e.deltaY < 0 && state.orbDist <= 3.7 && state.autoEnterCooldown <= 0 && getSelectedPlanet() && !(vuelo && vuelo.propio)) {
           startAtmosphericEntry(getSelectedPlanet());
         }
       }
@@ -4066,6 +4358,7 @@
         var mpMod = document.getElementById("mp-modal-bg");
         if (mpMod && mpMod.classList.contains("show")) return;
         e.stopImmediatePropagation();
+        if (vuelo && vuelo.propio) { despegarDeLuna(); return; }
         if (state.scale === "surface") setScale("system");
         else closeUniverse();
       }
@@ -4172,6 +4465,13 @@
 
     state.nearbyAction = null;
     if (vuelo) vuelo.update(dt);
+    if (vuelo && vuelo.propio) { // la Luna dibuja su propia escena: solo el aviso de acción y el render
+      state.nearbyAction = vuelo.accion();
+      if (state.nearbyAction) { dom.proxTxt.textContent = state.nearbyAction.text; dom.proxBtn.textContent = state.nearbyAction.btn; dom.prox.classList.add("show"); }
+      else dom.prox.classList.remove("show");
+      vuelo.propioRender(renderer);
+      return;
+    }
     if (vuelo && vuelo.mandaNave()) {
       state.nearbyAction = vuelo.accion();
       dom.telSpd.textContent = "Pilotando"; dom.telLoc.textContent = getSelectedPlanet().name;
@@ -4463,12 +4763,21 @@
         drawHopStreaks(uH < 0.5 ? uH / 0.5 : 1);
         if (!hp.switched && hp.t >= hp.dur * 0.5) {
           hp.switched = true;
-          var keepYaw = state.shipYaw, curS = getSelectedSystem();
-          setScale("galaxy"); // limpia state.travel: se reasigna abajo
-          state.shipPos.set(curS.galPos[0] - Math.sin(keepYaw) * 6, curS.galPos[1] + 2, curS.galPos[2] - Math.cos(keepYaw) * 6);
+          var keepYaw = state.shipYaw, tg = hp.target, dest, nuevoKind;
+          if (tg.kind === "system") {
+            var curS = getSelectedSystem();
+            setScale("galaxy", { hop: true }); // limpia state.travel: se reasigna abajo
+            state.shipPos.set(curS.galPos[0] - Math.sin(keepYaw) * 6, curS.galPos[1] + 2, curS.galPos[2] - Math.cos(keepYaw) * 6);
+            dest = tg.sys.galPos; nuevoKind = "system";
+          } else {
+            var curG = DATA.findGalaxy(state.galaxyId);
+            setScale("localgroup", { hop: true });
+            state.shipPos.set(curG.pos[0] - Math.sin(keepYaw) * 12, curG.pos[1] + 4, curG.pos[2] - Math.cos(keepYaw) * 12);
+            dest = tg.gal.pos; nuevoKind = "galaxy";
+          }
           state.shipSpeed = 0;
-          var gpH = hp.sys.galPos, dH = state.shipPos.distanceTo(_travT.set(gpH[0], gpH[1], gpH[2]));
-          state.travel = { kind: "system", sys: hp.sys, t: 0, dur: Math.min(6, Math.max(2.0, dH / 60)), from: state.shipPos.clone(), yaw0: keepYaw, streakT: 0 };
+          var dH = state.shipPos.distanceTo(_travT.set(dest[0], dest[1], dest[2]));
+          state.travel = { kind: nuevoKind, sys: tg.sys, gal: tg.gal, t: 0, dur: Math.min(6, Math.max(2.0, dH / 60)), from: state.shipPos.clone(), yaw0: keepYaw, streakT: 0 };
         }
       } else if (state.travel) {
         var tr = state.travel;
@@ -4478,16 +4787,16 @@
         }
         tr.t += dt;
         var uT = Math.min(1, tr.t / tr.dur), eT = uT * uT * (3 - 2 * uT);
-        if (tr.kind === "system") {
-          var gp = tr.sys.galPos;
+        if (tr.kind === "system" || tr.kind === "galaxy") {
+          var gp = tr.kind === "system" ? tr.sys.galPos : tr.gal.pos;
           _travT.set(gp[0], gp[1], gp[2]);
         } else {
           animData.planetMeshes[tr.planet.id].getWorldPosition(_travT);
         }
-        var entT = tr.kind === "system" ? null : animData.planetEntries[tr.planet.id];
+        var entT = tr.kind === "planet" ? animData.planetEntries[tr.planet.id] : null;
         _travD.copy(tr.from).sub(_travT);
         if (_travD.lengthSq() < 1e-6) _travD.set(0, 0, 1);
-        _travEnd.copy(_travT).add(_travD.normalize().multiplyScalar(tr.kind === "system" ? 6 : (entT ? entT.pr : 2.2) + 7));
+        _travEnd.copy(_travT).add(_travD.normalize().multiplyScalar(tr.kind === "system" ? 6 : (tr.kind === "galaxy" ? 12 : (entT ? entT.pr : 2.2) + 7)));
         state.shipPos.lerpVectors(tr.from, _travEnd, eT);
         var wantYaw = Math.atan2(state.shipPos.x - _travT.x, state.shipPos.z - _travT.z); // el frente es (-sin, -cos)
         if (tr.yaw0 !== undefined) {
@@ -4508,6 +4817,12 @@
           state.shipYaw = 0; // el frente (-sin, -cos) mira al sol en el origen
           state.shipPitch = -0.05;
           state.autoEnterCooldown = 3.5;
+        } else if (uT >= 1 && tr.kind === "galaxy") {
+          state.travel = null;
+          state.galaxyId = tr.gal.id;
+          var g1 = DATA.systemsInGalaxy(tr.gal.id)[0];
+          state.systemId = g1 ? g1.id : state.systemId;
+          setScale("galaxy");
         } else if (uT >= 1) {
           state.travel = null; if (tr.entrar) startAtmosphericEntry(tr.planet); else focusOnPlanet(tr.planet);
         }
@@ -4652,22 +4967,47 @@
 
     var cw = dom.canvas.clientWidth || 1, ch = dom.canvas.clientHeight || 1;
     var activeCutId = (state.cutawayMode && state.scale === "system" && getSelectedPlanet()) ? getSelectedPlanet().id : null;
+    // En vuelo a un planeta se ve solo su etiqueta; en saltos y descensos se ocultan todas. En reposo, las que se pisan se ocultan (gana la más cercana)
+    var travMesh = (state.travel && state.travel.planet) ? animData.planetMeshes[state.travel.planet.id] : null;
+    var enVuelo = !!state.travel || !!(vuelo && vuelo.cruzando());
+    var candidatas = [];
     for (var li = 0; li < animData.labels.length; li++) {
       var L = animData.labels[li];
       if (L.ownerCutawayId && L.ownerCutawayId !== activeCutId) {
         L.el.style.display = "none";
         continue;
       }
+      if ((enVuelo && L.obj !== travMesh) || (vuelo && vuelo.mandaNave())) {
+        L.el.style.display = "none";
+        continue;
+      }
       L.obj.getWorldPosition(_tmpV);
       _tmpV.y += L.dy;
+      var distL = camera.position.distanceTo(_tmpV);
       _tmpV.project(camera);
-      if (_tmpV.z > 1 || _tmpV.z < -1 || (vuelo && vuelo.mandaNave())) {
+      if (_tmpV.z > 1 || _tmpV.z < -1) {
         L.el.style.display = "none";
       } else {
-        L.el.style.display = "block";
-        L.el.style.left = Math.max(48, Math.min(cw - 48, (_tmpV.x * 0.5 + 0.5) * cw)) + "px";
-        L.el.style.top = Math.max(24, Math.min(ch - 24, (-_tmpV.y * 0.5 + 0.5) * ch)) + "px";
+        candidatas.push({ L: L, x: Math.max(48, Math.min(cw - 48, (_tmpV.x * 0.5 + 0.5) * cw)), y: Math.max(24, Math.min(ch - 24, (-_tmpV.y * 0.5 + 0.5) * ch)), d: distL, fijo: L.obj === travMesh });
       }
+    }
+    candidatas.sort(function (a, b) { return (b.fijo - a.fijo) || (a.d - b.d); });
+    var ocupadas = [];
+    for (var ci = 0; ci < candidatas.length; ci++) {
+      var C = candidatas[ci];
+      C.L.el.style.display = "block";
+      C.L.el.style.left = C.x + "px";
+      C.L.el.style.top = C.y + "px";
+      var rc = C.L.el.getBoundingClientRect();
+      var solapa = false;
+      if (!C.fijo) {
+        for (var oi = 0; oi < ocupadas.length && !solapa; oi++) {
+          var o = ocupadas[oi];
+          solapa = rc.left < o.right + 4 && rc.right + 4 > o.left && rc.top < o.bottom + 4 && rc.bottom + 4 > o.top;
+        }
+      }
+      if (solapa) C.L.el.style.display = "none";
+      else ocupadas.push(rc);
     }
 
     if (vuelo && vuelo.cruzando()) vuelo.render(renderer, pintarEscena);
@@ -4730,6 +5070,7 @@
   }
 
   function closeUniverse() {
+    drawHopStreaks(0);
     state.open = false;
     state.entrySeq = null;
     cerrarVuelo();
