@@ -974,7 +974,7 @@
       uniforms: {
         uTime: { value: 0 },
         uCloudMap: { value: cloudTex },
-        uRealClouds: { value: p && p.isEarth && cloudTex ? 1.0 : 0.0 },
+        uRealClouds: { value: p && p.isEarth && getRealEarthMoonTextures() ? 1.0 : 0.0 },
         uSunPos: { value: sunPos ? sunPos.clone() : new THREE.Vector3(0, 0, 0) },
         uDayTint: { value: dayTint },
         uRimTint: { value: rimTint },
@@ -1030,7 +1030,7 @@
         "  float cyclone = smoothstep(0.55, 0.06, ed) * (sin(atan(sp.y - eyeC.y, sp.x - eyeC.x) * 3.0 - ed * 18.0 + uTime * 0.4) * 0.5 + 0.5) * uSwirl * 0.52;",
         "  vec3 dl = normalize(vLocalDir);",
         "  vec2 cuv = vec2(atan(dl.z, dl.x) / 6.2831853 + 0.5, asin(clamp(dl.y, -1.0, 1.0)) / 3.1415927 + 0.5);",
-        "  float realC = texture2D(uCloudMap, cuv).r;",
+        "  float realC = texture2D(uCloudMap, cuv).a;",
         "  float alpha = clamp((smoothstep(0.36, 0.78, live) * 0.88 + cyclone) * uOpacity * mix(1.0, smoothstep(0.2, 0.65, realC), uRealClouds), 0.0, 0.95);",
         "  vec3 N = normalize(vNormalW);",
         "  vec3 L = normalize(uSunPos - vWorldPos);",
@@ -2908,10 +2908,11 @@
           mPiv.rotation.y = mi * 2.1;
           tiltGrp.add(mPiv);
           var mR = Math.max(1.5, pr + (mn.dist || 2.0));
+          var esLunaReal = p.isEarth && mn.name === "Luna" && getRealEarthMoonTextures();
           var mMesh = new THREE.Mesh(
-            new THREE.SphereGeometry(mn.radius || 0.28, 32, 24),
-            mn.name === "Luna"
-              ? (getRealEarthMoonTextures() ? new THREE.MeshStandardMaterial({ map: getRealEarthMoonTextures().moon, bumpMap: getRealEarthMoonTextures().moon, bumpScale: 0.045, roughness: 0.96, metalness: 0 }) : new THREE.MeshStandardMaterial({ color: mn.color || 0xc2beb6, roughness: 0.92 }))
+            esLunaReal ? new THREE.SphereGeometry(mn.radius || 0.28, 32, 24) : new THREE.SphereGeometry(mn.radius || 0.28, 18, 14),
+            esLunaReal
+              ? new THREE.MeshStandardMaterial({ map: esLunaReal.moon, bumpMap: esLunaReal.moon, bumpScale: 0.045, roughness: 0.96, metalness: 0 })
               : new THREE.MeshStandardMaterial({ color: mn.color || 0xc2beb6, roughness: 0.92 })
           );
           mMesh.position.set(mR, 0.2 * (mi - 0.5), 0);
