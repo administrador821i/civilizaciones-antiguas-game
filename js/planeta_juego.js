@@ -1355,6 +1355,7 @@
       return false;
     },
     getSpeedMult: function () { return getStatsSpec().speedMult; },
-    getCareer: function () { return JSON.parse(JSON.stringify(career)); }
+    getCareer: function () { return JSON.parse(JSON.stringify(career)); },
+    getRadarEntities: function () { return { nodes: session.nodes || [], drones: session.drones || [] }; }
   };
 })();
