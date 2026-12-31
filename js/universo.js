@@ -567,9 +567,20 @@
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       return markCachedTex(t);
     }
+    // Especular de la Tierra: blanco = océano (brillo). Se invierte para usarlo como roughnessMap (verde = rugosidad).
+    var rough = load("earth_specular_2048.jpg", false);
+    loader.load(base + "earth_specular_2048.jpg", function (img) {
+      var cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+      var cx = cv.getContext("2d"); cx.drawImage(img, 0, 0);
+      var d = cx.getImageData(0, 0, cv.width, cv.height), px = d.data;
+      for (var i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = 255 - px[i]; }
+      cx.putImageData(d, 0, 0);
+      rough.image = cv; rough.needsUpdate = true;
+    });
     realEarthMoonCache = {
       day: load("earth_atmos_2048.jpg", true),
       normal: load("earth_normal_2048.jpg", false),
+      rough: rough,
       clouds: load("earth_clouds_1024.png", true),
       moon: load("moon_1024.jpg", true)
     };
@@ -2674,14 +2685,14 @@
 
       var tex = getPlanetTextures(p);
       var real = p.isEarth ? getRealEarthMoonTextures() : null;
-      if (real) { tex = Object.assign({}, tex, { map: real.day, normalMap: real.normal, cloudTex: real.clouds, roughMap: null }); }
+      if (real) { tex = Object.assign({}, tex, { map: real.day, normalMap: real.normal, cloudTex: real.clouds, roughMap: real.rough }); }
       var pr = p.gasGiant ? Math.min(3.8, 1.8 + p.radius * 0.42) : Math.min(2.6, 0.95 + p.radius * 0.72);
       var mat = new THREE.MeshStandardMaterial({
         map: tex.map,
         normalMap: tex.normalMap,
         normalScale: new THREE.Vector2(p.gasGiant ? 0.55 : 1.55, p.gasGiant ? 0.55 : 1.55),
         roughnessMap: tex.roughMap,
-        roughness: real ? 0.6 : 0.88,
+        roughness: real ? 1.0 : 0.88,
         metalness: 0.06,
         emissive: tex.emissiveMap ? new THREE.Color(0xff5a1f) : new THREE.Color(0x000000),
         emissiveMap: tex.emissiveMap || null,
