@@ -3268,7 +3268,7 @@
     var stars = sys.stars || [{ name: sys.star, type: p.starType, skySize: 0.7, skyPos: [0.38, 0.34, -0.86] }];
 
     state.surfNoise = makeNoise2D(p.seed ^ 0x77aa);
-    scene.fog = p.noAtm ? null : new THREE.FogExp2(sky.fog, isProxima ? 0.0024 : (p.id === "gliese-163-b" ? 0.0016 : (isFullPlanetKit ? 0.00145 : (p.gasGiant ? 0.0085 : 0.0032))));
+    scene.fog = p.noAtm ? null : new THREE.FogExp2(sky.fog, isProxima ? 0.0024 : (p.id === "gliese-163-b" ? 0.0016 : (isKepler ? 0.0011 : (isFullPlanetKit ? 0.00145 : (p.gasGiant ? 0.0085 : 0.0032)))));
 
     // Configurar hasta 3 soles reales en el cielo del planeta según la arquitectura de su sistema
     var s1Cfg = stars[0] || {};
@@ -3437,7 +3437,7 @@
     }
     var hemiL = new THREE.HemisphereLight(sky.hemiSky, sky.hemiGnd, p.noAtm ? 0.14 : (isBioWorld ? 0.44 : (isCalidoArido ? 0.54 : 0.56)));
     worldRoot.add(hemiL);
-    var sunL1 = new THREE.DirectionalLight(c1, isBioWorld ? 1.05 : (isCalidoArido ? 1.32 : 1.45));
+    var sunL1 = new THREE.DirectionalLight(c1, isKepler ? 1.28 : (isBioWorld ? 1.05 : (isCalidoArido ? 1.32 : 1.45)));
     sunL1.position.copy(d1).multiplyScalar(isFullPlanetKit ? 190 : 180);
     if (!p.gasGiant) {
       sunL1.castShadow = true;
