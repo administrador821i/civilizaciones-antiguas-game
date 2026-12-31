@@ -153,13 +153,26 @@
     return grupo;
   }
 
+  /* normales suaves: promedia las normales de las caras que comparten una posición */
+  function suavizar(geo) {
+    var p = geo.attributes.position, n = new Float32Array(p.count * 3), acum = {}, a = new Float32Array(3), b = new Float32Array(3), c = new Float32Array(3);
+    function clave(i) { return Math.round(p.getX(i) * 1e4) + "," + Math.round(p.getY(i) * 1e4) + "," + Math.round(p.getZ(i) * 1e4); }
+    for (var t = 0; t < p.count; t += 3) {
+      var u = [p.getX(t + 1) - p.getX(t), p.getY(t + 1) - p.getY(t), p.getZ(t + 1) - p.getZ(t)], v = [p.getX(t + 2) - p.getX(t), p.getY(t + 2) - p.getY(t), p.getZ(t + 2) - p.getZ(t)];
+      var fn = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      for (var k = 0; k < 3; k++) { var key = clave(t + k); var acc = acum[key] || (acum[key] = [0, 0, 0]); acc[0] += fn[0]; acc[1] += fn[1]; acc[2] += fn[2]; }
+    }
+    for (var i = 0; i < p.count; i++) { var m = acum[clave(i)], l = Math.hypot(m[0], m[1], m[2]) || 1; n[i * 3] = m[0] / l; n[i * 3 + 1] = m[1] / l; n[i * 3 + 2] = m[2] / l; }
+    geo.setAttribute("normal", new THREE.BufferAttribute(n, 3));
+  }
+
   function crearRocas(THREE) {
     var geo = new THREE.IcosahedronGeometry(1, 2), q = geo.attributes.position;
-    for (var i = 0; i < q.count; i++) { // caras irregulares: ruido por vértice, suavizado con las normales
-      var vx = q.getX(i), vy = q.getY(i), vz = q.getZ(i), f = 0.85 + 0.3 * ruido(vx * 3 + i * 0.01, vz * 3 + vy * 3);
-      q.setXYZ(i, vx * f * (0.8 + azar() * 0.4), vy * f * (0.6 + azar() * 0.5), vz * f * (0.8 + azar() * 0.4));
+    for (var i = 0; i < q.count; i++) { // el ruido depende solo de la posición: los vértices repetidos se mueven igual
+      var vx = q.getX(i), vy = q.getY(i), vz = q.getZ(i), f = 0.85 + 0.3 * ruido(vx * 3 + 17, vz * 3 + vy * 3 + 5);
+      q.setXYZ(i, vx * f, vy * f * 0.8, vz * f);
     }
-    geo.computeVertexNormals();
+    suavizar(geo);
     var N = 2400, malla = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x55534e, roughness: 0.95 }), N), m = new THREE.Matrix4(), pos = new THREE.Vector3(), esc = new THREE.Vector3(), rot = new THREE.Quaternion(), e = new THREE.Euler();
     for (var k = 0; k < N; k++) {
       var x = (azar() - 0.5) * 1700, z = (azar() - 0.5) * 1700;
