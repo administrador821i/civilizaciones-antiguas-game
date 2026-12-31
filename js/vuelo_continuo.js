@@ -202,7 +202,7 @@
       if (asoma < 1 && !salir(dt) && cruce.lista) asoma = 1; // si se entra directo, sin mapa del sistema, empieza ya en el globo
     }
     function entrar() { // la nave ya está en el mundo real: solo cambia quién la lleva
-      performance.mark("bajada:mando"); fase = "vuelo"; tf = 0; v = CRUCERO; camino(1); S.surfYaw = yaw; S.surfPitch = inc; S.surfScrollVel = 0; /* montar la superficie los cambia */ cruce.cerrar(); cruce = null; dom.vrHud.style.display = "none"; cam.near = 0.8; cam.fov = 58; cam.updateProjectionMatrix(); primera = true; cartel.style.display = ""; mandos = t;
+      performance.mark("bajada:mando"); fase = "vuelo"; tf = 0; v = 0; camino(1); S.surfYaw = yaw; S.surfPitch = inc; S.surfScrollVel = 0; /* montar la superficie los cambia */ cruce.cerrar(); cruce = null; dom.vrHud.style.display = "none"; cam.near = 0.8; cam.fov = 58; cam.updateProjectionMatrix(); primera = true; cartel.style.display = ""; mandos = t;
       c.aviso("Estás pilotando la Horizonte-I", "Lleva la nave hasta la ciudad y aterriza donde quieras");
     }
     function aterrizar(sobreAgua) {
