@@ -309,6 +309,7 @@
         "  float rs = sqrt(max(0.0, 1.0 - ndv * ndv));", // radio en pantalla de la cáscara: 0 centro, 1 borde exterior
         "  float t = clamp((rs - 0.862) / 0.138, 0.0, 1.0);", // 0 en el borde del disco (1/1.16), 1 en el borde exterior
         "  float a = pow(1.0 - t, 2.0) * (0.25 + 1.1 * shape) * 0.9;",
+        "  a *= smoothstep(0.78, 0.862, rs);", // nada dentro del disco: la cáscara queda por fuera
         "  gl_FragColor = vec4(uMid * a * 1.6, 1.0);",
         "}"
       ].join("\n"),
@@ -2995,10 +2996,12 @@
         marca.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([aC.clone().multiplyScalar(pr), aC.clone().multiplyScalar(pr * 1.6)]), matC));
         mesh.add(marca);
       }
+      var cutTex = realSolar ? Object.assign({}, tex, { cloudTex: null }) : tex; // el corte 3D no lleva nubes procedurales sobre la textura real
+      if (realSolar) onRealSolarFail(p.id, function () { cutTex.map = procTex.map; cutTex.cloudTex = procTex.cloudTex; });
       animData.planetEntries[p.id] = {
         planet: p,
         pr: pr,
-        tex: tex,
+        tex: cutTex,
         pivot: pivot,
         tiltGrp: tiltGrp,
         mesh: mesh,
