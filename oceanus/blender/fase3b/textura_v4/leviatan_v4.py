@@ -51,7 +51,7 @@ for sy in (1, -1):
     prism([Vector((-7.5, sy*hy3*0.85, -0.6)), Vector((-3.0, sy*hy3*0.85, -1.4)), Vector((-9.8, sy*hy3*2.7, -3.6))], 0.12, (0, 0, 1))
 # aleta dorsal, más atrás que antes
 hz_d1, hz_d2 = 3.3*prof(0.44), 3.3*prof(0.56)
-prism([Vector((-1.0, 0, hz_d1-0.3)), Vector((2.4, 0, hz_d2-0.4)), Vector((1.2, 0, 3.3*prof(0.5)+3.0))], 0.14, (0, 1, 0))
+prism([Vector((-1.0, 0, hz_d1-1.0)), Vector((2.4, 0, hz_d2-1.0)), Vector((1.2, 0, 3.3*prof(0.5)+3.0))], 0.14, (0, 1, 0))
 # lóbulos caudales (flukes) en el plano vertical
 for sy in (1, -1):
     prism([Vector((12.6, 0, 0.0)), Vector((14.9, 0, sy*2.4)), Vector((13.7, 0, sy*0.4))], 0.18, (0, 1, 0))
