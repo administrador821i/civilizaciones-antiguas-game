@@ -2750,7 +2750,7 @@
           var mMesh = new THREE.Mesh(
             new THREE.SphereGeometry(mn.radius || 0.28, 32, 24),
             mn.name === "Luna"
-              ? new THREE.MeshStandardMaterial({ map: getRealEarthMoonTextures().moon, roughness: 0.96, metalness: 0 })
+              ? new THREE.MeshStandardMaterial({ map: getRealEarthMoonTextures().moon, bumpMap: getRealEarthMoonTextures().moon, bumpScale: 0.045, roughness: 0.96, metalness: 0 })
               : new THREE.MeshStandardMaterial({ color: mn.color || 0xc2beb6, roughness: 0.92 })
           );
           mMesh.position.set(mR, 0.2 * (mi - 0.5), 0);
