@@ -902,6 +902,11 @@
     sys.binary = sys.stars && sys.stars.length > 1;
     sys.planets.sort(function (a, b) { return a.period - b.period; });
     sys.habitableCount = sys.planets.filter(function (p) { return p.habitable; }).length;
+    if (sys.id === "sol") { // la Luna: satélite de la Tierra, destino de vuelo y bajada; no entra en las órbitas de planetas
+      var lunaP = makePlanetObj({ name: "Luna", radius: 0.27, mass: 0.0123, flux: 1.0, period: 27.3, year: 0, method: "Nuestro satélite", habitable: false, noAtm: true, tempC: -20, axialTilt: 0.03, desc: "Nuestro satélite natural: sin aire ni agua, cráteres y regolito gris; desde su superficie la Tierra cuelga en el cielo." });
+      lunaP.systemId = sys.id; lunaP.galaxyId = sys.galaxyId; lunaP.esLuna = true;
+      sys.satelites = [lunaP];
+    }
   });
 
   function norm(s) {
