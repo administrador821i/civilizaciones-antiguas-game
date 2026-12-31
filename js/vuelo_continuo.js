@@ -21,7 +21,7 @@
       limite: 2700, techo: 700, pisable: 4096, copas: 0, // límite desde el centro; techo sobre los 669 m del relieve
       mapa: "assets/blender/gliese_163b/mapa_2048.webp", ciudad: "assets/blender/gliese_163b/ciudad_340.webp",
       sinCiudad: true, filtro: [1, 1, 1], exposicion: 1,
-      tierra: [[0.16, 0.11, 0.10], [0.50, 0.42, 0.38]], mar: [1.0, 0.36, 0.09], aire: [0.55, 0.25, 0.12], nube: [0.42, 0.40, 0.38]
+      tierra: [[0.16, 0.11, 0.10], [0.50, 0.42, 0.38]], mar: [1.0, 0.36, 0.09], aire: [0.55, 0.25, 0.12], nube: [0.15, 0.08, 0.06], hemi: [0xff8a5a, 0x2a0e06]
     }
   };
   var CRUCERO = 38, TURBO = 85, ROCE = 1.95; // m/s, m/s y altura del tren bajo el centro de la nave
@@ -76,7 +76,7 @@
       ].join("\n")
     }));
     fondo.frustumCulled = false; fondo.renderOrder = -10; escena.add(fondo);
-    escena.environment = entorno; escena.add(new THREE.HemisphereLight(0xcfe4ff, 0x4a5a50, 1.6)); var sol = new THREE.DirectionalLight(0xfff0da, 3.2); sol.position.set(6.2, 6.2, -4.8); escena.add(sol);
+    escena.environment = entorno; var luzCielo = P.hemi || [0xcfe4ff, 0x4a5a50]; escena.add(new THREE.HemisphereLight(luzCielo[0], luzCielo[1], 1.6)); // 163 b: luz de cielo rojiza, no azul var sol = new THREE.DirectionalLight(0xfff0da, 3.2); sol.position.set(6.2, 6.2, -4.8); escena.add(sol);
     var brasa = new THREE.PointLight(0xff7a2a, 0, 30, 1.4); escena.add(brasa); escena.add(nave);
     // onda de choque: capa de plasma que envuelve la nave
     var pf = []; for (var i = 0; i <= 16; i++) { var k = i / 16; pf.push(new THREE.Vector2(0.05 + Math.sqrt(k) * 5.4, -7.4 + k * 17)); }
