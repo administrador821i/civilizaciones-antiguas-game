@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var BASE = "assets/blender/gliese_163b/";
-  var M = null, H = null, listo = false, cargando = null;
+  var M = null, H = null, listo = false, fallido = false, cargando = null;
 
   function precargar() {
     if (cargando) return cargando;
@@ -15,7 +15,7 @@
       return fetch(BASE + "altura.f32").then(function (r) { return r.arrayBuffer(); }).then(function (b) {
         H = new Float32Array(b); listo = true;
       });
-    }).catch(function (e) { console.warn("[gliese_163b] no se pudo cargar el terreno", e); });
+    }).catch(function (e) { fallido = true; console.warn("[gliese_163b] no se pudo cargar el terreno", e); });
     return cargando;
   }
 
@@ -37,5 +37,21 @@
     }, undefined, function () { console.warn("[gliese_163b] falta lava.glb"); });
   }
 
-  window.Gliese163B = { precargar: precargar, altura: altura, cargarLava: cargarLava, listo: function () { return listo; } };
+  // Hooks del vuelo continuo (js/vuelo_continuo.js). Sin agua ni colisiones con la lava por ahora.
+  // shortcut: sin agua, sin choque con lava y sin hondo; añadir al probar el aterrizaje en la lava
+  function mundo() {
+    return {
+      update: function () {},
+      listo: function () { return listo; },
+      fallo: function () { return fallido; },
+      avance: function () { return listo ? 1 : 0; },
+      altura: altura,
+      agua: -1e6,
+      hondo: function () { return -10; }, // seco: vuelo_continuo.claro() exige < -1.5 para dar un sitio por seco
+      libre: function () { return true; },
+      choque: function () { return null; }
+    };
+  }
+
+  window.Gliese163B = { precargar: precargar, altura: altura, cargarLava: cargarLava, listo: function () { return listo; }, mundo: mundo };
 })();
