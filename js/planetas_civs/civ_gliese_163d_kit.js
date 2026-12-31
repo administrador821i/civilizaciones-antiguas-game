@@ -54,7 +54,7 @@
     tripodo: { glb: "gliesfauna_tripodopodo_escarcha", lod: "gliesfauna_tripodopodo_escarcha_lod1", clip: null, vel: 0.7, vista: VISTA.fauna, manadas: 1, por: 3, radio: 6 },
     cryo:  { glb: "gliesfauna_cryo_sifido", lod: "gliesfauna_cryo_sifido_lod1", clip: null, vel: 1.0, vista: VISTA.fauna, manadas: 1, por: 3, radio: 6, flota: 2.2 },
     // ave polar de suelo (la clave «ave» es la bandada de vuelo): un ejemplar junto al lago de la lámina
-    avep:  { glb: "ave_polar", lod: "ave_polar_lod1", clip: "Flap", vel: 0.3, vista: VISTA.fauna, manadas: 1, por: 1, radio: 0.8 }
+    avep:  { glb: "ave_polar", lod: "ave_polar_lod1", clip: null, vel: 0.3, vista: VISTA.fauna, manadas: 1, por: 1, radio: 0.8 }
   };
   var SIN_PASO = /^(plataforma|oruga|ascensor|torre_ventilacion|estacion_orugas)$/;
 
@@ -442,7 +442,7 @@
       });
   
       // ejemplares junto al lago de la pose de la lámina (-5, 110): zorro y ave polar de suelo, si el terreno lo permite
-      if (agujero) [["zorro", -14, 100, 2.5], ["avep", 2, 102, 0.8]].forEach(function (pz) {
+      if (agujero) [["zorro", -12, 103, 2.5], ["avep", 3, 104, 0.8]].forEach(function (pz) {
         if (pisa(pz[1], pz[2])) especies[pz[0]].push({ esp: pz[0], cx: pz[1], cz: pz[2], r: pz[3], theta: 0, omega: ESPECIES[pz[0]].vel / pz[3], alt: 0 });
       });
 
