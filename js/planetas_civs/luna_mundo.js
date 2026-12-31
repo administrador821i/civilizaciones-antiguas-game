@@ -101,7 +101,7 @@
     var c = lienzo(256, 256), x = c.getContext("2d"), im = x.createImageData(256, 256);
     for (var i = 0; i < im.data.length; i += 4) { var v = 96 + azar() * 160; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
     x.putImageData(im, 0, 0);
-    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(LADO / 6, LADO / 6);
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(LADO / 76.8, LADO / 76.8); // 256 texels = 76,8 m: unos 0,3 m por texel, sin rayado
     return t;
   }
 
@@ -118,23 +118,33 @@
       col[i * 3] = a; col[i * 3 + 1] = a; col[i * 3 + 2] = a * 0.98;
     }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    // dentro de la malla de detalle el parche base no se dibuja: no hay dos suelos que se atraviesan
+    var idx = g.index.array, keep = [], mitad = DET.lado / 2;
+    for (var t = 0; t < idx.length; t += 3) {
+      var cx = (p.getX(idx[t]) + p.getX(idx[t + 1]) + p.getX(idx[t + 2])) / 3, cz = (p.getZ(idx[t]) + p.getZ(idx[t + 1]) + p.getZ(idx[t + 2])) / 3;
+      if (Math.abs(cx) < mitad && Math.abs(cz) < mitad) continue;
+      keep.push(idx[t], idx[t + 1], idx[t + 2]);
+    }
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(keep), 1));
     g.computeVertexNormals();
     var mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0, bumpMap: grano(THREE), bumpScale: 0.15 });
     var m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
-    // detalle: 120 m a 0,4 m, un centímetro por encima para no pelearse con el parche grande
+    // detalle: 120 m a 0,4 m, a la misma altura que el suelo
     var dg = new THREE.PlaneGeometry(DET.lado, DET.lado, DET.seg, DET.seg), dS = DET.seg + 1;
     dg.rotateX(-Math.PI / 2);
     var dp = dg.attributes.position, dcol = new Float32Array(dp.count * 3), dcel = DET.lado / DET.seg;
     ALT_DET = new Float32Array(dS * dS);
     for (var j = 0; j < dp.count; j++) {
       var dx = dp.getX(j), dz = dp.getZ(j), dy = suelo(dx, dz);
-      dp.setY(j, dy + 0.01);
+      dp.setY(j, dy);
       ALT_DET[Math.round((dz + DET.lado / 2) / dcel) * dS + Math.round((dx + DET.lado / 2) / dcel)] = dy;
       var da = albedo(dx, dz); dcol[j * 3] = da; dcol[j * 3 + 1] = da; dcol[j * 3 + 2] = da * 0.98;
     }
     dg.setAttribute("color", new THREE.BufferAttribute(dcol, 3)); dg.computeVertexNormals();
-    var detalle = new THREE.Mesh(dg, mat); detalle.receiveShadow = true;
+    // el detalle gana en los bordes de solape (polygonOffset) y proyecta y recibe sombra
+    var matD = mat.clone(); matD.polygonOffset = true; matD.polygonOffsetFactor = -2; matD.polygonOffsetUnits = -2;
+    var detalle = new THREE.Mesh(dg, matD); detalle.receiveShadow = true; detalle.castShadow = true;
     var grupo = new THREE.Group(); grupo.add(m, detalle);
     return grupo;
   }
