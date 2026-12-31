@@ -29,10 +29,27 @@
     return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v;
   }
 
+  var TIEMPO = { value: 0 }; // lo mueve tick() desde el bucle de cada fotograma
   function cargarLava(THREE, grupo) {
-    var mat = new THREE.MeshStandardMaterial({ color: 0x2a0a04, emissive: 0xff4a10, emissiveIntensity: 1.6, roughness: 0.6 });
+    var mat = new THREE.MeshStandardMaterial({ color: 0x140704, roughness: 0.85 });
+    // costra oscura y grietas incandescentes que se desplazan (sin mapas nuevos)
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.uT = TIEMPO;
+      sh.vertexShader = "varying vec3 vM;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n  vM = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = "uniform float uT;\nvarying vec3 vM;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>",
+        "#include <emissivemap_fragment>\n  float g = sin(vM.x * 0.11 + uT * 0.5) * cos(vM.z * 0.09 - uT * 0.35) + 0.5 * sin((vM.x - vM.z) * 0.27 + uT * 0.9);\n" +
+        "  float grieta = smoothstep(0.42, 0.0, abs(g));\n  float nucleo = pow(grieta, 4.0);\n" +
+        "  totalEmissiveRadiance = mix(vec3(0.16, 0.04, 0.02), vec3(1.0, 0.36, 0.05), grieta) * (0.14 + 2.4 * grieta) + vec3(1.0, 0.85, 0.3) * nucleo * 1.4;");
+    };
     new THREE.GLTFLoader().load(BASE + "lava.glb", function (g) {
-      g.scene.traverse(function (o) { if (o.isMesh) o.material = mat; });
+      g.scene.updateMatrixWorld(true);
+      g.scene.traverse(function (o) {
+        if (!o.isMesh) return;
+        o.material = mat;
+        // nada flotando: fuera de la rejilla, o con la base más de 4 m sobre el terreno que tiene debajo
+        var caja = new THREE.Box3().setFromObject(o), c = caja.getCenter(new THREE.Vector3());
+        if (Math.abs(c.x) > 1020 || c.z < -4080 || c.z > -10 || caja.min.y - altura(c.x, c.z) > 4) o.visible = false;
+      });
       grupo.add(g.scene);
     }, undefined, function () { console.warn("[gliese_163b] falta lava.glb"); });
   }
@@ -53,5 +70,7 @@
     };
   }
 
-  window.Gliese163B = { precargar: precargar, altura: altura, cargarLava: cargarLava, listo: function () { return listo; }, mundo: mundo };
+  function tick(t) { TIEMPO.value = t; }
+
+  window.Gliese163B = { precargar: precargar, altura: altura, cargarLava: cargarLava, tick: tick, listo: function () { return listo; }, mundo: mundo };
 })();

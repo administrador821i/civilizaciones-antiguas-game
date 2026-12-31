@@ -2415,6 +2415,7 @@
     if (window.PlanetGameplay && typeof window.PlanetGameplay.cleanup === "function") {
       window.PlanetGameplay.cleanup();
     }
+    if (!worldRoot) return; // aún no hay superficie montada: nada que limpiar
     worldRoot.traverse(function (o) {
       if (o.geometry && typeof o.geometry.dispose === "function") o.geometry.dispose();
       if (o.material) {
@@ -3208,6 +3209,19 @@
     return h * flat;
   }
 
+  // triplanar para materiales con textura: la roca no se estira en paredes ni en props (163 b)
+  function aplicarTriplanar(mat) {
+    mat.onBeforeCompile = function (sh) {
+      sh.vertexShader = "varying vec3 vWP;\nvarying vec3 vWN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>",
+        "#include <worldpos_vertex>\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);");
+      sh.fragmentShader = "varying vec3 vWP;\nvarying vec3 vWN;\n" + sh.fragmentShader.replace("#include <map_fragment>",
+        "vec3 bw = pow(abs(normalize(vWN)), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);\n" +
+        "  vec3 tri = texture2D(map, vWP.zy * 0.004).rgb * bw.x + texture2D(map, vWP.xz * 0.004).rgb * bw.y + texture2D(map, vWP.xy * 0.004).rgb * bw.z;\n" +
+        "  diffuseColor *= vec4(tri, 1.0);");
+    };
+    mat.needsUpdate = true;
+  }
+
   function buildSurfaceScene() {
     clearWorld();
     var p = getSelectedPlanet();
@@ -3244,7 +3258,7 @@
     var stars = sys.stars || [{ name: sys.star, type: p.starType, skySize: 0.7, skyPos: [0.38, 0.34, -0.86] }];
 
     state.surfNoise = makeNoise2D(p.seed ^ 0x77aa);
-    scene.fog = p.noAtm ? null : new THREE.FogExp2(sky.fog, isProxima ? 0.0024 : (isFullPlanetKit ? 0.00145 : (p.gasGiant ? 0.0085 : 0.0032)));
+    scene.fog = p.noAtm ? null : new THREE.FogExp2(sky.fog, isProxima ? 0.0024 : (p.id === "gliese-163-b" ? 0.0016 : (isFullPlanetKit ? 0.00145 : (p.gasGiant ? 0.0085 : 0.0032))));
 
     // Configurar hasta 3 soles reales en el cielo del planeta según la arquitectura de su sistema
     var s1Cfg = stars[0] || {};
@@ -3320,6 +3334,7 @@
     });
     var skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1080, 40, 26), skyMat);
     worldRoot.add(skyMesh);
+    if (p.id === "gliese-163-b") animData.cieloSigue = skyMesh; // 163 b mide 4 km: la cúpula sigue a la cámara o se ve desde fuera
     animData.skyMat = skyMat;
     animData.skyDualOrbit = (sys.binaryMode === "close" && stars.length >= 2);
     animData.skyBaseSun1 = d1.clone();
@@ -3519,7 +3534,8 @@
       state.surfPos.set(0, 4.0, 14);
     } else {
       var SEG = (isGliese || isFrio) ? 2 : 152; // Gliese trae su propio suelo: este queda oculto
-      var geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); geo.rotateX(-Math.PI / 2);
+      var geo = p.id === "gliese-163-b" ? new THREE.PlaneGeometry(2048, 4096, 255, 511) : new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); geo.rotateX(-Math.PI / 2); // 163 b: la rejilla de su altura (8 m), no el cuadro de 640 m del origen
+      if (p.id === "gliese-163-b") geo.translate(0, 0, -2048); // cubre z -4096..0, donde están el cañón y la lava
       var pa = geo.attributes.position, cols = new Float32Array(pa.count * 3);
       var cOcean = isProxima
         ? new THREE.Color(0.08, 0.06, 0.05)
@@ -3532,6 +3548,7 @@
       if (isKepler) { cLand.setRGB(0.26, 0.52, 0.25); cSand.setRGB(0.56, 0.58, 0.44); }
       if (isCalidoArido) { cLand.setRGB(0.76, 0.50, 0.28); cSand.setRGB(0.84, 0.64, 0.40); }
       var cRock = isProxima ? new THREE.Color(0.36, 0.25, 0.18) : (isCalidoArido ? new THREE.Color(0.62, 0.28, 0.16) : new THREE.Color(0.30, 0.31, 0.29));
+      if (p.id === "gliese-163-b") { cLand.setRGB(0.07, 0.06, 0.06); cSand.setRGB(0.10, 0.08, 0.07); cRock.setRGB(0.05, 0.05, 0.05); } // basalto casi negro: el rojo lo pone la lava
       var cSnow = new THREE.Color(0.92, 0.96, 1.0);
       for (var i = 0; i < pa.count; i++) {
         var x = pa.getX(i), z = pa.getZ(i);
@@ -3551,15 +3568,43 @@
         vertexColors: true,
         map: sPBR.map,
         normalMap: sPBR.normalMap,
-        normalScale: new THREE.Vector2(1.75, 1.75),
+        normalScale: new THREE.Vector2(p.id === "gliese-163-b" ? 0.875 : 1.75, p.id === "gliese-163-b" ? 0.875 : 1.75),
         roughnessMap: sPBR.roughMap,
         roughness: surfBiome === "glacial_ice" ? 0.42 : 0.92,
         metalness: surfBiome === "glacial_ice" ? 0.12 : 0.04
       }));
       surfMesh.receiveShadow = true;
+      if (p.id === "gliese-163-b" && surfMesh.material.map) { // triplanar: la roca de las paredes ya no se estira desde arriba
+        surfMesh.material.onBeforeCompile = function (sh) {
+          sh.vertexShader = "varying vec3 vWP;\nvarying vec3 vWN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>",
+            "#include <worldpos_vertex>\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);");
+          sh.fragmentShader = "varying vec3 vWP;\nvarying vec3 vWN;\n" + sh.fragmentShader.replace("#include <map_fragment>",
+            "vec3 bw = pow(abs(normalize(vWN)), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);\n" +
+            "  vec3 tri = texture2D(map, vWP.zy * 0.004).rgb * bw.x + texture2D(map, vWP.xz * 0.004).rgb * bw.y + texture2D(map, vWP.xy * 0.004).rgb * bw.z;\n" +
+            "  diffuseColor *= vec4(tri, 1.0);");
+        };
+      }
       worldRoot.add(surfMesh);
 
       // Faldón de curvatura planetaria + cordillera de horizonte 360° (elimina el borde cuadrado desde cualquier altura)
+      if (p.id === "gliese-163-b" && window.Gliese163B) { // 163 b: anillo más allá del borde de la rejilla (z -4096..0), apoyado en el borde del terreno
+        var rg163 = new THREE.RingGeometry(2300, 3400, 160, 10); rg163.rotateX(-Math.PI / 2); rg163.translate(0, 0, -2048);
+        var rp163 = rg163.attributes.position;
+        for (var r163 = 0; r163 < rp163.count; r163++) {
+          var dx163 = rp163.getX(r163), dz163 = rp163.getZ(r163) + 2048, rd = Math.hypot(dx163, dz163), ra = Math.atan2(dz163, dx163);
+          // distancia al borde del rectángulo de la rejilla (x ±1024, z ±2048 desde su centro), en la misma dirección
+          var cosA = Math.abs(Math.cos(ra)), senA = Math.abs(Math.sin(ra));
+          var tBorde = Math.min(cosA > 1e-6 ? 1024 / cosA : Infinity, senA > 1e-6 ? 2048 / senA : Infinity);
+          var dist = tBorde + 40 + (rd - 2300); // el anillo empieza 40 m fuera del borde y se ensancha hacia fuera
+          rp163.setX(r163, Math.cos(ra) * dist); rp163.setZ(r163, -2048 + Math.sin(ra) * dist);
+          var rm = Math.sin(ra * 11 + p.seed) * 30 + Math.cos(ra * 23) * 18 + Math.sin(ra * 5) * 40 + Math.sin(ra * 37 + rd * 0.01) * 8; // cresta irregular
+          var baseAnillo = -200, cima = 40 + rm, tAnillo = Math.min(1, Math.max(0, (dist - tBorde - 40) / 300)), suave = tAnillo * tAnillo * (3 - 2 * tAnillo); // faldón: la base queda bajo el mínimo del terreno
+          rp163.setY(r163, baseAnillo + (cima - baseAnillo) * suave);
+        }
+        rg163.computeVertexNormals();
+        var anillo163 = new THREE.Mesh(rg163, new THREE.MeshStandardMaterial({ color: 0x2a2220, roughness: 0.95, metalness: 0.02, side: THREE.DoubleSide, flatShading: false }));
+        worldRoot.add(anillo163);
+      } else {
       var hRingGeo = new THREE.RingGeometry(280, 720, 96, 12);
       hRingGeo.rotateX(-Math.PI / 2);
       var hrPos = hRingGeo.attributes.position;
@@ -3582,6 +3627,7 @@
       }));
       horizonRing.receiveShadow = false;
       worldRoot.add(horizonRing);
+      }
 
       // Ríos de lava incandescente en mundos volcánicos (Sgr A* Ignis, Barnard d)
       if (p.planetClass === "lava_world") {
@@ -3982,7 +4028,9 @@
   function cerrarVuelo() { if (vuelo) { var propio = vuelo.propio; vuelo.cerrar(); vuelo = null; if (propio) dom.canvas.style.filter = ""; } }
 
   /** cruce de la atmósfera y vuelo hasta el suelo a los mandos del jugador */
-  function iniciarVuelo(planet) {
+  function iniciarVuelo(planet, precargado) {
+    // la altura de 163 b llega async: el vuelo llama a construir() y necesita el relieve ya cargado
+    if (planet.id === "gliese-163-b" && window.Gliese163B && !precargado) { window.Gliese163B.precargar().then(function () { iniciarVuelo(planet, true); }); return; }
     cerrarVuelo();
     state.galaxyId = planet.galaxyId || state.galaxyId; state.systemId = planet.systemId || state.systemId; state.planetId = planet.id;
     state.cutawayMode = false; state.scrollThrust = 0; state.shipSpeed = 0; state.nearbyAction = null;
@@ -4384,6 +4432,12 @@
     }
     if (animData.accretion) animData.accretion.rotation.z += dt * 0.35;
     if (animData.waterMat) animData.waterMat.uniforms.uTime.value = elapsed;
+    if (window.Gliese163B && window.Gliese163B.tick) window.Gliese163B.tick(elapsed);
+    if (animData.cieloSigue && camera) animData.cieloSigue.position.copy(camera.position);
+    if (animData.cieloSigue && !animData.triHecho && worldRoot) { // props de 163 b: una vez, cuando ya están en la escena
+      animData.triHecho = true;
+      worldRoot.traverse(function (o) { if (o.isMesh && o.material && o.material.map && o.material.type === "MeshStandardMaterial" && !o.material.onBeforeCompile.toString().includes("vWN")) aplicarTriplanar(o.material); });
+    }
     if (animData.cloudSeaMat) animData.cloudSeaMat.uniforms.uTime.value = elapsed;
 
     // Descargas eléctricas 3D dinámicas en mundos con tormentas (Kepler-47c, Júpiter, K2-18b, Venus)
