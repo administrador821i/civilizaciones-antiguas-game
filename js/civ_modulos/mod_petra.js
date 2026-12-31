@@ -224,8 +224,26 @@
         sol: new THREE.Vector3(0.5, 0.7, 0.35).normalize(),
       });
       group.add(nubeMesh);
+      nubeMesh.userData.fijar({ opacidad: 0.26, n: 10 });
     }
     var centroFijo = { position: new THREE.Vector3(0, 0, 0) };
+
+    // Ambiente de desierto (cielo de polvo, sol cálido, niebla arenosa). Se aplica una vez tras
+    // applyCityTimeOfDay, para que el botón de hora de la ciudad siga funcionando después.
+    var ambienteAplicado = false;
+    function aplicarAmbiente() {
+      var G = window.GameAPI;
+      if (!G) return;
+      var sol = G.getCitySunLight && G.getCitySunLight();
+      var hemi = G.getCityHemiLight && G.getCityHemiLight();
+      var sky = G.getCitySky && G.getCitySky();
+      var escena = G.getCityScene && G.getCityScene();
+      if (sol) { sol.color.setHex(0xffd9a0); sol.intensity = 2.8; }
+      if (hemi) { hemi.color.setHex(0xd6e8f5); hemi.groundColor.setHex(0xb08258); hemi.intensity = 0.95; }
+      if (escena && escena.fog) { escena.fog.color.setHex(0xe9c7a0); escena.fog.density = 0.0024; }
+      if (escena) escena.background = new THREE.Color(0xe9c7a0);
+      if (sky) { var u = sky.material.uniforms; u.turbidity.value = 6; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.03; }
+    }
 
     // 4 Nabataean incense braziers flanking the Treasury plaza
     var fireMat = new THREE.MeshStandardMaterial({ color: 0xff8b38, emissive: 0xff621a, emissiveIntensity: 1.8 });
@@ -290,6 +308,7 @@
       fireMat.emissiveIntensity = 1.6 + 0.45 * Math.sin(elapsed * 4.8);
       waterMat.emissiveIntensity = 0.20 + 0.07 * Math.sin(elapsed * 2.0);
       tiempoAgua.value = elapsed;
+      if (!ambienteAplicado) { ambienteAplicado = true; aplicarAmbiente(); }
       if (nubeMesh) nubeMesh.userData.mover(step, centroFijo);
       for (var i = 0; i < traders.length; i++) {
         var u = traders[i].userData;
