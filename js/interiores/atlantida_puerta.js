@@ -5,7 +5,7 @@
   "use strict";
   if (!window.Interiores) return;
 
-  var PASO = 7.4, TORRE = 10.2, Z0 = 52.9, Z1 = 55.6, MURO = [54.4, 55.9];  // hueco del paso y torres (m)
+  var PASO = 7.4, TORRE = 10.2, Z0 = 52.9, Z1 = 55.6, MURO = [53.85, 55.2];  // hueco del paso y torres (m)
 
   function construir(k) {
     var T = k.THREE, escena = k.escena, cal = new k.Acopio(2.4), metal = new k.Acopio(1.6);
@@ -20,23 +20,22 @@
     cal.caja(-PASO, PASO, 4.4, 6.2, MURO[0], MURO[1], 0.8);   // dintel del paso
     // Torres gemelas a cada lado del paso, con revestimiento de oricalco en la cima
     [[PASO, TORRE], [-TORRE, -PASO]].forEach(function (t) {
-      cal.caja(t[0], t[1], 0, 8.6, Z0, Z1, 0.9);
-      metal.caja(t[0] - 0.1, t[1] + 0.1, 8.6, 9.2, Z0 - 0.1, Z1 + 0.1, 1.0);
+      cal.caja(t[0], t[1], 0, 6.8, Z0, Z1, 0.9);
+      metal.caja(t[0] - 0.1, t[1] + 0.1, 6.8, 7.4, Z0 - 0.1, Z1 + 0.1, 1.0);
     });
     escena.add(cal.malla(k.piedra("caliza")));
     escena.add(metal.malla(new T.MeshStandardMaterial({ color: 0xd9824a, metalness: 0.7, roughness: 0.32 })));
 
-    var luz = new T.PointLight(0xffc690, 0, 18, 1.6); luz.position.set(0, 5.5, 54); escena.add(luz);
-    return { luces: [luz] };
+    return { lamparas: [{ p: [0, 5.5, 54], i: 6, r: 18, c: 0xffc690 }] };
   }
 
   window.Interiores.registrar({
     id: "puerta_oricalco", civ: "atlantis", nombre: "Puerta de oricalco", monumentos: ["Torres y Puertas de Oricalco"], paso: 2.0, construir: construir,
     puntos: [
-      { p: [0, 0, 43], mira: [0, 2, 60], nombre: "El anillo de plata", texto: "Dentro del muro de plata y estaño, el paseo de ronda queda a la altura de la tierra. Las casas con pórtico se ven a la izquierda." },
+      { p: [0, 0, 43], mira: [0, 2, 60], nombre: "El anillo de plata", texto: "Dentro del muro de plata y estaño, el paseo de ronda queda a la altura de la tierra, a nivel del mar." },
       { p: [0, 0, 50] },
       { p: [0, 0, 55.2], mira: [0, 3.5, 62], nombre: "La puerta de oricalco", texto: "Dos torres gemelas flanquean el paso de quince metros. Sus remates de oricalco brillan como fuego cuando da el sol." },
-      { p: [0, 0, 58.5], mira: [0, 1.5, 80], nombre: "Hacia el canal", texto: "Más allá del paso está el canal que separa este anillo del siguiente. Desde aquí se ve la muralla exterior." }
+      { p: [0, 0, 58.5], mira: [0, 1.5, 80], nombre: "Hacia el canal", texto: "Más allá del paso está el canal que separa este anillo del siguiente. Para cruzarlo hay que nadar." }
     ]
   });
 })();
