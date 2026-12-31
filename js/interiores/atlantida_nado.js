@@ -10,6 +10,10 @@
   var TIERRA = 0x8fae6a, ARENA = 0xd8c7a6;
 
   function ola(x, z, t) { return Math.sin(x * 0.11 + t * 1.3) * 0.12 + Math.cos(z * 0.09 + t * 0.9) * 0.1; }
+  // Mar abierto: tres trenes de onda en direcciones distintas, con más altura y periodo más largo cerca del fondo
+  function olaMar(x, z, t) {
+    return Math.sin(x * 0.07 + z * 0.05 + t * 1.2) * 0.22 + Math.sin(-x * 0.05 + z * 0.11 + t * 1.7 + 1.0) * 0.12 + Math.sin(x * 0.19 + z * 0.13 + t * 2.6) * 0.05;
+  }
 
   function base(k) {
     var T = k.THREE, escena = k.escena;
@@ -25,14 +29,14 @@
 
   function agua(T, escena, tam, segmentos) { // superficie que ondula; sin ondas dentro del canal
     var g = new T.PlaneGeometry(tam, tam, segmentos, segmentos); g.rotateX(-Math.PI / 2);
-    var m = new T.Mesh(g, new T.MeshStandardMaterial({ color: 0x1ab3c4, roughness: 0.15, metalness: 0.05, transparent: true, opacity: 0.86 }));
+    var m = new T.Mesh(g, new T.MeshStandardMaterial({ color: 0x1ab3c4, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.86 }));
     escena.add(m);
     return m;
   }
 
-  function ondear(m, t, amplitud) {
+  function ondear(m, t, f) { // f(x, z, t) -> altura; sin f, la superficie queda plana
     var p = m.geometry.attributes.position, o = m.userData.base || (m.userData.base = p.array.slice());
-    for (var i = 0; i < p.count; i++) p.setY(i, (amplitud ? ola(o[i * 3], o[i * 3 + 2], t) * amplitud : 0));
+    for (var i = 0; i < p.count; i++) p.setY(i, f ? f(o[i * 3], o[i * 3 + 2], t) : 0);
     p.needsUpdate = true; m.geometry.computeVertexNormals();
   }
 
@@ -59,7 +63,7 @@
     return {
       lamparas: [], llamas: [], espera: espera, exposicion: 1.0,
       tick: function (dt, t, cam, m) {
-        ondear(aguaCanal, t, 0);
+        ondear(aguaCanal, t, null);
         escena.fog.density = m.agua ? 0.06 : 0;
         if (m.agua) cam.position.y += ola(m.x, m.z, t) * 0.5;
       }
@@ -67,15 +71,23 @@
   }
 
   function mar(k) {
-    var b = base(k), T = b.T, escena = b.escena, oceano = agua(T, escena, 1200, 90);
+    var b = base(k), T = b.T, escena = b.escena, oceano = agua(T, escena, 1200, 160), uTiempo = { value: 0 };
+    // Rizado fino sin más vértices: normales que se mueven en el fragmento sobre la posición en el mundo
+    oceano.material.onBeforeCompile = function (s) {
+      s.uniforms.uTiempo = uTiempo;
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vWp;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vWp;\nuniform float uTiempo;")
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n{ vec2 p = vWp; float a = sin(p.x * 0.9 + p.y * 0.35 + uTiempo * 1.6), b = sin(p.y * 1.2 - p.x * 0.4 + uTiempo * 2.1), c = sin((p.x + p.y) * 2.3 + uTiempo * 3.1); normal = normalize(normal + vec3(a * 0.14 + c * 0.05, 0.0, b * 0.14 - c * 0.05)); }");
+    };
     var tierra = new T.MeshStandardMaterial({ color: TIERRA, roughness: 0.9 });
     var anillo = new T.Mesh(new T.CylinderGeometry(84, 84, 1.8, 128), tierra); anillo.position.y = 0.9; escena.add(anillo);
     return {
       lamparas: [], llamas: [], espera: Promise.resolve(), exposicion: 1.0,
       tick: function (dt, t, cam, m) {
-        ondear(oceano, t, 0.35);
-        escena.fog.density = m.agua ? 0.012 : 0;
-        if (m.agua) cam.position.y += ola(m.x, m.z, t) * 0.5;
+        ondear(oceano, t, olaMar); uTiempo.value = t;
+        escena.fog.density = m.agua ? 0.004 : 0;
+        if (m.agua) cam.position.y += olaMar(m.x, m.z, t) * 0.6;
       }
     };
   }
