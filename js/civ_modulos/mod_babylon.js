@@ -158,23 +158,31 @@
       group.add(trim);
     }
 
-    // 2. Euphrates Canal & Reflecting Basins flanking the gardens
-    var waterMat = new THREE.MeshStandardMaterial({
-      color: 0x2ca9b8,
-      roughness: 0.14,
-      metalness: 0.15,
-      emissive: 0x0b3a44,
-      emissiveIntensity: 0.25,
-    });
-    var canal = new THREE.Mesh(new THREE.PlaneGeometry(24, 190), waterMat);
+    // 2. Euphrates Fluid Canal & Reflecting Basins flanking the gardens
+    var euphratesOpts = { flowX: 0.0, flowZ: -1.0, flowSpeed: 1.65, waveAmp: 0.075, deepColor: 0x095866, shallowColor: 0x26b9c2, opacity: 0.92 };
+    var waterMat = (window.GameGraphics && window.GameGraphics.createFluidWaterMaterial)
+      ? window.GameGraphics.createFluidWaterMaterial(true, euphratesOpts)
+      : new THREE.MeshStandardMaterial({
+          color: 0x2ca9b8,
+          roughness: 0.14,
+          metalness: 0.15,
+          emissive: 0x0b3a44,
+          emissiveIntensity: 0.25,
+        });
+    var canal = new THREE.Mesh(new THREE.PlaneGeometry(24, 190, 14, 48), waterMat);
     canal.rotation.x = -Math.PI / 2;
     canal.position.set(78, 0.06, 0);
+    canal.name = "Canal_Eufrates_Agua";
+    canal.userData._gfxWaterKind = "river";
+    canal.userData._gfxWaterOpts = euphratesOpts;
     group.add(canal);
 
     // Reflecting garden pool in front of Hanging Gardens
-    var gardenPool = new THREE.Mesh(new THREE.PlaneGeometry(22, 10), waterMat);
+    var gardenPool = new THREE.Mesh(new THREE.PlaneGeometry(22, 10, 14, 8), waterMat);
     gardenPool.rotation.x = -Math.PI / 2;
     gardenPool.position.set(42, 0.07, 27);
+    gardenPool.name = "Estanque_Jardines_Agua";
+    gardenPool.userData._gfxWaterKind = "turq";
     group.add(gardenPool);
 
     // 3. Load Hero Blender GLBs (LOD0 + LOD1)

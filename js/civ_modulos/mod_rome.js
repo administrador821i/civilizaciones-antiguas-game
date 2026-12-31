@@ -109,15 +109,40 @@
         ? helpers.renderer.capabilities.getMaxAnisotropy()
         : 4;
 
-    // 1. Pavimento del Foro Romano y Via Sacra (brillante travertino y basalto claro)
+    // 1. Pavimento del Foro Romano y Via Sacra (losas travertino PBR + normal map real Rock020)
+    var pbrNrm = new THREE.TextureLoader().load("assets/textures/pbr_real/rock020_normal.png");
+    pbrNrm.wrapS = pbrNrm.wrapT = THREE.RepeatWrapping;
+    pbrNrm.repeat.set(14, 14);
+    var pavingCan = document.createElement("canvas");
+    pavingCan.width = 512; pavingCan.height = 512;
+    var pc = pavingCan.getContext("2d");
+    pc.fillStyle = "#d9cdb6"; pc.fillRect(0, 0, 512, 512);
+    for (var rr = 0; rr < 12; rr++) {
+      var off = (rr % 2) * 32;
+      for (var cc = -1; cc <= 8; cc++) {
+        var tn = 220 + (((rr * 17 + cc * 31) & 15) - 7) * 2;
+        pc.fillStyle = "rgb(" + (tn + 8) + "," + (tn + 2) + "," + (tn - 12) + ")";
+        pc.fillRect(cc * 64 + off + 2, rr * 42 + 2, 60, 38);
+      }
+    }
+    var pavingTex = new THREE.CanvasTexture(pavingCan);
+    pavingTex.wrapS = pavingTex.wrapT = THREE.RepeatWrapping;
+    pavingTex.repeat.set(12, 10);
+    if (THREE.SRGBColorSpace) pavingTex.colorSpace = THREE.SRGBColorSpace;
     var forumFloorMat = new THREE.MeshStandardMaterial({
-      color: 0xe6dac4,
-      roughness: 0.82,
+      color: 0xede3cf,
+      map: pavingTex,
+      normalMap: pbrNrm,
+      normalScale: new THREE.Vector2(0.42, 0.42),
+      roughness: 0.78,
       metalness: 0.03,
     });
     var viaMat = new THREE.MeshStandardMaterial({
-      color: 0xd4c7b0,
-      roughness: 0.86,
+      color: 0xd6cab2,
+      map: pavingTex,
+      normalMap: pbrNrm,
+      normalScale: new THREE.Vector2(0.58, 0.58),
+      roughness: 0.82,
       metalness: 0.03,
     });
 

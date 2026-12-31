@@ -1,0 +1,182 @@
+/* Luna: superficie procedural (cráteres, mares suaves, regolito y rocas), globo lejano y cielo con la Tierra.
+   Unidades en metros. El origen es el punto de aterrizaje; el centro de la Luna está en (0, -RADIO, 0).
+   window.Luna.altura(x, z) da la altura local; sueloEn(x, z) suma la curvatura del parche. */
+(function () {
+  "use strict";
+  var RADIO = 1737400, LADO = 1800, SEG = 520, LUZ_DIR = [-0.55, 0.42, 0.72], TIERRA_DIR = [0.5, 0.45, -0.7];
+  var semilla = 12345;
+  function azar() { semilla = (semilla * 16807) % 2147483647; return (semilla - 1) / 2147483646; }
+  function normal(v) { var l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; }
+
+  // cráteres deterministas: pocos grandes y muchos pequeños
+  var CRATERES = [];
+  for (var i = 0; i < 900; i++) {
+    var r = 2.5 + Math.pow(azar(), 2.4) * 70;
+    CRATERES.push({ x: (azar() - 0.5) * (LADO + 240), z: (azar() - 0.5) * (LADO + 240), r: r, d: Math.min(7, r * (0.2 + azar() * 0.12)) }); // cráteres grandes: poco hondos y con borde bajo
+  }
+
+  function hash(i, j) { var h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return h - Math.floor(h); }
+  function ruido(x, z) {
+    var i = Math.floor(x), j = Math.floor(z), fx = x - i, fz = z - j;
+    var u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
+    var a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+  function fbm(x, z) {
+    var s = 0, a = 0.5, f = 1;
+    for (var k = 0; k < 4; k++) { s += a * ruido(x * f, z * f); a *= 0.5; f *= 2.03; }
+    return s / 0.9375;
+  }
+
+  for (var j = 0; j < 1200; j++) { // cráteres pequeños: dan textura al suelo que se pisa
+    var rs = 0.8 + Math.pow(azar(), 3) * 5;
+    CRATERES.push({ x: (azar() - 0.5) * (LADO + 240), z: (azar() - 0.5) * (LADO + 240), r: rs, d: rs * (0.25 + azar() * 0.1) });
+  }
+  // rejilla de cráteres por celdas de 100 m: cada consulta mira solo 5x5 celdas
+  var CELDA = 100, NCEL = Math.ceil((LADO + 400) / CELDA), REJILLA = [];
+  for (var q = 0; q < NCEL * NCEL; q++) REJILLA.push([]);
+  CRATERES.forEach(function (c) {
+    var ix = Math.floor((c.x + LADO / 2 + 200) / CELDA), iz = Math.floor((c.z + LADO / 2 + 200) / CELDA);
+    if (ix >= 0 && iz >= 0 && ix < NCEL && iz < NCEL) REJILLA[iz * NCEL + ix].push(c);
+  });
+
+  /** altura local (m) del terreno sobre el plano tangente del aterrizaje */
+  function altura(x, z) {
+    var h = 0, c, dx, dz, s, rim, q, ix = Math.floor((x + LADO / 2 + 200) / CELDA), iz = Math.floor((z + LADO / 2 + 200) / CELDA);
+    for (var j = iz - 2; j <= iz + 2; j++) for (var i = ix - 2; i <= ix + 2; i++) {
+      if (i < 0 || j < 0 || i >= NCEL || j >= NCEL) continue;
+      var lista = REJILLA[j * NCEL + i];
+      for (var k = 0; k < lista.length; k++) {
+        c = lista[k]; dx = x - c.x; dz = z - c.z;
+        if (Math.abs(dx) > 2.4 * c.r || Math.abs(dz) > 2.4 * c.r) continue;
+        s = Math.sqrt(dx * dx + dz * dz) / c.r;
+        rim = c.d * 0.3;
+        if (s < 1) h += -c.d + (c.d + rim) * s * s;          // cuenco con borde a 'rim'
+        else if (s < 2.4) { q = 1 - (s - 1) / 1.4; h += rim * q * q; } // eyecciones que se pierden
+      }
+    }
+    h += (fbm(x * 0.008, z * 0.008) - 0.5) * 1.6;  // ondulación amplia (mares casi llanos)
+    h += (ruido(x * 0.35, z * 0.35) - 0.5) * 0.35; // grano fino
+    // el punto de aterrizaje es llano: los cráteres se suavizan dentro de 45 m
+    var r0 = Math.sqrt(x * x + z * z), llano = r0 <= 6 ? 0 : r0 >= 45 ? 1 : (r0 - 6) / 39;
+    return h * llano * llano * (3 - 2 * llano);
+  }
+  /** altura sobre el origen del suelo real: suma la caída de la curvatura de la Luna */
+  var H0 = altura(0, 0); // el punto de aterrizaje queda justo en y = 0
+  var ALT = null; // alturas de la malla, para que lo que se pisa sea lo que se ve
+  /* analítico: el suelo no baja de -2.6 m (el globo está en -3 m) y, más allá de 900 m, se funde con el globo */
+  function suelo(x, z) {
+    var r2 = x * x + z * z, f = Math.max(0, Math.min(1, (Math.sqrt(r2) - 700) / 200));
+    f = f * f * (3 - 2 * f);
+    return Math.max(altura(x, z) - H0, -2.6) * (1 - f) - 3 * f - r2 / (2 * RADIO);
+  }
+  /* shortcut: el suelo de la malla es lineal entre vértices de 3,46 m (los cráteres menores quedan planos), vuelve a 3 m si hace falta */
+  function sueloEn(x, z) {
+    var h = LADO / 2, cel = LADO / SEG, S = SEG + 1;
+    if (!ALT || Math.abs(x) > h || Math.abs(z) > h) return suelo(x, z);
+    var fx = (x + h) / cel, fz = (z + h) / cel, i = Math.min(SEG - 1, Math.floor(fx)), k = Math.min(SEG - 1, Math.floor(fz)), u = fx - i, v = fz - k;
+    var a = ALT[k * S + i], b = ALT[k * S + i + 1], c = ALT[(k + 1) * S + i], d = ALT[(k + 1) * S + i + 1];
+    // mismo corte de cada celda que PlaneGeometry: triángulos (a,b,d) y (b,c,d)
+    return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
+  }
+  function albedo(x, z) { return 0.15 + 0.05 * fbm(x * 0.05 + 9, z * 0.05 + 3) + 0.035 * (ruido(x * 1.7, z * 1.7) - 0.5); }
+
+  function crearSuelo(THREE) {
+    var g = new THREE.PlaneGeometry(LADO, LADO, SEG, SEG);
+    g.rotateX(-Math.PI / 2);
+    var p = g.attributes.position, col = new Float32Array(p.count * 3), cel = LADO / SEG, S = SEG + 1;
+    ALT = new Float32Array(S * S);
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), z = p.getZ(i), y = suelo(x, z);
+      p.setY(i, y);
+      ALT[Math.round((z + LADO / 2) / cel) * S + Math.round((x + LADO / 2) / cel)] = y;
+      var a = albedo(x, z);
+      col[i * 3] = a; col[i * 3 + 1] = a; col[i * 3 + 2] = a * 0.98;
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    var m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0 }));
+    m.receiveShadow = true;
+    return m;
+  }
+
+  function crearRocas(THREE) {
+    var geo = new THREE.DodecahedronGeometry(1, 0), q = geo.attributes.position;
+    for (var i = 0; i < q.count; i++) q.setXYZ(i, q.getX(i) * (0.8 + azar() * 0.4), q.getY(i) * (0.6 + azar() * 0.5), q.getZ(i) * (0.8 + azar() * 0.4));
+    geo.computeVertexNormals();
+    var N = 1400, malla = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x77736d, roughness: 0.95 }), N), m = new THREE.Matrix4(), pos = new THREE.Vector3(), esc = new THREE.Vector3(), rot = new THREE.Quaternion(), e = new THREE.Euler();
+    for (var k = 0; k < N; k++) {
+      var x = (azar() - 0.5) * 1700, z = (azar() - 0.5) * 1700;
+      if (Math.abs(x) < 4 && Math.abs(z) < 4) continue;
+      var s = 0.12 + Math.pow(azar(), 3) * 2.4;
+      pos.set(x, sueloEn(x, z) + s * 0.2, z);
+      esc.set(s, s * (0.6 + azar() * 0.4), s * (0.8 + azar() * 0.4));
+      e.set(azar() * 6.28, azar() * 6.28, azar() * 6.28); rot.setFromEuler(e);
+      m.compose(pos, rot, esc); malla.setMatrixAt(k, m);
+    }
+    malla.instanceMatrix.needsUpdate = true; malla.castShadow = true; malla.receiveShadow = true;
+    return malla;
+  }
+
+  function lienzo(w, h) { var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+
+  function crearGlobo(THREE) {
+    var c = lienzo(2048, 1024), x = c.getContext("2d");
+    x.fillStyle = "#8f8d89"; x.fillRect(0, 0, 2048, 1024);
+    for (var i = 0; i < 46; i++) { // mares: manchas oscuras suaves
+      var mx = azar() * 2048, my = 200 + azar() * 624, mr = 50 + azar() * 190, gr = x.createRadialGradient(mx, my, 0, mx, my, mr);
+      gr.addColorStop(0, "rgba(58,56,54,0.75)"); gr.addColorStop(1, "rgba(58,56,54,0)");
+      x.fillStyle = gr; x.beginPath(); x.arc(mx, my, mr, 0, 6.2832); x.fill();
+    }
+    for (var k = 0; k < 3000; k++) { // cráteres: cuenco oscuro y borde claro
+      var cx = azar() * 2048, cy = azar() * 1024, cr = 1 + Math.pow(azar(), 3) * 26;
+      x.fillStyle = "rgba(45,44,42,0.35)"; x.beginPath(); x.arc(cx, cy, cr, 0, 6.2832); x.fill();
+      x.strokeStyle = "rgba(220,218,212,0.28)"; x.lineWidth = Math.max(1, cr * 0.12); x.beginPath(); x.arc(cx + cr * 0.15, cy + cr * 0.15, cr, 0, 6.2832); x.stroke();
+    }
+    var tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    // globo 3 m bajo el parche: evita parpadeo en la unión
+    var g = new THREE.SphereGeometry(RADIO - 3, 256, 128); g.rotateX(Math.PI / 2); var mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 }));
+    mesh.position.set(0, -RADIO, 0);
+    return mesh;
+  }
+
+  function crearTierra(THREE) {
+    var c = lienzo(1024, 512), x = c.getContext("2d");
+    x.fillStyle = "#1c4f8c"; x.fillRect(0, 0, 1024, 512);
+    for (var i = 0; i < 70; i++) { x.fillStyle = azar() < 0.6 ? "#3d7a3a" : "#8a7a4c"; x.beginPath(); x.ellipse(azar() * 1024, azar() * 512, 20 + azar() * 80, 12 + azar() * 50, azar() * 3, 0, 6.2832); x.fill(); }
+    for (var k = 0; k < 90; k++) { x.fillStyle = "rgba(255,255,255,0.8)"; x.beginPath(); x.ellipse(azar() * 1024, azar() * 512, 15 + azar() * 60, 6 + azar() * 20, azar() * 3, 0, 6.2832); x.fill(); }
+    var tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    var d = normal(TIERRA_DIR), k = 3.844e8, esfera = new THREE.Mesh(new THREE.SphereGeometry(6.371e6, 96, 64), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
+    esfera.position.set(d[0] * k, d[1] * k, d[2] * k);
+    return esfera;
+  }
+
+  function crearEstrellas(THREE) {
+    var N = 4000, pos = new Float32Array(N * 3);
+    for (var i = 0; i < N; i++) { var u = azar() * 2 - 1, t = azar() * 6.2832, s = Math.sqrt(1 - u * u); pos.set([s * Math.cos(t) * 5e8, u * 5e8, s * Math.sin(t) * 5e8], i * 3); }
+    var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    return new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false }));
+  }
+
+  /** monta la escena de la Luna en `escena` y devuelve luces y lo que hay que actualizar */
+  function montar(THREE, escena) {
+    var sol = normal(LUZ_DIR), luz = new THREE.DirectionalLight(0xffffff, 3.2);
+    luz.castShadow = true; luz.shadow.mapSize.set(2048, 2048);
+    var cam = luz.shadow.camera; cam.left = -90; cam.right = 90; cam.top = 90; cam.bottom = -90; cam.near = 1; cam.far = 4e6; cam.updateProjectionMatrix();
+    luz.shadow.bias = -0.0004; luz.shadow.normalBias = 0.03;
+    luz.position.set(sol[0] * 1e6, sol[1] * 1e6, sol[2] * 1e6);
+    escena.add(luz, luz.target);
+    var tierraLuz = new THREE.HemisphereLight(0x2a3d5c, 0x000000, 0.12);
+    escena.add(tierraLuz);
+    var suelo = crearSuelo(THREE), rocas = crearRocas(THREE);
+    escena.add(crearGlobo(THREE), suelo, rocas, crearTierra(THREE), crearEstrellas(THREE));
+    return {
+      luz: luz,
+      /** sigue la sombra al jugador: la zona de sombra siempre está donde se mira */
+      seguir: function (x, y, z) { luz.target.position.set(x, y, z); luz.position.set(x + sol[0] * 300, y + sol[1] * 300, z + sol[2] * 300); luz.target.updateMatrixWorld(); },
+      sol: sol
+    };
+  }
+
+  window.Luna = { RADIO: RADIO, LADO: LADO, TIERRA_DIR: normal(TIERRA_DIR), LUZ_DIR: normal(LUZ_DIR), altura: altura, sueloEn: sueloEn, montar: montar };
+})();

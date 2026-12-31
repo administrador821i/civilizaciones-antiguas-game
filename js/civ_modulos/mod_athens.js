@@ -109,15 +109,40 @@
         ? helpers.renderer.capabilities.getMaxAnisotropy()
         : 4;
 
-    // 1. Meseta de roca caliza soleada de la Acropolis y Via Panatenaica
+    // 1. Meseta de roca caliza soleada de la Acropolis y Via Panatenaica (PBR real)
+    var athTl = new THREE.TextureLoader();
+    var athNorm = athTl.load("assets/textures/pbr_real/rock020_normal.png");
+    athNorm.wrapS = athNorm.wrapT = THREE.RepeatWrapping;
+    athNorm.repeat.set(14, 14);
+    var athSlabC = document.createElement("canvas");
+    athSlabC.width = 512; athSlabC.height = 512;
+    var ac = athSlabC.getContext("2d");
+    ac.fillStyle = "#e6dfd0"; ac.fillRect(0, 0, 512, 512);
+    for (var ar = 0; ar < 10; ar++) {
+      for (var ak = 0; ak < 8; ak++) {
+        var at = 228 + (((ar * 13 + ak * 29) & 15) - 7) * 2;
+        ac.fillStyle = "rgb(" + (at + 5) + "," + (at + 2) + "," + (at - 8) + ")";
+        ac.fillRect(ak * 64 + 2, ar * 51 + 2, 60, 47);
+      }
+    }
+    var athSlabTex = new THREE.CanvasTexture(athSlabC);
+    athSlabTex.wrapS = athSlabTex.wrapT = THREE.RepeatWrapping;
+    athSlabTex.repeat.set(10, 10);
+    if (THREE.SRGBColorSpace) athSlabTex.colorSpace = THREE.SRGBColorSpace;
     var rockMat = new THREE.MeshStandardMaterial({
-      color: 0xe7dec8,
-      roughness: 0.86,
+      color: 0xeae2d0,
+      map: athSlabTex,
+      normalMap: athNorm,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.82,
       metalness: 0.02,
     });
     var pathMat = new THREE.MeshStandardMaterial({
-      color: 0xf4eee0,
-      roughness: 0.72,
+      color: 0xf6f0e4,
+      map: athSlabTex,
+      normalMap: athNorm,
+      normalScale: new THREE.Vector2(0.32, 0.32),
+      roughness: 0.68,
       metalness: 0.03,
     });
 

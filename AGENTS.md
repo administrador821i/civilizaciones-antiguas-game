@@ -29,6 +29,7 @@ civilizaciones-antiguas-game/
 │   ├── historia_estrategia.js             # Simulación de recursos, árbol tecnológico y crisis paleoclimáticas
 │   ├── exodo_espacial.js                  # Trayectorias Bézier interplanetarias y cúpulas Fresnel en otros mundos
 │   ├── audio_espacial.js                  # Síntesis procedural Web Audio API (drone, viento, escalas antiguas)
+│   ├── interiores/                        # Interiores en primera persona: motor.js (raíl, cantería, luces) y un archivo por estructura
 │   ├── sistema_solar.js                   # Sol, Luna y planetas alrededor del globo fijo de la Tierra
 │   ├── three_global.js                    # Reexporta como módulo el THREE global de la página
 │   ├── atajos_teclado.js                  # Atajos de teclado de la partida

@@ -117,29 +117,39 @@
     ground.receiveShadow = true;
     group.add(ground);
 
-    // 2. Wide Reflecting Perimeter Moat (Foso perimetral reflectante)
+    // 2. Wide Reflecting Perimeter Moat (Foso perimetral fluido 7 pilares)
     // Water ring from radius ~48 to ~82 centered on temple (0, 0, -14)
-    var moatMat = new THREE.MeshStandardMaterial({
-      color: 0x268f94,
-      roughness: 0.14,
-      metalness: 0.16,
-      emissive: 0x0a3438,
-      emissiveIntensity: 0.25,
-    });
-    var moatWater = new THREE.Mesh(new THREE.PlaneGeometry(176, 176), moatMat);
+    var moatOpts = { flowX: 0.14, flowZ: 0.10, flowSpeed: 0.55, waveAmp: 0.045, deepColor: 0x0b4c52, shallowColor: 0x26a6a0, opacity: 0.93 };
+    var moatMat = (window.GameGraphics && window.GameGraphics.createFluidWaterMaterial)
+      ? window.GameGraphics.createFluidWaterMaterial(true, moatOpts)
+      : new THREE.MeshStandardMaterial({
+          color: 0x268f94,
+          roughness: 0.14,
+          metalness: 0.16,
+          emissive: 0x0a3438,
+          emissiveIntensity: 0.25,
+        });
+    var moatWater = new THREE.Mesh(new THREE.PlaneGeometry(176, 176, 40, 40), moatMat);
     moatWater.rotation.x = -Math.PI / 2;
     moatWater.position.set(0, 0.06, -14);
+    moatWater.name = "Foso_Angkor_Agua";
+    moatWater.userData._gfxWaterKind = "turq";
+    moatWater.userData._gfxWaterOpts = moatOpts;
     group.add(moatWater);
 
     // Raised Inner Temple Island rising above moat (92×92 m, y = 0..0.45 m)
-    var islandMat = new THREE.MeshStandardMaterial({ color: 0x628e4c, roughness: 0.86, metalness: 0.02 });
+    var islandMat = new THREE.MeshStandardMaterial({ color: 0x5c8446, roughness: 0.86, metalness: 0.02 });
     var island = new THREE.Mesh(new THREE.BoxGeometry(92, 0.48, 92), islandMat);
     island.position.set(0, 0.24, -14);
     island.receiveShadow = true;
     group.add(island);
 
-    // Sandstone Courtyard & Reflecting Lotus Ponds flanking the inner causeway
-    var stoneMat = new THREE.MeshStandardMaterial({ color: 0xcab898, roughness: 0.76, metalness: 0.05 });
+    // Sandstone Courtyard with real Rock020 normal map + Reflecting Lotus Ponds flanking the inner causeway
+    var tlAng = new THREE.TextureLoader();
+    var angNorm = tlAng.load("assets/textures/pbr_real/rock020_normal.png");
+    angNorm.wrapS = angNorm.wrapT = THREE.RepeatWrapping;
+    angNorm.repeat.set(10, 10);
+    var stoneMat = new THREE.MeshStandardMaterial({ color: 0xd0c0a2, normalMap: angNorm, normalScale: new THREE.Vector2(0.45, 0.45), roughness: 0.76, metalness: 0.04 });
     var court = new THREE.Mesh(new THREE.BoxGeometry(74, 0.12, 74), stoneMat);
     court.position.set(0, 0.50, -14);
     court.receiveShadow = true;
@@ -147,9 +157,11 @@
 
     // Twin symmetrical reflecting lotus ponds inside the courtyard
     for (var s = -1; s <= 1; s += 2) {
-      var pond = new THREE.Mesh(new THREE.PlaneGeometry(14, 10), moatMat);
+      var pond = new THREE.Mesh(new THREE.PlaneGeometry(14, 10, 12, 10), moatMat);
       pond.rotation.x = -Math.PI / 2;
       pond.position.set(s * 20, 0.58, 22);
+      pond.name = "Estanque_Angkor_" + (s > 0 ? "E" : "O");
+      pond.userData._gfxWaterKind = "turq";
       group.add(pond);
     }
 

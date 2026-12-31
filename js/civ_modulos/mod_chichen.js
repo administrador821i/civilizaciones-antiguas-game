@@ -51,10 +51,13 @@
     group.name = "Civ_Chichen_Itza_Maya";
     if (root && typeof root.add === "function") root.add(group);
 
-    // Materiales PBR luminosos (Yucatan caliza blanca, rojo cinabrio, azul maya, pasto tropical)
+    // Materiales PBR luminosos (Yucatan caliza blanca con normal map real Rock020)
+    var chiNorm = new THREE.TextureLoader().load("assets/textures/pbr_real/rock020_normal.png");
+    chiNorm.wrapS = chiNorm.wrapT = THREE.RepeatWrapping;
+    chiNorm.repeat.set(14, 14);
     var matGrass = new THREE.MeshStandardMaterial({ color: 0x5c8a3b, roughness: 0.88, metalness: 0.01 });
-    var matSacbe = new THREE.MeshStandardMaterial({ color: 0xe7dec8, roughness: 0.76, metalness: 0.02 });
-    var matStone = new THREE.MeshStandardMaterial({ color: 0xe3d8c0, roughness: 0.74, metalness: 0.03 });
+    var matSacbe = new THREE.MeshStandardMaterial({ color: 0xebe2ce, normalMap: chiNorm, normalScale: new THREE.Vector2(0.48, 0.48), roughness: 0.74, metalness: 0.02 });
+    var matStone = new THREE.MeshStandardMaterial({ color: 0xe3d8c0, normalMap: chiNorm, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.74, metalness: 0.03 });
     var matMayaRed = new THREE.MeshStandardMaterial({ color: 0xc23a2b, roughness: 0.66, metalness: 0.04 });
     var matMayaBlue = new THREE.MeshStandardMaterial({ color: 0x2282a8, roughness: 0.62, metalness: 0.04 });
     var matFlame = new THREE.MeshStandardMaterial({

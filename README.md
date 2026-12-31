@@ -2,6 +2,20 @@
 
 Experiencia 3D unificada en el navegador (Three.js / WebGL + activos Blender 5.3 GLB+LOD): explora la Tierra con **11 civilizaciones antiguas en su apogeo**, el **Grupo Local (6 galaxias)**, el **Sistema Solar 3D** y mundos habitables reales con entrada atmosférica en vivo y aterrizaje libre.
 
+## Galería de capturas
+
+| Globo 3D Interactivo (Planeta Tierra) | Antiguo Egipto — Guiza (2560 a.C.) |
+| :---: | :---: |
+| ![Globo 3D de la Tierra](docs/capturas/civilizaciones/01_globo_3d.png) | ![Pirámides de Guiza y Gran Esfinge](docs/capturas/civilizaciones/02_egipto_piramides.png) |
+
+| Templo del Valle (Antiguo Egipto) | La Atlántida — Metrópolis de Poseidón |
+| :---: | :---: |
+| ![Interior del Templo del Valle](docs/capturas/civilizaciones/03_egipto_templo_valle.png) | ![La Atlántida y el Gran Templo de Poseidón](docs/capturas/civilizaciones/04_atlantida_metropolis.png) |
+
+**Machu Picchu — Imperio Inca (1470 d.C.)**
+
+![Vista aérea de Machu Picchu y Huayna Picchu](docs/capturas/civilizaciones/05_machu_picchu_aereo.png)
+
 ## Cómo jugar
 
 - **Opción rápida**: abre `http://localhost:8080/index.html` ejecutando `INICIAR_JUEGO_HD.bat` (o `python servidor_hd.py`). Es necesario servirlo por HTTP local para cargar los modelos `.glb`.

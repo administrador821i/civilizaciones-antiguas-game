@@ -1015,7 +1015,15 @@
     land: landShipAndExit,
     getFlightMode: function () { return state.flightMode; },
     isFlying: function () { return state.flightMode !== "parked"; },
-    isModalOpen: function () { return !!state.modalOpen; }
+    isModalOpen: function () { return !!state.modalOpen; },
+    isNearShip: function () { return !!state.nearShip; },
+    getPadPos: function () { return state.shipGroup ? { x: state.padPos.x, y: state.padPos.y, z: state.padPos.z, yaw: state.padYaw } : null; },
+    getShipPos: function () {
+      if (!state.shipGroup) return null;
+      var p = state.flightMode === "launching" ? state.shipGroup.position : (state.flightMode === "flying" ? state.shipPos : state.padPos);
+      return { x: p.x, y: p.y, z: p.z, yaw: state.flightMode === "flying" ? state.shipYaw : state.padYaw };
+    },
+    getLandingPads: function () { return LANDING_PADS; }
   };
 
   injectStyles();
