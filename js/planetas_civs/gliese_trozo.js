@@ -12,6 +12,8 @@
   var X0 = -100, X1 = 100, Z0 = -110, Z1 = 90;
   var AGUA = -0.30;
 
+  var UTOPIA_LADO = 176; // huella cuadrada de la ciudad de Utopía (135 x 168 m); se allana bajo ella
+  var UTOPIA = null; // {x, z, h} de la ciudad de Utopía en este planeta: la vegetación y las construcciones la evitan
   var LADO = 320, FX = [-LADO, -210, X0, X1, 210, LADO], FZ = [-LADO, -215, Z0, Z1, 205, LADO]; // losetas de suelo; la central es la capital
 
   // ---------- plano del planeta ----------
@@ -153,6 +155,7 @@
     if (!sinRoca) for (i = 0; i < FORMACIONES.length; i++) d = Math.min(d, Math.hypot(x - FORMACIONES[i].x, z - FORMACIONES[i].z) - FORMACIONES[i].r);
     if (!sinRoca) d = Math.min(d, Math.max(Math.abs(x - MACIZO.x) - 64, Math.abs(z - MACIZO.z + 21) - 32));
     for (i = 0; i < PUENTES.length; i++) d = Math.min(d, Math.max(Math.abs(x - PUENTES[i].x) - 4.2, Math.abs(z - PUENTES[i].z) - 17.4));
+    if (UTOPIA) d = Math.min(d, Math.max(Math.abs(x - UTOPIA.x) - UTOPIA.h, Math.abs(z - UTOPIA.z) - UTOPIA.h));
     return Math.min(d, Math.hypot(x - NAVE.x, z - NAVE.z) - NAVE.r, Math.hypot(x - HORIZONTE.x, z - HORIZONTE.z) - HORIZONTE.r, Math.hypot(x - CRISTAL.x, z - CRISTAL.z) - CRISTAL.r);
   }
 
@@ -184,7 +187,7 @@
     var cresta = 1 - Math.abs(ruido(x * 0.0062 + 9, z * 0.0062 + 2) * 2 - 1); h += Math.pow(cresta, 3) * 95 * suave(260, 800, -x) * suave(330, 700, b);
     var v = Math.abs(z - rioLejos(x)); return mezcla(AGUA, h, suave(11, 120, v));
   }
-  function crearAltura(alturaPlaneta) {
+  function crearAltura(alturaPlaneta, meseta) {
     var cerca = function (x, z) {
       var s = lago(x, z);
       var base = Math.hypot(x, z) < 66 ? 0 : Math.max(0, alturaPlaneta(x, z) + 0.15);
@@ -196,10 +199,39 @@
       else h = AGUA - 1.75 * (1 - Math.exp(-s * 0.16)) + (ruido(x * 0.5, z * 0.5) - 0.5) * 0.25 * suave(0.3, 3, s);
       return h;
     };
-    return function (x, z) {
+    var natural = function (x, z) {
       var b = Math.max(Math.abs(x), Math.abs(z)); if (b <= LADO + 5) return cerca(x, z);
       return b >= 480 ? alturaLejos(x, z) : mezcla(cerca(x, z), alturaLejos(x, z), suave(LADO + 5, 480, b));
     };
+    // meseta para una construcción grande: plana bajo su huella, con 25 m de transición al relieve de alrededor
+    return function (x, z) {
+      var h = natural(x, z);
+      if (meseta && meseta.y != null) {
+        var dx = Math.max(Math.abs(x - meseta.x) - meseta.h, 0), dz = Math.max(Math.abs(z - meseta.z) - meseta.h, 0);
+        h = mezcla(meseta.y, h, suave(0, 25, Math.hypot(dx, dz)));
+      }
+      return h;
+    };
+  }
+
+  /** sitio llano y libre para una construcción cuadrada de `lado` metros, dentro del disco del planeta y fuera de la capital; el más cercano a la capital. Devuelve centro y altura media, o null */
+  function buscarSitio(altura, lado) {
+    var h = lado / 2, paso = 8, llano = null, menos = null;
+    for (var z = -300; z <= 300; z += paso) for (var x = -300; x <= 300; x += paso) {
+      if (Math.hypot(x, z) > 240) continue; // centro dentro del disco del planeta (r = 295 m): la huella cabe fuera de la capital
+      if (x + h + 25 > -100 && x - h - 25 < 100 && z + h + 25 > -110 && z - h - 25 < 90) continue; // capital con 25 m de margen, lo que cubre la transición
+      var ok = true, hmin = Infinity, hmax = -Infinity, suma = 0;
+      for (var j = -3; j <= 3 && ok; j++) for (var i = -3; i <= 3 && ok; i++) {
+        var px = x + i * h / 3, pz = z + j * h / 3;
+        if (!(lago(px, pz) < -3 && aObra(px, pz) > 4 && aSenda(px, pz) > 2)) { ok = false; break; }
+        var y = altura(px, pz); hmin = Math.min(hmin, y); hmax = Math.max(hmax, y); suma += y;
+      }
+      if (!ok) continue;
+      var desnivel = hmax - hmin, cand = { x: x, z: z, y: suma / 49, desnivel: desnivel };
+      if (desnivel < 4 && (!llano || Math.hypot(x, z) < Math.hypot(llano.x, llano.z))) llano = cand;
+      if (!menos || desnivel < menos.desnivel) menos = cand;
+    }
+    return llano || menos;
   }
 
   // ---------- sombreado común ----------
@@ -1418,8 +1450,10 @@
     precargar: function (THREE) { cargarModelos(THREE); materiales(THREE); ["hierba", "musgo", "guijarros", "grava"].forEach(function (c) { textura(THREE, c, { repite: 1, aniso: 8, flip: 1 }); textura(THREE, c + "_n", { repite: 1, aniso: 4, dato: 1, flip: 1 }); }); textura(THREE, "nubes", { repite: 1, flip: 1, aniso: 4 }); textura(THREE, "cumulos", { flip: 1, aniso: 2 }); },
     /** monta el planeta en `grupo` y devuelve los ganchos que usa el planeta */
     crear: function (THREE, grupo, alturaPlaneta) {
-      var altura = crearAltura(alturaPlaneta), estado = { n: 0, nivel: 0, cuadros: 0, ms: 0, cadaSombra: 3, alcance: 1, edificios: [], brotes: 0 }, g = new THREE.Group();
+      UTOPIA = null;
+      var meseta = {}, altura = crearAltura(alturaPlaneta, meseta), estado = { n: 0, nivel: 0, cuadros: 0, ms: 0, cadaSombra: 3, alcance: 1, edificios: [], brotes: 0 }, g = new THREE.Group();
       g.name = "Gliese_trozo_prueba"; grupo.add(g);
+      var sitio = buscarSitio(altura, UTOPIA_LADO); if (sitio) { meseta.x = sitio.x; meseta.z = sitio.z; meseta.y = sitio.y; meseta.h = UTOPIA_LADO / 2; UTOPIA = { x: sitio.x, z: sitio.z, h: UTOPIA_LADO / 2 }; }
       estado.grupo = g; estado.altura = altura; estado.avance = 0; estado.suelo = new THREE.Group(); estado.suelo.name = "trozo_suelo"; estado.agua = crearAgua(THREE);
       estado.agua.userData.ocultar.push(estado.suelo); g.add(estado.suelo, estado.agua); // el resto lo pone montar()
       return {
@@ -1428,6 +1462,8 @@
         choque: function (x, y, z) { return estado.choque ? estado.choque(x, y, z) : null; },
         agua: AGUA, hondo: function (x, z) { return Math.max(Math.abs(x), Math.abs(z)) > LADO ? 12 - Math.abs(z - rioLejos(x)) : lago(x, z); },
         altura: altura,
+        /** sitio de la ciudad de Utopía: centro x, z y altura plana; null si no hay sitio */
+        utopia: function () { return sitio ? { x: sitio.x, z: sitio.z, y: sitio.y, lado: UTOPIA_LADO } : null; },
         ajustarEscena: function (c) { ajustarEscena(THREE, c, estado); },
         /** sitio válido para objetos del juego: en tierra y lejos de construcciones */
         libre: function (x, z) { return lago(x, z) < -3 && aObra(x, z) > 4 && aSenda(x, z) > 2; },
