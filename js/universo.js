@@ -1495,6 +1495,7 @@
     scrollThrust: 0,
     surfScrollVel: 0,
     autoEnterCooldown: 0,
+    travel: null,
     orbAz: 0.9,
     orbPol: 1.08,
     orbDist: 44,
@@ -1897,7 +1898,7 @@
           warpJump({ systemId: p.systemId, planetId: p.id, scale: "system" });
         } else {
           state.planetId = p.id;
-          focusOnPlanet(p);
+          if (!flyToPlanetInSystem(p)) focusOnPlanet(p);
           renderDetail();
           renderCatalog();
           notifyState();
@@ -3622,6 +3623,18 @@
   }
 
   /* ==================== TRANSICIONES, SALTO HIPERESPACIAL Y PROXIMIDAD ==================== */
+  // Vuelo continuo por el sistema hasta un planeta (sin salto): la nave se desliza y al llegar entra en la atmósfera
+  var _travT = new THREE.Vector3(), _travD = new THREE.Vector3(), _travEnd = new THREE.Vector3();
+  function flyToPlanetInSystem(p, entrar) {
+    if (!state.pilotMode || state.scale !== "system" || state.entrySeq || state.warpActive || !animData.planetMeshes[p.id]) return false;
+    state.travel = { planet: p, t: 0, dur: 4.5, from: state.shipPos.clone(), entrar: entrar !== false };
+    state.autoEnterCooldown = 6;
+    state.shipSpeed = 0;
+    state.scrollThrust = 0;
+    showMomentary("🛰️ Viajando a " + p.name, "Vuelo continuo por el sistema solar · llegada automática");
+    return true;
+  }
+
   function focusOnPlanet(p) {
     if (!p || !animData.planetMeshes[p.id]) return;
     scene.updateMatrixWorld(true);
@@ -3734,6 +3747,7 @@
     if (!(opts && opts.vuelo)) cerrarVuelo();
     if (newScale !== "system") state.cutawayMode = false;
     state.scale = newScale;
+    state.travel = null;
     state.autoEnterCooldown = 3.2;
     state.scrollThrust = 0;
     state.surfScrollVel = 0;
@@ -3776,6 +3790,7 @@
 
   function setPilotMode(on) {
     state.pilotMode = !!on;
+    state.travel = null;
     dom.pilotTgl.classList.toggle("active", state.pilotMode);
     dom.pilotTgl.textContent = state.pilotMode ? "🕹️ Piloto Nave" : "🎥 Cámara Orbital";
     if (spaceShip) spaceShip.visible = state.pilotMode && state.scale !== "surface";
@@ -3793,6 +3808,7 @@
     }
     var targetPlanet = opts.planetId ? DATA.findPlanet(opts.planetId) : (targetSys && targetSys.planets[0] ? targetSys.planets[0] : null);
     var targetScale = opts.scale || "system";
+    if (opts.planetId && targetPlanet && targetSys && targetSys.id === state.systemId && targetGalId === state.galaxyId && targetScale === "system" && flyToPlanetInSystem(targetPlanet, !!opts.entrar)) return;
 
     state.warpActive = true;
     playWarpAudio(intergalactic);
@@ -4351,6 +4367,22 @@
       camera.position.lerp(_tmpV.set(camX, camY, camZ), Math.min(1, dt * 8));
       camera.lookAt(state.shipPos.x + fx * 22, state.shipPos.y + 0.5 + fy * 14, state.shipPos.z + fz * 22);
 
+      if (state.travel) {
+        var tr = state.travel;
+        tr.t += dt;
+        var uT = Math.min(1, tr.t / tr.dur), eT = uT * uT * (3 - 2 * uT);
+        animData.planetMeshes[tr.planet.id].getWorldPosition(_travT);
+        var entT = animData.planetEntries[tr.planet.id];
+        _travD.copy(tr.from).sub(_travT);
+        if (_travD.lengthSq() < 1e-6) _travD.set(0, 0, 1);
+        _travEnd.copy(_travT).add(_travD.normalize().multiplyScalar((entT ? entT.pr : 2.2) + 7));
+        state.shipPos.lerpVectors(tr.from, _travEnd, eT);
+        state.shipYaw = Math.atan2(state.shipPos.x - _travT.x, state.shipPos.z - _travT.z); // el frente es (-sin, -cos)
+        state.shipPitch = -0.05;
+        state.shipSpeed = 0;
+        if (uT >= 1) { state.travel = null; if (tr.entrar) startAtmosphericEntry(tr.planet); else focusOnPlanet(tr.planet); }
+      }
+
       var absS = Math.abs(state.shipSpeed);
       var movingFwd = state.shipSpeed > 2.5 || state.scrollThrust > 2.0;
       if (state.scale === "localgroup") {
@@ -4607,7 +4639,7 @@
     jumpToPlanet: function (planetName, mode) {
       var p = DATA.findPlanet(planetName);
       if (!p) return;
-      warpJump({ galaxyId: p.galaxyId, systemId: p.systemId, planetId: p.id, scale: mode === "surface" ? "surface" : "system" });
+      warpJump({ galaxyId: p.galaxyId, systemId: p.systemId, planetId: p.id, scale: mode === "surface" ? "surface" : "system", entrar: mode === "surface" });
     },
     getStorySlot: function () { return dom.storySlot; },
     getCurrentState: getCurrentState,
