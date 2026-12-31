@@ -3219,6 +3219,7 @@
         "  vec3 tri = texture2D(map, vWP.zy * 0.004).rgb * bw.x + texture2D(map, vWP.xz * 0.004).rgb * bw.y + texture2D(map, vWP.xy * 0.004).rgb * bw.z;\n" +
         "  diffuseColor *= vec4(tri, 1.0);");
     };
+    mat.userData.tri = true;
     mat.needsUpdate = true;
   }
 
@@ -3575,6 +3576,7 @@
       }));
       surfMesh.receiveShadow = true;
       if (p.id === "gliese-163-b" && surfMesh.material.map) { // triplanar: la roca de las paredes ya no se estira desde arriba
+        surfMesh.material.userData.tri = true;
         surfMesh.material.onBeforeCompile = function (sh) {
           sh.vertexShader = "varying vec3 vWP;\nvarying vec3 vWN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>",
             "#include <worldpos_vertex>\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * objectNormal);");
@@ -4434,9 +4436,8 @@
     if (animData.waterMat) animData.waterMat.uniforms.uTime.value = elapsed;
     if (window.Gliese163B && window.Gliese163B.tick) window.Gliese163B.tick(elapsed);
     if (animData.cieloSigue && camera) animData.cieloSigue.position.copy(camera.position);
-    if (animData.cieloSigue && !animData.triHecho && worldRoot) { // props de 163 b: una vez, cuando ya están en la escena
-      animData.triHecho = true;
-      worldRoot.traverse(function (o) { if (o.isMesh && o.material && o.material.map && o.material.type === "MeshStandardMaterial" && !o.material.onBeforeCompile.toString().includes("vWN")) aplicarTriplanar(o.material); });
+    if (animData.cieloSigue && worldRoot && (animData.triFrame = (animData.triFrame || 0) + 1) % 60 === 0) { // props de 163 b: se revisa cada 60 fotogramas por si entran props nuevos
+      worldRoot.traverse(function (o) { if (o.isMesh && o.material && o.material.map && !o.material.userData.tri && (o.material.isMeshStandardMaterial || o.material.isMeshPhongMaterial)) aplicarTriplanar(o.material); });
     }
     if (animData.cloudSeaMat) animData.cloudSeaMat.uniforms.uTime.value = elapsed;
 
