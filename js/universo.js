@@ -581,6 +581,7 @@
       day: load("earth_atmos_2048.jpg", true),
       normal: load("earth_normal_2048.jpg", false),
       rough: rough,
+      lights: load("earth_lights_2048.png", true),
       clouds: load("earth_clouds_1024.png", true),
       moon: load("moon_1024.jpg", true)
     };
@@ -2694,9 +2695,9 @@
         roughnessMap: tex.roughMap,
         roughness: real ? 1.0 : 0.88,
         metalness: 0.06,
-        emissive: tex.emissiveMap ? new THREE.Color(0xff5a1f) : new THREE.Color(0x000000),
-        emissiveMap: tex.emissiveMap || null,
-        emissiveIntensity: tex.emissiveMap ? 1.45 : 0.0
+        emissive: real ? new THREE.Color(0xffc477) : (tex.emissiveMap ? new THREE.Color(0xff5a1f) : new THREE.Color(0x000000)),
+        emissiveMap: real ? real.lights : (tex.emissiveMap || null),
+        emissiveIntensity: real ? 0.55 : (tex.emissiveMap ? 1.45 : 0.0)
       });
       var mesh = new THREE.Mesh(new THREE.SphereGeometry(pr, 44, 32), mat);
       mesh.userData.pickPlanet = p.id;
