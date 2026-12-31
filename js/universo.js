@@ -3933,7 +3933,7 @@
   // prueba (sin efecto si no está): ?prueba=pie salta la bajada y arranca a pie; x, z, yaw y pitch opcionales
   var PRUEBA_PIE = new URLSearchParams(location.search).get("prueba") === "pie";
   function esPilotable(p) { return !PRUEBA_PIE && !!(p && window.VueloPlaneta && window.VueloPlaneta.PLANETAS[p.id]); }
-  function cerrarVuelo() { if (vuelo) { vuelo.cerrar(); vuelo = null; } }
+  function cerrarVuelo() { if (vuelo) { vuelo.cerrar(); vuelo = null; dom.canvas.style.filter = ""; } }
 
   /** cruce de la atmósfera y vuelo hasta el suelo a los mandos del jugador */
   function iniciarVuelo(planet) {
@@ -3943,6 +3943,7 @@
     if (dom.catDrawer) dom.catDrawer.classList.add("closed");
     if (dom.entryPlasma) dom.entryPlasma.classList.remove("vacuum");
     playEntryAudio(false, false);
+    dom.canvas.style.filter = planet.esLuna ? "none" : dom.canvas.style.filter; // la Luna va sin el filtro de oscurecer del lienzo
     vuelo = window.VueloPlaneta.iniciar({
       THREE: THREE, id: planet.id, nombre: planet.name, state: state, camera: camera, renderer: renderer, dom: dom, entorno: scene.environment,
       teclas: function () { return keys; }, crearNave: createSpaceShipMesh, aviso: showMomentary,
@@ -3969,7 +3970,7 @@
       // la nave se aleja de la Luna en la dirección contraria a la Tierra, fuera de su radio de entrada
       var c = m.getWorldPosition(new THREE.Vector3()), tierra = m.parent ? m.parent.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3();
       var away = c.clone().sub(tierra); if (away.lengthSq() < 1e-9) away.set(1, 0, 0); away.normalize();
-      var pos = c.clone().addScaledVector(away, 6); pos.y += 1;
+      var pos = c.clone().addScaledVector(away, 12); pos.y += 1;
       state.shipPos.copy(pos); state.shipYaw = Math.atan2(away.x, away.z); state.shipPitch = -0.1;
       state.autoEnterCooldown = 8; // no volver a entrar en la Tierra al despegar
     }

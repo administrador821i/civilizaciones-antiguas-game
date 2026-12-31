@@ -113,11 +113,11 @@
     var geo = new THREE.DodecahedronGeometry(1, 0), q = geo.attributes.position;
     for (var i = 0; i < q.count; i++) q.setXYZ(i, q.getX(i) * (0.8 + azar() * 0.4), q.getY(i) * (0.6 + azar() * 0.5), q.getZ(i) * (0.8 + azar() * 0.4));
     geo.computeVertexNormals();
-    var N = 1400, malla = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x77736d, roughness: 0.95 }), N), m = new THREE.Matrix4(), pos = new THREE.Vector3(), esc = new THREE.Vector3(), rot = new THREE.Quaternion(), e = new THREE.Euler();
+    var N = 2400, malla = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0x77736d, roughness: 0.95 }), N), m = new THREE.Matrix4(), pos = new THREE.Vector3(), esc = new THREE.Vector3(), rot = new THREE.Quaternion(), e = new THREE.Euler();
     for (var k = 0; k < N; k++) {
       var x = (azar() - 0.5) * 1700, z = (azar() - 0.5) * 1700;
       if (Math.abs(x) < 4 && Math.abs(z) < 4) continue;
-      var s = 0.12 + Math.pow(azar(), 3) * 2.4;
+      var s = 0.05 + Math.pow(azar(), 2.5) * 1.2;
       pos.set(x, sueloEn(x, z) + s * 0.2, z);
       esc.set(s, s * (0.6 + azar() * 0.4), s * (0.8 + azar() * 0.4));
       e.set(azar() * 6.28, azar() * 6.28, azar() * 6.28); rot.setFromEuler(e);
@@ -156,18 +156,18 @@
     var N = 4000, pos = new Float32Array(N * 3);
     for (var i = 0; i < N; i++) { var u = azar() * 2 - 1, t = azar() * 6.2832, s = Math.sqrt(1 - u * u); pos.set([s * Math.cos(t) * 5e8, u * 5e8, s * Math.sin(t) * 5e8], i * 3); }
     var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    return new THREE.Points(g, new THREE.PointsMaterial({ color: 0x9aa0a8, size: 1.1, sizeAttenuation: false }));
+    return new THREE.Points(g, new THREE.PointsMaterial({ color: 0x4a4f57, size: 1, sizeAttenuation: false }));
   }
 
   /** monta la escena de la Luna en `escena` y devuelve luces y lo que hay que actualizar */
   function montar(THREE, escena) {
-    var sol = normal(LUZ_DIR), luz = new THREE.DirectionalLight(0xffffff, 3.2);
+    var sol = normal(LUZ_DIR), luz = new THREE.DirectionalLight(0xffffff, 4.2);
     luz.castShadow = true; luz.shadow.mapSize.set(2048, 2048);
     var cam = luz.shadow.camera; cam.left = -90; cam.right = 90; cam.top = 90; cam.bottom = -90; cam.near = 1; cam.far = 4e6; cam.updateProjectionMatrix();
     luz.shadow.bias = -0.0004; luz.shadow.normalBias = 0.03;
     luz.position.set(sol[0] * 1e6, sol[1] * 1e6, sol[2] * 1e6);
     escena.add(luz, luz.target);
-    var tierraLuz = new THREE.HemisphereLight(0x2a3d5c, 0x000000, 0.12);
+    var tierraLuz = new THREE.HemisphereLight(0x202428, 0x000000, 0.03);
     escena.add(tierraLuz);
     var suelo = crearSuelo(THREE), rocas = crearRocas(THREE);
     escena.add(crearGlobo(THREE), suelo, rocas, crearTierra(THREE), crearEstrellas(THREE));
