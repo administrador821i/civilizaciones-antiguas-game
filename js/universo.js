@@ -681,8 +681,9 @@
     // Especular de la Tierra: blanco = océano (brillo). Se invierte para usarlo como roughnessMap (verde = rugosidad).
     var rough = load("earth_specular_2048.jpg", false);
     loader.load(base + "earth_specular_2048.jpg", function (img) {
-      var cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
-      var cx = cv.getContext("2d"); cx.drawImage(img, 0, 0);
+      var src = img.image || img; // TextureLoader entrega una Texture; la imagen real está en .image
+      var cv = document.createElement("canvas"); cv.width = src.width; cv.height = src.height;
+      var cx = cv.getContext("2d"); cx.drawImage(src, 0, 0);
       var d = cx.getImageData(0, 0, cv.width, cv.height), px = d.data;
       for (var i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = 255 - px[i]; }
       cx.putImageData(d, 0, 0);
@@ -949,6 +950,7 @@
       uniforms: {
         uTime: { value: 0 },
         uCloudMap: { value: cloudTex },
+        uRealClouds: { value: p && p.isEarth && cloudTex ? 1.0 : 0.0 },
         uSunPos: { value: sunPos ? sunPos.clone() : new THREE.Vector3(0, 0, 0) },
         uDayTint: { value: dayTint },
         uRimTint: { value: rimTint },
@@ -968,7 +970,8 @@
         "}"
       ].join("\n"),
       fragmentShader: [
-        "uniform float uTime, uSwirl, uOpacity;",
+        "uniform float uTime, uSwirl, uOpacity, uRealClouds;",
+        "uniform sampler2D uCloudMap;",
         "uniform vec3 uSunPos, uDayTint, uRimTint;",
         "varying vec3 vLocalDir;",
         "varying vec3 vNormalW, vWorldPos;",
@@ -1001,7 +1004,10 @@
         "  float bands = sin(d.y * 12.0 + w * 4.5) * 0.12;",
         "  float live = fbm3(sp * 6.4 + vec3(w * 1.4, -w * 0.9, uTime * 0.04)) + bands;",
         "  float cyclone = smoothstep(0.55, 0.06, ed) * (sin(atan(sp.y - eyeC.y, sp.x - eyeC.x) * 3.0 - ed * 18.0 + uTime * 0.4) * 0.5 + 0.5) * uSwirl * 0.52;",
-        "  float alpha = clamp((smoothstep(0.36, 0.78, live) * 0.88 + cyclone) * uOpacity, 0.0, 0.95);",
+        "  vec3 dl = normalize(vLocalDir);",
+        "  vec2 cuv = vec2(atan(dl.z, dl.x) / 6.2831853 + 0.5, asin(clamp(dl.y, -1.0, 1.0)) / 3.1415927 + 0.5);",
+        "  float realC = texture2D(uCloudMap, cuv).r;",
+        "  float alpha = clamp((smoothstep(0.36, 0.78, live) * 0.88 + cyclone) * uOpacity * mix(1.0, smoothstep(0.2, 0.65, realC), uRealClouds), 0.0, 0.95);",
         "  vec3 N = normalize(vNormalW);",
         "  vec3 L = normalize(uSunPos - vWorldPos);",
         "  vec3 V = normalize(cameraPosition - vWorldPos);",
