@@ -2993,7 +2993,7 @@
     var stars = sys.stars || [{ name: sys.star, type: p.starType, skySize: 0.7, skyPos: [0.38, 0.34, -0.86] }];
 
     state.surfNoise = makeNoise2D(p.seed ^ 0x77aa);
-    scene.fog = p.noAtm ? null : new THREE.FogExp2(sky.fog, isProxima ? 0.0024 : (isFullPlanetKit ? 0.00145 : (p.gasGiant ? 0.0085 : 0.0032)));
+    scene.fog = p.noAtm ? null : new THREE.FogExp2(sky.fog, isProxima ? 0.0024 : (p.id === "gliese-163-b" ? 0.0016 : (isFullPlanetKit ? 0.00145 : (p.gasGiant ? 0.0085 : 0.0032))));
 
     // Configurar hasta 3 soles reales en el cielo del planeta según la arquitectura de su sistema
     var s1Cfg = stars[0] || {};
@@ -3069,6 +3069,7 @@
     });
     var skyMesh = new THREE.Mesh(new THREE.SphereGeometry(1080, 40, 26), skyMat);
     worldRoot.add(skyMesh);
+    if (p.id === "gliese-163-b") animData.cieloSigue = skyMesh; // 163 b mide 4 km: la cúpula sigue a la cámara o se ve desde fuera
     animData.skyMat = skyMat;
     animData.skyDualOrbit = (sys.binaryMode === "close" && stars.length >= 2);
     animData.skyBaseSun1 = d1.clone();
@@ -3282,6 +3283,7 @@
       if (isKepler) { cLand.setRGB(0.26, 0.52, 0.25); cSand.setRGB(0.56, 0.58, 0.44); }
       if (isCalidoArido) { cLand.setRGB(0.76, 0.50, 0.28); cSand.setRGB(0.84, 0.64, 0.40); }
       var cRock = isProxima ? new THREE.Color(0.36, 0.25, 0.18) : (isCalidoArido ? new THREE.Color(0.62, 0.28, 0.16) : new THREE.Color(0.30, 0.31, 0.29));
+      if (p.id === "gliese-163-b") { cLand.setRGB(0.07, 0.06, 0.06); cSand.setRGB(0.10, 0.08, 0.07); cRock.setRGB(0.05, 0.05, 0.05); } // basalto casi negro: el rojo lo pone la lava
       var cSnow = new THREE.Color(0.92, 0.96, 1.0);
       for (var i = 0; i < pa.count; i++) {
         var x = pa.getX(i), z = pa.getZ(i);
@@ -4095,6 +4097,7 @@
     }
     if (animData.accretion) animData.accretion.rotation.z += dt * 0.35;
     if (animData.waterMat) animData.waterMat.uniforms.uTime.value = elapsed;
+    if (animData.cieloSigue && camera) animData.cieloSigue.position.copy(camera.position);
     if (animData.cloudSeaMat) animData.cloudSeaMat.uniforms.uTime.value = elapsed;
 
     // Descargas eléctricas 3D dinámicas en mundos con tormentas (Kepler-47c, Júpiter, K2-18b, Venus)
