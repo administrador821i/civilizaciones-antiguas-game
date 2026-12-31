@@ -2403,6 +2403,7 @@
     var sys = getSelectedSystem();
     if (window.GlieseTrozo && sys.planets.some(function (p) { return p.id === "gliese-667-c-c"; })) setTimeout(function () { window.GlieseTrozo.precargar(THREE); }, 1200);
     if (window.Gliese163D && sys.planets.some(function (p) { return p.id === "gliese-163-d" || p.id === "sgr-a-glacies"; })) setTimeout(function () { window.Gliese163D.precargar(THREE); }, 1200);
+    if (window.Gliese163B && sys.planets.some(function (p) { return p.id === "gliese-163-b"; })) setTimeout(function () { window.Gliese163B.precargar(); }, 1200);
     var gal = getSelectedGalaxy();
     worldRoot.add(createStarfield(3000, 520, 2400, 1.55));
 
@@ -2863,7 +2864,7 @@
       state.surfPos.y = Math.max(state.surfPos.y, terrainY(state.surfPos.x, state.surfPos.z, pCur) + 9.0);
       showMomentary("🚀 Vuelo libre sobre " + (pCur ? pCur.name : "el planeta"), "[WASD/Scroll] explorar · [Espacio] subir · [Q/C] descender y aterrizar donde quieras");
     } else {
-      var gyNow = Math.max(0, terrainY(state.surfPos.x, state.surfPos.z, pCur));
+      var gyNow = Math.max(sueloMinimo(pCur), terrainY(state.surfPos.x, state.surfPos.z, pCur));
       state.surfPos.y = gyNow;
       if (shipDocked) {
         shipDocked.visible = true;
@@ -2875,11 +2876,14 @@
   }
 
   /* --- ESCALA 4: SUPERFICIE PLANETARIA CON CIELO MULTI-ESTELAR, ANILLOS, LUNAS Y GALAXIAS --- */
+  // shortcut: solo Gliese 163 b admite alturas negativas (cañón); el resto se queda en 0
+  function sueloMinimo(p) { return p && p.id === "gliese-163-b" ? -1e6 : 0; }
   function terrainY(x, z, planet) {
     if (!state.surfNoise) return 0;
     var p = planet || getSelectedPlanet();
     if (p && p.gasGiant) return -8;
     if (p && (p.id === "gliese-163-d" || p.id === "sgr-a-glacies") && window.Gliese163D) return window.Gliese163D.altura(x, z);
+    if (p && p.id === "gliese-163-b" && window.Gliese163B) return window.Gliese163B.altura(x, z);
     var d = Math.hypot(x, z);
     if (p && p.id === "proxima-centauri-b") {
       // Canon volcanico serpenteante con paredes estratificadas y picos montanosos hacia la enana roja
@@ -2955,6 +2959,12 @@
     clearWorld();
     var p = getSelectedPlanet();
     if (!p) { setScale("system"); return; }
+    // la altura de 163 b llega async: esperar antes de muestrear, una sola vez (si falla, sigue sin relieve)
+    if (p.id === "gliese-163-b" && window.Gliese163B && !window.Gliese163B.listo() && !state.g163Espero) {
+      state.g163Espero = true;
+      window.Gliese163B.precargar().then(buildSurfaceScene);
+      return;
+    }
 
     var sys = getSelectedSystem();
     var gal = getSelectedGalaxy();
@@ -3279,7 +3289,7 @@
       }
       geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
       geo.computeVertexNormals();
-      var surfBiome = p.planetClass === "lava_world" ? "volcanic_lava"
+      var surfBiome = p.planetClass === "lava_world" || p.id === "gliese-163-b" ? "volcanic_lava"
         : (p.planetClass === "ice_world" || p.flux < 0.34 ? "glacial_ice"
           : (p.noAtm || p.planetClass === "airless" || isProxima ? "rock_basalt"
             : (pal.dry || isCalidoArido ? "desert_ochre" : "temperate_rock")));
@@ -3390,7 +3400,7 @@
 
       // Rocas PBR fracturadas realistas (omitir en planetas con kit completo Blender GLB+LOD para cero duplicación ni cajas)
       var rnd = mulberry(p.seed ^ 0xbeef), dummy = new THREE.Object3D();
-      var rockCount = isFullPlanetKit ? 0 : (p.name === "K2-18 b" ? 35 : 220);
+      var rockCount = isFullPlanetKit || p.id === "gliese-163-b" ? 0 : (p.name === "K2-18 b" ? 35 : 220);
       var rockGeo = makeCraggyRockGeo(p.seed);
       var rockTint = surfBiome === "glacial_ice" ? 0xcbe4ff : (surfBiome === "desert_ochre" ? 0xd9a77e : (surfBiome === "volcanic_lava" ? 0x3b3534 : 0xa8a29e));
       var rocks = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({
@@ -4222,7 +4232,7 @@
         var barEst = state.surfPos.y > 14 ? "1,2 bar · Cumbres Ciclónicas" : (state.surfPos.y > 3 ? "18 bar · Zona Eléctrica" : "65 bar · Hidrógeno Denso");
         dom.telSpd.textContent = altKm + " km · " + barEst;
       } else if (state.surfFlightMode) {
-        var gyFly = Math.max(0, terrainY(state.surfPos.x, state.surfPos.z, pCur));
+        var gyFly = Math.max(sueloMinimo(pCur), terrainY(state.surfPos.x, state.surfPos.z, pCur));
         var flyBoost = keys["shift"] ? 2.1 : 1.25;
         var vertF = (keys[" "] ? 1 : 0) - (keys["q"] || keys["c"] ? 1 : 0);
         if (fwd || str) {
@@ -4241,7 +4251,7 @@
         else {
         var gy = (typeof animData.getWalkHeight === "function")
           ? animData.getWalkHeight(state.surfPos.x, state.surfPos.z, state.surfPos.y)
-          : Math.max(0, terrainY(state.surfPos.x, state.surfPos.z, pCur));
+          : Math.max(sueloMinimo(pCur), terrainY(state.surfPos.x, state.surfPos.z, pCur));
         if (keys[" "] && Math.abs(state.surfPos.y - gy) < 0.35) { state.surfVy = 8.4; }
         if ((state.surfVy || 0) !== 0 || state.surfPos.y > gy + 0.05) {
           state.surfVy = (state.surfVy || 0) - 20.0 * dt;

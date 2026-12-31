@@ -1,0 +1,13 @@
+{
+ "nx": 256,
+ "nz": 512,
+ "celda": 8.0,
+ "xmin": -1024.0,
+ "xmax": 1024.0,
+ "zmin": -4096.0,
+ "zmax": -0.0,
+ "ymin": -191.69056701660156,
+ "ymax": 668.5027465820312,
+ "ejes": "X = x Blender; Z = -y Blender; Y = z Blender (altura)",
+ "fuente": "gliese_163b_fase5_v002.blend"
+}
