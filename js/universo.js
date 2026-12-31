@@ -555,6 +555,27 @@
     }
   }
 
+  // Tierra y Luna con texturas reales de dominio público (NASA vía three.js examples, ver assets/texturas_tierra_luna/LICENCIA.md)
+  var realEarthMoonCache = null;
+  function getRealEarthMoonTextures() {
+    if (realEarthMoonCache) return realEarthMoonCache;
+    var loader = new THREE.TextureLoader();
+    var base = "assets/texturas_tierra_luna/";
+    function load(file, srgb) {
+      var t = loader.load(base + file);
+      t.anisotropy = 8;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      return markCachedTex(t);
+    }
+    realEarthMoonCache = {
+      day: load("earth_atmos_2048.jpg", true),
+      normal: load("earth_normal_2048.jpg", false),
+      clouds: load("earth_clouds_1024.png", true),
+      moon: load("moon_1024.jpg", true)
+    };
+    return realEarthMoonCache;
+  }
+
   // Caché de texturas PBR HD (ciclones espirales, óvalos de tormenta, crestas tectónicas, cráteres y normalMap Sobel real)
   var texCache = {};
   function getPlanetTextures(p) {
@@ -2652,13 +2673,15 @@
       pivot.add(tiltGrp);
 
       var tex = getPlanetTextures(p);
+      var real = p.isEarth ? getRealEarthMoonTextures() : null;
+      if (real) { tex = Object.assign({}, tex, { map: real.day, normalMap: real.normal, cloudTex: real.clouds, roughMap: null }); }
       var pr = p.gasGiant ? Math.min(3.8, 1.8 + p.radius * 0.42) : Math.min(2.6, 0.95 + p.radius * 0.72);
       var mat = new THREE.MeshStandardMaterial({
         map: tex.map,
         normalMap: tex.normalMap,
         normalScale: new THREE.Vector2(p.gasGiant ? 0.55 : 1.55, p.gasGiant ? 0.55 : 1.55),
         roughnessMap: tex.roughMap,
-        roughness: 0.88,
+        roughness: real ? 0.6 : 0.88,
         metalness: 0.06,
         emissive: tex.emissiveMap ? new THREE.Color(0xff5a1f) : new THREE.Color(0x000000),
         emissiveMap: tex.emissiveMap || null,
@@ -2713,8 +2736,10 @@
           tiltGrp.add(mPiv);
           var mR = Math.max(1.5, pr + (mn.dist || 2.0));
           var mMesh = new THREE.Mesh(
-            new THREE.SphereGeometry(mn.radius || 0.28, 18, 14),
-            new THREE.MeshStandardMaterial({ color: mn.color || 0xc2beb6, roughness: 0.92 })
+            new THREE.SphereGeometry(mn.radius || 0.28, 32, 24),
+            mn.name === "Luna"
+              ? new THREE.MeshStandardMaterial({ map: getRealEarthMoonTextures().moon, roughness: 0.96, metalness: 0 })
+              : new THREE.MeshStandardMaterial({ color: mn.color || 0xc2beb6, roughness: 0.92 })
           );
           mMesh.position.set(mR, 0.2 * (mi - 0.5), 0);
           mPiv.add(mMesh);
