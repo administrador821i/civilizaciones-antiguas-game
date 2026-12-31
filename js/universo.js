@@ -3602,6 +3602,11 @@
           if (Math.max(Math.abs(x), Math.abs(z)) > 305) wCol = 1;
           c = c.clone().lerp(new THREE.Color(0.16, 0.36, 0.22), wCol);
         }
+        if (isKepler && h > 1.2) { // roca por pendiente: laderas empinadas se ven de piedra, no de hierba
+          var sl = Math.max(Math.abs(terrainY(x + 1.5, z, p) - h), Math.abs(terrainY(x, z + 1.5, p) - h)) / 1.5;
+          var rk = Math.min(1, Math.max(0, (sl - 0.35) / 0.55));
+          c = c.clone().lerp(new THREE.Color(0.34, 0.31, 0.28), rk * 0.85);
+        }
         cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
       }
       geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));

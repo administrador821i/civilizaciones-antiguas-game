@@ -342,8 +342,10 @@
         kitGroup.add(grassIM);
         var treeAssets = [A.roble_frondoso, A.abedul_claro, A.pino_maduro];
         for (var t = 0; t < 180; t++) {
-          var ang = seededRand(t * 23.7) * Math.PI * 2;
-          var dist = 32 + Math.pow(seededRand(t * 14.3), 0.78) * 256;
+          // agrupados: 12 rodales; cada árbol cae cerca de su rodal
+          var rodal = t % 12;
+          var ang = seededRand(rodal * 41.3) * Math.PI * 2 + (seededRand(t * 23.7) - 0.5) * 0.45;
+          var dist = Math.min(288, Math.max(32, 40 + seededRand(rodal * 17.9) * 220 + (seededRand(t * 14.3) - 0.5) * 44));
           var tx = Math.cos(ang) * dist, tz = Math.sin(ang) * dist;
           if (Math.abs(tx) < 10) continue; // Respetar río central
           if (nearHub(tx, tz, -12)) continue;
