@@ -713,7 +713,7 @@
       root.userData.andar = andar;
       // fauna nueva también choca con el jugador (sus radios se fijan como el buey)
       var faunaNueva = ["kryo", "deslizador", "taladrador", "tripodo", "cryo"].reduce(function (a, k) { return a.concat(especies[k]); }, []);
-      if (andar) andar.moviles = humanos.concat(especies.buey.map(function (b) { b.radio = 1.1; return b; }), especies.zorro, faunaNueva.map(function (b) { b.radio = 1.1; return b; }));
+      if (andar) andar.moviles = humanos.concat(especies.buey.map(function (b) { b.radio = 1.1; return b; }), especies.zorro, faunaNueva.map(function (b) { b.radio = 1.1; return b; }), especies.avep.map(function (b) { b.radio = 0.8; return b; }));
   
       // las cúpulas están cerradas: junto a su base se entra al jardín, y desde el cristal se vuelve a salir por donde se entró
       var CUPULAS = (DISP.EDIF || []).filter(function (e) { return /^cupula/.test(e.m); }), salida = null;

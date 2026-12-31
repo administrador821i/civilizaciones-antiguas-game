@@ -1024,7 +1024,7 @@
     "  float zona=smoothstep(-.1,.4,an)*(1.-smoothstep(1.1,1.7,an));",
     "  float vy=smoothstep(.22,.32,y)*(1.-smoothstep(.52,.64,y));",
     // Glacies: la aurora cubre todo el horizonte visible, como en la lámina (Gliese 163 d no cambia)
-    "  if(uAgu>.5){ zona=1.-smoothstep(.9,1.6,abs(an)); vy=smoothstep(.16,.26,y)*(1.-smoothstep(.62,.78,y)); }",
+    "  if(uAgu>.5){ zona=.55+.45*cos(an); vy=smoothstep(.16,.26,y)*(1.-smoothstep(.62,.78,y)); }",
     // sin bandas verticales: el ruido de la cortina es de baja frecuencia en azimut
     "  float cur=smoothstep(.34,.80,fbm(vec2(an*3.+uT*.02,y*2.)))*(.7+.3*rr(vec2(an*5.,y*3.-uT*.05)));",
     "  vec3 ac=mix(vec3(.047,.72,.43),vec3(.25,.20,1.0),smoothstep(.3,.55,y+.2*rr(vec2(an*2.,uT*.03))));",
