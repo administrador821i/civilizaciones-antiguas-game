@@ -3466,7 +3466,7 @@
       if (renderer) renderer.toneMappingExposure = 0.86;
       if (bloomPass) { bloomPass.strength = 0.08; bloomPass.radius = 0.24; bloomPass.threshold = 1.35; }
     }
-    var hemiL = new THREE.HemisphereLight(sky.hemiSky, sky.hemiGnd, p.noAtm ? 0.14 : (isBioWorld ? 0.44 : (isCalidoArido ? 0.54 : 0.56)));
+    var hemiL = new THREE.HemisphereLight(sky.hemiSky, sky.hemiGnd, p.noAtm ? 0.14 : (isKepler ? 1.4 : (isBioWorld ? 0.44 : (isCalidoArido ? 0.54 : 0.56)))); // Kepler: relleno para que el primer plano no quede a oscuras
     worldRoot.add(hemiL);
     var sunL1 = new THREE.DirectionalLight(c1, isKepler ? 1.28 : (isBioWorld ? 1.05 : (isCalidoArido ? 1.32 : 1.45)));
     sunL1.position.copy(d1).multiplyScalar(isFullPlanetKit ? 190 : 180);
