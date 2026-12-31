@@ -14,6 +14,7 @@
   window.PlanetCivilizations = window.PlanetCivilizations || {};
 
   var ASSET_BASE = "assets/blender/gliese_667/";
+  var UTOPIA_BASE = "assets/blender/utopia/";
 
   function safeY(getHeightAt, x, z) {
     if (typeof getHeightAt !== "function") return 0;
@@ -97,6 +98,17 @@
       posada.name = "nave_tipo_tierra_0"; posada.position.set(N.x, 0, N.z); posada.rotation.y = N.rot; posada.scale.setScalar(0.8); group.add(posada);
       nave = posada;
     });
+
+    // Ciudad de Utopía (modelo ligero, 1 unidad = 1 m) en una zona libre, lejos de la capital
+    loader.load(UTOPIA_BASE + "utopia_ciudad_ligero.glb", function (gltf) {
+      var ciudad = gltf.scene;
+      var caja = new THREE.Box3().setFromObject(ciudad), centro = caja.getCenter(new THREE.Vector3());
+      var sitio = mundo.utopia();
+      if (!sitio) return console.warn("[civ_gliese_667_kit] sin sitio libre para Utopía");
+      ciudad.name = "utopia_ciudad";
+      ciudad.position.set(sitio.x - centro.x, sitio.y, sitio.z - centro.z); // y=0 del modelo es el suelo; el sótano baja bajo él
+      group.add(ciudad);
+    }, undefined, function (err) { console.warn("[civ_gliese_667_kit] Error utopia_ciudad:", err); });
 
     // Fauna animada en 360°: 12 ciervos moteados + 12 aves esmeralda
     loadPair("ciervo_667").then(function (pair) {

@@ -14,6 +14,14 @@
       mapa: "assets/blender/gliese_667/trozo/mapa.webp", ciudad: "assets/blender/gliese_667/trozo/mapa_ciudad.webp", // el mundo real visto desde arriba: 2048 m y 340 m de lado, centrados en la ciudad
       filtro: [1, 1.07, 1.08], exposicion: 0.98, // los mismos que pone el planeta al montarse
       tierra: [[0.020, 0.034, 0.010], [0.060, 0.074, 0.030]], mar: [0.006, 0.040, 0.066], aire: [0.28, 0.55, 0.95], nube: [0.86, 0.90, 0.92]
+    },
+    "gliese-163-b": {
+      llegada: { x: -600, y: 200, z: -2600, yaw: 0, pitch: -0.2 }, // alto sobre el borde norte del cañón (terreno ~ -50 m ahí)
+      centro: { x: 0, z: -1646 }, // el mapa de 163 b está centrado en la lava, no en el origen
+      limite: 2700, techo: 700, pisable: 4096, copas: 0, // límite desde el centro; techo sobre los 669 m del relieve
+      mapa: "assets/blender/gliese_163b/mapa_2048.webp", ciudad: "assets/blender/gliese_163b/ciudad_340.webp",
+      sinCiudad: true, filtro: [1, 1, 1], exposicion: 1,
+      tierra: [[0.16, 0.11, 0.10], [0.50, 0.42, 0.38]], mar: [1.0, 0.36, 0.09], aire: [0.55, 0.25, 0.12], nube: [0.15, 0.08, 0.06], bruma: [0.24, 0.09, 0.05], bruma2: [0.07, 0.02, 0.01], estrellas: 0, hemi: [0xff8a5a, 0x2a0e06]
     }
   };
   var CRUCERO = 38, TURBO = 85, ROCE = 1.95; // m/s, m/s y altura del tren bajo el centro de la nave
@@ -33,33 +41,33 @@
   ].join("\n");
   function crearCruce(THREE, P, nave, entorno) {
     var V = function (a) { return new THREE.Vector3(a[0], a[1], a[2]); }, escena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(58, 1, 0.8, 400);
-    var u = { p: { value: 0 }, t: { value: 0 }, asp: { value: 1 }, tf: { value: 0.554 }, R: { value: 5000 }, M: { value: 4 }, cp: { value: new THREE.Vector3() }, base: { value: new THREE.Matrix3() }, conMapa: { value: 0 }, tM: { value: null }, tC: { value: null },
-      ti1: { value: V(P.tierra[0]) }, ti2: { value: V(P.tierra[1]) }, mar: { value: V(P.mar) }, aire: { value: V(P.aire) }, nube: { value: V(P.nube) } };
+    var u = { p: { value: 0 }, t: { value: 0 }, asp: { value: 1 }, tf: { value: 0.554 }, R: { value: 5000 }, M: { value: 4 }, cp: { value: new THREE.Vector3() }, base: { value: new THREE.Matrix3() }, conMapa: { value: 0 }, cen: { value: new THREE.Vector2() }, tM: { value: null }, tC: { value: null },
+      ti1: { value: V(P.tierra[0]) }, ti2: { value: V(P.tierra[1]) }, mar: { value: V(P.mar) }, aire: { value: V(P.aire) }, nube: { value: V(P.nube) }, bruma: { value: V(P.bruma || [0.33, 0.45, 0.52]) }, bruma2: { value: V(P.bruma2 || [0.07, 0.21, 0.38]) }, estr: { value: P.estrellas === undefined ? 1 : P.estrellas } };
     var fondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: u, depthTest: false, depthWrite: false, vertexShader: "varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,1.,1.); }",
-      fragmentShader: "uniform float p,t,asp,tf,R,M,conMapa; uniform vec3 cp,ti1,ti2,mar,aire,nube; uniform mat3 base; uniform sampler2D tM,tC; varying vec2 v;\n" + RUIDO + [
+      fragmentShader: "uniform float p,t,asp,tf,R,M,conMapa; uniform vec2 cen; uniform vec3 cp,ti1,ti2,mar,aire,nube,bruma,bruma2; uniform float estr; uniform mat3 base; uniform sampler2D tM,tC; varying vec2 v;\n" + RUIDO + [
         "float zoom(vec2 q,float L){ float f=floor(L), k=L-f; return mix(fb(q*exp2(f)),fb(q*exp2(f+1.)),k); }", // el detalle crece al acercarse
         "void main(){",
         "  vec3 d=normalize(base*vec3(v.x*asp*tf,v.y*tf,-1.)); float u=1.-p, dens=1.-smoothstep(.22,.72,u);",
         "  float b=dot(cp,d)+R*d.y, c=dot(cp,cp)+2.*R*cp.y, q=b*b-c; vec3 sol=normalize(vec3(.62,.62,-.48));", // sin restar números enormes: el globo no tiembla
         "  float cs=max(dot(d,sol),0.); bool hit=q>0.&&b<0.; vec3 col=vec3(0.);",
         "  if(!hit){",
-        "    vec2 e=floor(vec2(atan(d.x,-d.z),asin(d.y))*230.); float es=step(.9965,hh(e))*hh(e+3.); col+=vec3(.8,.9,1.)*es*(1.-smoothstep(.0,.5,dens));",
+        "    vec2 e=floor(vec2(atan(d.x,-d.z),asin(d.y))*230.); float es=step(.9965,hh(e))*hh(e+3.); col+=vec3(.8,.9,1.)*es*estr*(1.-smoothstep(.0,.5,dens));",
         "    float m=max(-b,0.), ha=max(sqrt(max(c+2.*b*m+m*m+R*R,0.))-R,0.)/R;",
-        "    col+=aire*(exp(-ha/.012)*1.0+exp(-ha/.045)*.35)*(.55+.9*cs); col=mix(col,mix(vec3(.33,.45,.52),vec3(.07,.21,.38),smoothstep(-.02,.42,d.y)),dens);",
+        "    col+=aire*(exp(-ha/.012)*1.0+exp(-ha/.045)*.35)*(.55+.9*cs); col=mix(col,mix(bruma,bruma2,smoothstep(-.02,.42,d.y)),dens);",
         "  } else { float tt=c/(sqrt(q)-b); vec3 o=cp+d*tt; float ro=length(o.xz), s=R*atan(ro,o.y+R); vec2 g=ro>.001?o.xz/ro*s/M:vec2(0.); float r=length(g);", // g: metros reales del suelo
         "    vec3 n=normalize(vec3(o.x,o.y+R,o.z)); float px=tt*.0017/M, L=clamp(log2(1500./(px*60.)),0.,9.);",
         "    vec2 w=g/1500.; float co=fb(w*1.3+4.2), re=zoom(w+11.,L), r2=zoom(w*1.7+3.,L+1.);",
         "    float ti=smoothstep(.47,.53,co+(re-.5)*.25+.55*(1.-smoothstep(700.,2100.,r))+.5*dens), nb=smoothstep(.52,.70,zoom(w*1.5+vec2(t*.004,9.),max(L-1.,0.))*.62+co*.2+r2*.2);",
         "    vec3 k=mix(mar*(.85+r2*.4),mix(ti1,ti2,smoothstep(.40,.64,re))*(.6+r2*.8),ti);",
-        "    if(conMapa>.5&&r<1100.){ vec2 h=vec2(g.x,-g.y); vec3 a=texture2D(tM,h/2048.+.5).rgb; vec2 hc=abs(h)/170.; float bo=max(hc.x,hc.y); if(bo<1.) a=mix(a,texture2D(tC,h/340.+.5).rgb,1.-smoothstep(.8,.98,bo));",
+        "    if(conMapa>.5&&length(vec2(g.x,-g.y)-cen)<1100.){ vec2 h=vec2(g.x,-g.y)-cen; vec3 a=texture2D(tM,h/2048.+.5).rgb; vec2 hc=abs(h)/170.; float bo=max(hc.x,hc.y); if(bo<1.) a=mix(a,texture2D(tC,h/340.+.5).rgb,1.-smoothstep(.8,.98,bo));",
         "      a+=a*smoothstep(.09,.30,dot(a,vec3(.33)))*(1.-smoothstep(85.,125.,length(g-vec2(0.,-10.))))*5.*smoothstep(.22,.55,u);", // las torres destacan de lejos
        
-        "      k=mix(k,a,1.-smoothstep(720.,1000.,r+(re-.5)*420.)); }",
+        "      k=mix(k,a,1.-smoothstep(720.,1000.,length(h)+(re-.5)*420.)); }",
         "    float lz=smoothstep(-.25,.55,dot(n,sol)); k*=mix(lz,1.,dens)*(1.+.9*smoothstep(.2,.9,u)); k+=vec3(1.,.8,.55)*pow(max(dot(reflect(d,n),sol),0.),40.)*(1.-ti)*(1.-nb)*.5;",
         "    k+=vec3(1.,.72,.38)*exp(-r*r/9000.)*.42*smoothstep(.30,.85,u);", // las luces de la ciudad, visibles desde el espacio
         "    nb*=smoothstep(230.,520.,r)*smoothstep(.26,.50,u); k=mix(k,nube*(.10+.95*lz)*(.75+.4*r2),nb*.92);", // claro de nubes sobre la ciudad
-        "    float ai=1.-exp(-pow(tt*.00024*dens,1.8)); col=mix(k,mix(aire*.8,vec3(.33,.45,.52),dens),clamp(ai+pow(1.-max(dot(-d,n),0.),4.)*.65*(1.-dens),0.,1.)); }",
+        "    float ai=1.-exp(-pow(tt*.00024*dens,1.8)); col=mix(k,mix(aire*.8,bruma,dens),clamp(ai+pow(1.-max(dot(-d,n),0.),4.)*.65*(1.-dens),0.,1.)); }",
         "  vec2 w=v*vec2(asp,1.)-vec2(0.,-.05); float r=length(w), lo=log(r+.02); vec2 di=w/(r+.001);",
         // plasma que el aire arranca del morro, solo por los bordes para no tapar la ciudad
         "  float ca=smoothstep(.16,.28,p)*(1.-smoothstep(.40,.54,p)); if(ca>0.){ float f=rr(di*7.+vec2(lo*1.3-t*4.,lo-t*3.))*.6+rr(di*23.+vec2(lo*2.-t*8.,-lo*1.5+t*7.))*.4; col+=ca*vec3(2.0,.62,.15)*pow(f,3.)*smoothstep(.45,1.5,r)*.42; }",
@@ -69,7 +77,7 @@
       ].join("\n")
     }));
     fondo.frustumCulled = false; fondo.renderOrder = -10; escena.add(fondo);
-    escena.environment = entorno; escena.add(new THREE.HemisphereLight(0xcfe4ff, 0x4a5a50, 1.6)); var sol = new THREE.DirectionalLight(0xfff0da, 3.2); sol.position.set(6.2, 6.2, -4.8); escena.add(sol);
+    escena.environment = entorno; var luzCielo = P.hemi || [0xcfe4ff, 0x4a5a50]; escena.add(new THREE.HemisphereLight(luzCielo[0], luzCielo[1], 1.6)); var sol = new THREE.DirectionalLight(0xfff0da, 3.2); sol.position.set(6.2, 6.2, -4.8); escena.add(sol);
     var brasa = new THREE.PointLight(0xff7a2a, 0, 30, 1.4); escena.add(brasa); escena.add(nave);
     // onda de choque: capa de plasma que envuelve la nave
     var pf = []; for (var i = 0; i <= 16; i++) { var k = i / 16; pf.push(new THREE.Vector2(0.05 + Math.sqrt(k) * 5.4, -7.4 + k * 17)); }
@@ -88,7 +96,7 @@
       escena: escena, cam: cam, u: u, nave: nave, lista: false,
       preparar: function (R) { // texturas subidas y sombreadores compilados antes de enseñar nada
         function foto(url) { return new Promise(function (si, no) { new THREE.TextureLoader().load(url, function (x) { x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 8; (x.image.decode ? x.image.decode().catch(function () {}) : Promise.resolve()).then(function () { R.initTexture(x); si(x); }); }, undefined, no); }); }
-        var fotos = P.mapa ? Promise.all([foto(P.mapa), foto(P.ciudad)]).then(function (f) { u.tM.value = f[0]; u.tC.value = f[1]; u.conMapa.value = 1; }, function () { console.warn("[vuelo] sin mapa aéreo"); }) : Promise.resolve();
+        u.cen.value.set(P.centro ? P.centro.x : 0, P.centro ? -P.centro.z : 0); var fotos = P.mapa ? Promise.all([foto(P.mapa), foto(P.ciudad)]).then(function (f) { u.tM.value = f[0]; u.tC.value = f[1]; u.conMapa.value = 1; }, function () { console.warn("[vuelo] sin mapa aéreo"); }) : Promise.resolve();
         var previo = R.getRenderTarget(); R.setRenderTarget(lienzo); var x = R.compileAsync(escena, cam); R.setRenderTarget(previo); var y = R.compileAsync(capa, ojo);
         Promise.all([fotos, x, y]).catch(function () {}).then(function () { yo.lista = true; });
       },
@@ -238,7 +246,7 @@
       var n = Math.max(1, Math.ceil(vel.length() * dt / 0.9)), paso = dt / n;
       for (var i = 0; i < n; i++) {
         b.copy(pos); pos.addScaledVector(vel, paso);
-        var r = Math.hypot(pos.x, pos.z); if (r > P.limite) { pos.x *= P.limite / r; pos.z *= P.limite / r; if (t - avisado > 6) { avisado = t; c.aviso("Límite de la zona explorada", "Da la vuelta hacia la ciudad"); } }
+        var cx = P.centro ? P.centro.x : 0, cz = P.centro ? P.centro.z : 0, dx = pos.x - cx, dz = pos.z - cz; var r = Math.hypot(dx, dz); if (r > P.limite) { pos.x = cx + dx * P.limite / r; pos.z = cz + dz * P.limite / r; if (t - avisado > 6) { avisado = t; c.aviso("Límite de la zona explorada", "Da la vuelta hacia la ciudad"); } }
         var g = suelo(pos.x, pos.z), h = pos.y - ROCE - g, mojado = W.hondo(pos.x, pos.z) > 0, fuera = Math.max(Math.abs(pos.x), Math.abs(pos.z)) > P.pisable, vh = Math.hypot(vel.x, vel.z);
         if (h <= 0) {
           if (vel.y < -MAX_V || vh > MAX_H) { pos.y = g + 1; estrellar(NOMBRE[mojado ? "agua" : "suelo"]); return; }
@@ -287,7 +295,7 @@
         if (fase === "cruce") {
           if (asoma >= 1 && !W) { var r = c.construir(); W = r.mundo; nave = r.nave; raiz = r.raiz; humo = crearHumo(THREE); raiz.add(humo.malla); cam.near = 0.8; cam.fov = 58; cam.updateProjectionMatrix(); } // el planeta se monta por tramos detrás del globo
           bajar(dt); var km = pos.y / 1000 * (1 + 9 * suave(0, 1, 1 - p));
-          dom.vrHud.innerHTML = (p < 0.16 ? "APROXIMACIÓN A " : p < 0.54 ? "ENTRADA EN LA ATMÓSFERA · " : "DESCENSO HACIA LA CIUDAD · ") + "<b>" + c.nombre.toUpperCase() + "</b> · ALTURA " + (km >= 10 ? Math.round(km) : km.toFixed(1)) + " km";
+          dom.vrHud.innerHTML = (p < 0.16 ? "APROXIMACIÓN A " : p < 0.54 ? "ENTRADA EN LA ATMÓSFERA · " : (P.sinCiudad ? "DESCENSO HACIA LA SUPERFICIE · " : "DESCENSO HACIA LA CIUDAD · ")) + "<b>" + c.nombre.toUpperCase() + "</b> · ALTURA " + (km >= 10 ? Math.round(km) : km.toFixed(1)) + " km";
           if (p >= 1 && releva >= 1) entrar();
           return;
         }
