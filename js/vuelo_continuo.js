@@ -20,7 +20,7 @@
       centro: { x: 0, z: -1646 }, // el mapa de 163 b está centrado en la lava, no en el origen
       limite: 2700, techo: 700, pisable: 4096, copas: 0, // límite desde el centro; techo sobre los 669 m del relieve
       mapa: "assets/blender/gliese_163b/mapa_2048.webp", ciudad: "assets/blender/gliese_163b/ciudad_340.webp",
-      filtro: [1, 1, 1], exposicion: 1,
+      sinCiudad: true, filtro: [1, 1, 1], exposicion: 1,
       tierra: [[0.16, 0.11, 0.10], [0.50, 0.42, 0.38]], mar: [1.0, 0.36, 0.09], aire: [0.55, 0.25, 0.12], nube: [0.42, 0.40, 0.38]
     }
   };
@@ -62,7 +62,7 @@
         "    if(conMapa>.5&&length(vec2(g.x,-g.y)-cen)<1100.){ vec2 h=vec2(g.x,-g.y)-cen; vec3 a=texture2D(tM,h/2048.+.5).rgb; vec2 hc=abs(h)/170.; float bo=max(hc.x,hc.y); if(bo<1.) a=mix(a,texture2D(tC,h/340.+.5).rgb,1.-smoothstep(.8,.98,bo));",
         "      a+=a*smoothstep(.09,.30,dot(a,vec3(.33)))*(1.-smoothstep(85.,125.,length(g-vec2(0.,-10.))))*5.*smoothstep(.22,.55,u);", // las torres destacan de lejos
        
-        "      k=mix(k,a,1.-smoothstep(720.,1000.,r+(re-.5)*420.)); }",
+        "      k=mix(k,a,1.-smoothstep(720.,1000.,length(h)+(re-.5)*420.)); }",
         "    float lz=smoothstep(-.25,.55,dot(n,sol)); k*=mix(lz,1.,dens)*(1.+.9*smoothstep(.2,.9,u)); k+=vec3(1.,.8,.55)*pow(max(dot(reflect(d,n),sol),0.),40.)*(1.-ti)*(1.-nb)*.5;",
         "    k+=vec3(1.,.72,.38)*exp(-r*r/9000.)*.42*smoothstep(.30,.85,u);", // las luces de la ciudad, visibles desde el espacio
         "    nb*=smoothstep(230.,520.,r)*smoothstep(.26,.50,u); k=mix(k,nube*(.10+.95*lz)*(.75+.4*r2),nb*.92);", // claro de nubes sobre la ciudad
@@ -291,7 +291,7 @@
         if (fase === "cruce") {
           if (asoma >= 1 && !W) { var r = c.construir(); W = r.mundo; nave = r.nave; raiz = r.raiz; humo = crearHumo(THREE); raiz.add(humo.malla); cam.near = 0.8; cam.fov = 58; cam.updateProjectionMatrix(); } // el planeta se monta por tramos detrás del globo
           bajar(dt); var km = pos.y / 1000 * (1 + 9 * suave(0, 1, 1 - p));
-          dom.vrHud.innerHTML = (p < 0.16 ? "APROXIMACIÓN A " : p < 0.54 ? "ENTRADA EN LA ATMÓSFERA · " : (P.ciudad ? "DESCENSO HACIA LA CIUDAD · " : "DESCENSO HACIA LA SUPERFICIE · ")) + "<b>" + c.nombre.toUpperCase() + "</b> · ALTURA " + (km >= 10 ? Math.round(km) : km.toFixed(1)) + " km";
+          dom.vrHud.innerHTML = (p < 0.16 ? "APROXIMACIÓN A " : p < 0.54 ? "ENTRADA EN LA ATMÓSFERA · " : (P.sinCiudad ? "DESCENSO HACIA LA SUPERFICIE · " : "DESCENSO HACIA LA CIUDAD · ")) + "<b>" + c.nombre.toUpperCase() + "</b> · ALTURA " + (km >= 10 ? Math.round(km) : km.toFixed(1)) + " km";
           if (p >= 1 && releva >= 1) entrar();
           return;
         }
