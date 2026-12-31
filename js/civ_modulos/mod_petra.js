@@ -230,7 +230,7 @@
 
     // Cúpula de desierto: azul en el cénit, arena cálida en el horizonte y un halo junto al sol.
     // Colores aproximados en sRGB; el posprocesado del preset gráfico puede cambiar su tono. Radio dentro de la cámara (far 2200).
-    var cupula = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), new THREE.ShaderMaterial({
+    var cupula = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), new THREE.ShaderMaterial({
       uniforms: {
         cenit: { value: new THREE.Vector3(0.17, 0.42, 0.72) },
         horizonte: { value: new THREE.Vector3(0.94, 0.84, 0.69) },
@@ -328,6 +328,9 @@
       // El botón de hora de la ciudad vuelve a mostrar THREE.Sky: de día lo oculto y uso la cúpula; de noche, lo que pone la ciudad
       var noche = window.GameAPI && window.GameAPI.getCityTimeMode && window.GameAPI.getCityTimeMode() === "night";
       cupula.visible = !noche;
+      // el halo sigue al sol de la ciudad al cambiar la hora
+      var solCiudad = window.GameAPI && window.GameAPI.getCitySunLight && window.GameAPI.getCitySunLight();
+      if (solCiudad) cupula.material.uniforms.sol.value.copy(solCiudad.position).normalize();
       var cieloCiudad = window.GameAPI && window.GameAPI.getCitySky && window.GameAPI.getCitySky();
       if (!noche && cieloCiudad) cieloCiudad.visible = false;
       fireMat.emissiveIntensity = 1.6 + 0.45 * Math.sin(elapsed * 4.8);
