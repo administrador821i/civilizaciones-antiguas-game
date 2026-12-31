@@ -191,6 +191,42 @@
     oasisWater.userData._gfxWaterOpts = oasisOpts;
     group.add(oasisWater);
 
+    // Cascada sobre un labio de roca en la cabecera del estanque (cara en z = -5.5, borde de la piscina).
+    // Lámina, gotas y bruma de efectos_agua.js; sus uniformes de tiempo y luz van con este módulo.
+    var lip = new THREE.Mesh(new THREE.BoxGeometry(12, 10, 4), new THREE.MeshStandardMaterial({ color: 0xc47e65, roughness: 0.84, metalness: 0.03 }));
+    lip.position.set(-30, 5, -7.5);
+    lip.castShadow = true; lip.receiveShadow = true;
+    group.add(lip);
+    var EA = window.EfectosAgua, tiempoAgua = { value: 0 };
+    if (EA) {
+      var caida = { x: -30, z: -5.5, nx: 0, nz: 1, ancho: 4, base: 0.62, alto: 9.38 };
+      [EA.crearCascada(THREE, caida), EA.crearSalpicaduras(THREE, Object.assign({ semilla: 5 }, caida))].forEach(function (g) {
+        group.add(g);
+        g.traverse(function (c) {
+          var u = c.material && c.material.uniforms;
+          if (!u) return;
+          if (u.uT) u.uT = tiempoAgua;
+          if (u.uNie) u.uNie = { value: 0.0034 };
+          if (u.uAlto) u.uAlto = { value: 700 };
+          if (u.uAmb) u.uAmb = { value: new THREE.Color(0.9, 0.86, 0.82) };
+          if (u.uNieC) u.uNieC = { value: new THREE.Color(0xd9b39a) };
+        });
+      });
+    }
+
+    // Nubes que cruzan el valle (billboards de efectos_cielo.js), con alcance fijo alrededor de la plaza
+    var nubeMesh = null;
+    if (window.EfectosCielo) {
+      var texNubes = new THREE.TextureLoader().load("assets/blender/gliese_667/trozo/cumulos.webp");
+      texNubes.colorSpace = THREE.SRGBColorSpace;
+      nubeMesh = window.EfectosCielo.nubes(THREE, {
+        textura: texNubes, n: 16, radio: 380, y0: 70, y1: 105, vel: 1,
+        sol: new THREE.Vector3(0.5, 0.7, 0.35).normalize(),
+      });
+      group.add(nubeMesh);
+    }
+    var centroFijo = { position: new THREE.Vector3(0, 0, 0) };
+
     // 4 Nabataean incense braziers flanking the Treasury plaza
     var fireMat = new THREE.MeshStandardMaterial({ color: 0xff8b38, emissive: 0xff621a, emissiveIntensity: 1.8 });
     var embers = [];
@@ -210,7 +246,7 @@
     // 4. Grounded Oasis Palms exclusively around the Nabataean oasis basin (zero floating)
     var palmCoords = [
       [-39, -6], [-39, 4], [-39, 14],
-      [-21, -7], [-21, 15], [-30, -9], [-30, 17],
+      [-21, -7], [-21, 15], [-30, -15], [-30, 17],
     ];
     for (var pi = 0; pi < palmCoords.length; pi++) {
       addDesertPalm(THREE, group, palmCoords[pi][0], palmCoords[pi][1], 0.85 + (pi % 3) * 0.14);
@@ -253,6 +289,8 @@
       var step = Math.min(dt || 0.016, 0.05);
       fireMat.emissiveIntensity = 1.6 + 0.45 * Math.sin(elapsed * 4.8);
       waterMat.emissiveIntensity = 0.20 + 0.07 * Math.sin(elapsed * 2.0);
+      tiempoAgua.value = elapsed;
+      if (nubeMesh) nubeMesh.userData.mover(step, centroFijo);
       for (var i = 0; i < traders.length; i++) {
         var u = traders[i].userData;
         traders[i].position.z += u.dir * u.speed * step;
