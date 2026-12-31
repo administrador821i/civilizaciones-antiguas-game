@@ -3,6 +3,7 @@
   // Sgr A* Oceanus: habitantes anfibios nadando en círculo bajo la superficie, con el clip "nadar" desfasado.
   window.PlanetCivilizations = window.PlanetCivilizations || {};
   var CENTRO = { x: 40, z: 40 }, MAR = 26, COLOR_MAR = 0x1f8fa0;
+  var NADO = { x: 0, z: 4 }; // círculo de los nadadores: delante del punto de llegada (0, 16), a la vista
   // radio del círculo (m), altura sobre el fondo (m), ángulo inicial, sentido
   var NADADORES = [[3.5, 2.2, 1.2, 1], [6, 3.4, 2.6, -1], [8.5, 2.8, 4.2, 1], [11, 5, 5.4, -1]], VEL = 1.1;
 
@@ -120,7 +121,7 @@
       uT.value = t;
       nadadores.forEach(function (n) {
         n.a += n.s * VEL / n.r * (dt || 0);
-        var x = CENTRO.x + Math.cos(n.a) * n.r, z = CENTRO.z + Math.sin(n.a) * n.r;
+        var x = NADO.x + Math.cos(n.a) * n.r, z = NADO.z + Math.sin(n.a) * n.r;
         n.obj.position.set(x, hAt(x, z) + n.alto + Math.sin(t * 0.7 + n.r) * 0.25, z);
         n.obj.rotation.y = Math.atan2(-Math.sin(n.a) * n.s, Math.cos(n.a) * n.s); // nadan hacia +Z del modelo
         n.mixer.update(dt || 0);
