@@ -3591,9 +3591,14 @@
         var rg163 = new THREE.RingGeometry(2300, 3400, 160, 10); rg163.rotateX(-Math.PI / 2); rg163.translate(0, 0, -2048);
         var rp163 = rg163.attributes.position;
         for (var r163 = 0; r163 < rp163.count; r163++) {
-          var rx = rp163.getX(r163), rz = rp163.getZ(r163), rd = Math.hypot(rx, rz + 2048), ra = Math.atan2(rz + 2048, rx);
+          var dx163 = rp163.getX(r163), dz163 = rp163.getZ(r163) + 2048, rd = Math.hypot(dx163, dz163), ra = Math.atan2(dz163, dx163);
+          // distancia al borde del rectángulo de la rejilla (x ±1024, z ±2048 desde su centro), en la misma dirección
+          var cosA = Math.abs(Math.cos(ra)), senA = Math.abs(Math.sin(ra));
+          var tBorde = Math.min(cosA > 1e-6 ? 1024 / cosA : Infinity, senA > 1e-6 ? 2048 / senA : Infinity);
+          var dist = tBorde + 40 + (rd - 2300); // el anillo empieza 40 m fuera del borde y se ensancha hacia fuera
+          rp163.setX(r163, Math.cos(ra) * dist); rp163.setZ(r163, -2048 + Math.sin(ra) * dist);
           var rm = Math.sin(ra * 11 + p.seed) * 30 + Math.cos(ra * 23) * 18 + Math.sin(ra * 5) * 40 + Math.sin(ra * 37 + rd * 0.01) * 8; // cresta irregular
-          var baseAnillo = -200, cima = 40 + rm, tAnillo = Math.min(1, Math.max(0, (rd - 2300) / 300)), suave = tAnillo * tAnillo * (3 - 2 * tAnillo); // faldón: la base queda bajo el mínimo del terreno
+          var baseAnillo = -200, cima = 40 + rm, tAnillo = Math.min(1, Math.max(0, (dist - tBorde - 40) / 300)), suave = tAnillo * tAnillo * (3 - 2 * tAnillo); // faldón: la base queda bajo el mínimo del terreno
           rp163.setY(r163, baseAnillo + (cima - baseAnillo) * suave);
         }
         rg163.computeVertexNormals();
