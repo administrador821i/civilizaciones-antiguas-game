@@ -25,6 +25,7 @@
     }
   };
   PLANETAS["sgr-a-glacies"] = PLANETAS["gliese-163-d"];
+  PLANETAS["luna"] = {}; // la Luna se pilota con js/vuelo_luna.js (marca de elegible)
   var CRUCERO = 38, TURBO = 85, ROCE = 1.95; // m/s, m/s y altura del tren bajo el centro de la nave
   var MAX_V = 11, MAX_H = 20, MAX_GOLPE = 16; // lo que aguanta: caída, arrastre y golpe contra algo
   var CRUCE_MIN = 11; // segundos
@@ -333,6 +334,7 @@
    *      construir() (monta la superficie y devuelve { mundo, nave, raiz }), orbita() }
    */
   function iniciar(c) {
+    if (c.id === "luna") return window.VueloLuna.iniciarPartida(c); // bajada y paseo lunar (js/vuelo_luna.js)
     if (c.id === "gliese-667-c-c") return window.VueloContinuo.iniciar(c); // bajada continua con mapa aéreo (js/vuelo_continuo.js)
     var THREE = c.THREE, P = PLANETAS[c.id], S = c.state, dom = c.dom, cam = c.camera, W = null, nave = null, raiz = null, humo = null;
     var fase = "cruce", t = 0, p = 0, cuadro = 0, v = 0, vel = new THREE.Vector3(), pos = new THREE.Vector3(P.llegada.x, P.llegada.y, P.llegada.z), giro = 0, yaw = P.llegada.yaw, inc = P.llegada.pitch, guino = 0;

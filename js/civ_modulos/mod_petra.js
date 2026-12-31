@@ -191,6 +191,79 @@
     oasisWater.userData._gfxWaterOpts = oasisOpts;
     group.add(oasisWater);
 
+    // Cascada sobre un labio de roca en la cabecera del estanque (cara en z = -5.5, borde de la piscina).
+    // Lámina, gotas y bruma de efectos_agua.js; sus uniformes de tiempo y luz van con este módulo.
+    var lip = new THREE.Mesh(new THREE.BoxGeometry(12, 10, 4), new THREE.MeshStandardMaterial({ color: 0xc47e65, roughness: 0.84, metalness: 0.03 }));
+    lip.position.set(-30, 5, -7.5);
+    lip.castShadow = true; lip.receiveShadow = true;
+    group.add(lip);
+    var EA = window.EfectosAgua, tiempoAgua = { value: 0 };
+    if (EA) {
+      var caida = { x: -30, z: -5.5, nx: 0, nz: 1, ancho: 4, base: 0.62, alto: 9.38 };
+      [EA.crearCascada(THREE, caida), EA.crearSalpicaduras(THREE, Object.assign({ semilla: 5 }, caida))].forEach(function (g) {
+        group.add(g);
+        g.traverse(function (c) {
+          var u = c.material && c.material.uniforms;
+          if (!u) return;
+          if (u.uT) u.uT = tiempoAgua;
+          if (u.uNie) u.uNie = { value: 0.0034 };
+          if (u.uAlto) u.uAlto = { value: 700 };
+          if (u.uAmb) u.uAmb = { value: new THREE.Color(0.9, 0.86, 0.82) };
+          if (u.uNieC) u.uNieC = { value: new THREE.Color(0xd9b39a) };
+        });
+      });
+    }
+
+    // Nubes que cruzan el valle (billboards de efectos_cielo.js), con alcance fijo alrededor de la plaza
+    var nubeMesh = null;
+    if (window.EfectosCielo) {
+      var texNubes = new THREE.TextureLoader().load("assets/blender/gliese_667/trozo/cumulos.webp");
+      texNubes.colorSpace = THREE.SRGBColorSpace;
+      nubeMesh = window.EfectosCielo.nubes(THREE, {
+        textura: texNubes, n: 16, radio: 380, y0: 70, y1: 105, vel: 1,
+        sol: new THREE.Vector3(0.5, 0.7, 0.35).normalize(),
+      });
+      group.add(nubeMesh);
+      nubeMesh.userData.fijar({ opacidad: 0.26, n: 10 });
+    }
+    var centroFijo = { position: new THREE.Vector3(0, 0, 0) };
+
+    // Cúpula de desierto: azul en el cénit, arena cálida en el horizonte y un halo junto al sol.
+    // Colores aproximados en sRGB; el posprocesado del preset gráfico puede cambiar su tono. Radio dentro de la cámara (far 2200).
+    var cupula = new THREE.Mesh(new THREE.SphereGeometry(1800, 32, 16), new THREE.ShaderMaterial({
+      uniforms: {
+        cenit: { value: new THREE.Vector3(0.17, 0.42, 0.72) },
+        horizonte: { value: new THREE.Vector3(0.94, 0.84, 0.69) },
+        sol: { value: new THREE.Vector3(0.5, 0.7, 0.35).normalize() },
+      },
+      vertexShader: "varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "uniform vec3 cenit; uniform vec3 horizonte; uniform vec3 sol; varying vec3 vD;\n" +
+        "void main(){ float h = clamp(vD.y, 0.0, 1.0); vec3 c = mix(horizonte, cenit, pow(h, 0.45));\n" +
+        " float s = max(dot(normalize(vD), normalize(sol)), 0.0); c += vec3(1.0, 0.85, 0.55) * pow(s, 24.0) * 0.6;\n" +
+        " gl_FragColor = vec4(c, 1.0); }",
+      side: THREE.BackSide, depthWrite: false, fog: false,
+    }));
+    cupula.name = "petra_cupula_cielo"; cupula.renderOrder = -1; cupula.frustumCulled = false;
+    group.add(cupula);
+
+    // Ambiente de desierto (cielo de polvo, sol cálido, niebla arenosa). Se aplica una vez tras
+    // applyCityTimeOfDay, para que el botón de hora de la ciudad siga funcionando después.
+    var ambienteAplicado = false;
+    function aplicarAmbiente() {
+      var G = window.GameAPI;
+      if (!G) return;
+      var sol = G.getCitySunLight && G.getCitySunLight();
+      var hemi = G.getCityHemiLight && G.getCityHemiLight();
+      var sky = G.getCitySky && G.getCitySky();
+      var escena = G.getCityScene && G.getCityScene();
+      if (sol) { sol.color.setHex(0xffd9a0); sol.intensity = 2.8; }
+      if (hemi) { hemi.color.setHex(0xd6e8f5); hemi.groundColor.setHex(0xb08258); hemi.intensity = 0.95; }
+      if (escena && escena.fog) { escena.fog.color.setHex(0xe9c7a0); escena.fog.density = 0.0024; }
+      // El cielo de la ciudad (THREE.Sky) sale gris-blanco aquí; Petra usa su propia cúpula de desierto
+      if (sky) sky.visible = false;
+      if (escena) escena.background = new THREE.Color(0xf0d6b0);
+    }
+
     // 4 Nabataean incense braziers flanking the Treasury plaza
     var fireMat = new THREE.MeshStandardMaterial({ color: 0xff8b38, emissive: 0xff621a, emissiveIntensity: 1.8 });
     var embers = [];
@@ -210,7 +283,7 @@
     // 4. Grounded Oasis Palms exclusively around the Nabataean oasis basin (zero floating)
     var palmCoords = [
       [-39, -6], [-39, 4], [-39, 14],
-      [-21, -7], [-21, 15], [-30, -9], [-30, 17],
+      [-21, -7], [-21, 15], [-30, -15], [-30, 17],
     ];
     for (var pi = 0; pi < palmCoords.length; pi++) {
       addDesertPalm(THREE, group, palmCoords[pi][0], palmCoords[pi][1], 0.85 + (pi % 3) * 0.14);
@@ -249,10 +322,22 @@
     // 7. Continuous Animation Updater
     root.userData = root.userData || {};
     root.userData.civUpdaters = root.userData.civUpdaters || [];
-    root.userData.civUpdaters.push(function (elapsed, dt) {
+    // El bucle de la ciudad llama a cada updater como (dt, elapsed)
+    root.userData.civUpdaters.push(function (dt, elapsed) {
       var step = Math.min(dt || 0.016, 0.05);
+      // El botón de hora de la ciudad vuelve a mostrar THREE.Sky: de día lo oculto y uso la cúpula; de noche, lo que pone la ciudad
+      var noche = window.GameAPI && window.GameAPI.getCityTimeMode && window.GameAPI.getCityTimeMode() === "night";
+      cupula.visible = !noche;
+      // el halo sigue al sol de la ciudad al cambiar la hora
+      var solCiudad = window.GameAPI && window.GameAPI.getCitySunLight && window.GameAPI.getCitySunLight();
+      if (solCiudad) cupula.material.uniforms.sol.value.copy(solCiudad.position).normalize();
+      var cieloCiudad = window.GameAPI && window.GameAPI.getCitySky && window.GameAPI.getCitySky();
+      if (!noche && cieloCiudad) cieloCiudad.visible = false;
       fireMat.emissiveIntensity = 1.6 + 0.45 * Math.sin(elapsed * 4.8);
       waterMat.emissiveIntensity = 0.20 + 0.07 * Math.sin(elapsed * 2.0);
+      tiempoAgua.value = elapsed;
+      if (!ambienteAplicado) { ambienteAplicado = true; aplicarAmbiente(); }
+      if (nubeMesh) nubeMesh.userData.mover(step, centroFijo);
       for (var i = 0; i < traders.length; i++) {
         var u = traders[i].userData;
         traders[i].position.z += u.dir * u.speed * step;
