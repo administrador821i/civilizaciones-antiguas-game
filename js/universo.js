@@ -3584,7 +3584,7 @@
         vertexColors: true,
         map: sPBR.map,
         normalMap: sPBR.normalMap,
-        normalScale: new THREE.Vector2(p.id === "gliese-163-b" ? 0.875 : 1.75, p.id === "gliese-163-b" ? 0.875 : 1.75),
+        normalScale: new THREE.Vector2(p.id === "gliese-163-b" ? 0.875 : (isKepler ? 0.35 : 1.75), p.id === "gliese-163-b" ? 0.875 : (isKepler ? 0.35 : 1.75)), // Kepler: el relieve fuerte del mapa genérico hacía un suelo de ondas
         roughnessMap: sPBR.roughMap,
         roughness: surfBiome === "glacial_ice" ? 0.42 : 0.92,
         metalness: surfBiome === "glacial_ice" ? 0.12 : 0.04
