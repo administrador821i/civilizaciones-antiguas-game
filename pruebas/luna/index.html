@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Prueba: bajar y caminar por la Luna</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:ui-monospace,Consolas,monospace}
+  canvas{display:block;width:100vw;height:100vh}
+  #hud{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);padding:6px 14px;border-radius:10px;background:rgba(4,9,20,.6);color:#e0f2fe;font-size:12px;white-space:nowrap}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">cargando…</div>
+<script src="../../three.min.js"></script>
+<script src="../../js/planetas_civs/luna_mundo.js"></script>
+<script src="../../js/vuelo_luna.js"></script>
+<script>
+(function () {
+  var THREE = window.THREE, canvas = document.getElementById("c"), hud = document.getElementById("hud");
+  var q = new URLSearchParams(location.search), avanzar = parseFloat(q.get("t") || "0");
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+  var escena = new THREE.Scene(); escena.background = new THREE.Color(0x000000);
+  var camara = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.05, 1e9);
+  var luna = window.Luna.montar(THREE, escena);
+  var vuelo = window.VueloLuna.iniciar({ THREE: THREE, camara: camara, canvas: canvas, hud: hud, seguir: luna.seguir });
+  window.addEventListener("resize", function () { renderer.setSize(window.innerWidth, window.innerHeight, false); camara.aspect = window.innerWidth / window.innerHeight; camara.updateProjectionMatrix(); });
+  // ?t=segundos: avanza la simulación sin dibujar (para capturas reproducibles)
+  for (var s = 0; s < avanzar * 60; s++) vuelo.update(1 / 60);
+  if (q.get("paso")) { var pasos = q.get("paso").split(",").map(Number); window.__pasos = pasos; }
+  var ultimo = performance.now();
+  function frame(ahora) {
+    var dt = Math.min(0.05, (ahora - ultimo) / 1000); ultimo = ahora;
+    vuelo.update(dt);
+    renderer.render(escena, camara);
+    requestAnimationFrame(frame);
+  }
+  window.__luna = { vuelo: vuelo, escena: escena, camara: camara, renderer: renderer, listo: true };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
