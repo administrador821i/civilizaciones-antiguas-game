@@ -4993,7 +4993,7 @@
     else pintarEscena();
   }
 
-  function pintarEscena() { if (composer) composer.render(); else renderer.render(scene, camera); }
+  function pintarEscena() { if (window.__capturaCamara) window.__capturaCamara(camera); if (composer) composer.render(); else renderer.render(scene, camera); }
 
   /* ==================== API PÚBLICA window.GameUniverse ==================== */
   function notifyState() {

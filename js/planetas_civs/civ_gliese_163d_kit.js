@@ -372,6 +372,7 @@
       // ---------- fauna: manadas en tierra firme, bandadas en el aire ----------
       var especies = {};
       Object.keys(ESPECIES).forEach(function (k) { especies[k] = []; });
+      if (/[?&]captura=1/.test(location.search)) window.__animales = especies; // solo para capturas: lista viva de animales
       function centroValido(cx, cz, r) {
         for (var k = 0; k < 12; k++) {
           var a = k / 12 * Math.PI * 2;
