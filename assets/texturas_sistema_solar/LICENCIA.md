@@ -10,4 +10,6 @@ Cambios: redimensionadas (las de 1024 px son reducciones de la versión 2k) y co
 
 Uso: `js/universo.js` (`getRealSolarTexture`, `REAL_SOLAR_FILES`). Se cargan al crear cada cuerpo del sistema solar; con `file://` se conserva el material procedural.
 
+Si una textura no carga, el cuerpo vuelve al material procedural (captura en docs/capturas/sistema-solar/fallback_textura_no_carga.png).
+
 Crédito visible: línea «Texturas: Solar System Scope, CC BY 4.0» en la vista del universo (`.uni-credit` en `js/universo.js`). La partida no tiene pantalla de créditos.
