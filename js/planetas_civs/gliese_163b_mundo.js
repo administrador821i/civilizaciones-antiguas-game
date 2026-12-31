@@ -47,7 +47,7 @@
       avance: function () { return listo ? 1 : 0; },
       altura: altura,
       agua: -1e6,
-      hondo: function () { return 0; },
+      hondo: function () { return -10; }, // seco: vuelo_continuo.claro() exige < -1.5 para dar un sitio por seco
       libre: function () { return true; },
       choque: function () { return null; }
     };
