@@ -8,7 +8,7 @@
   var CALIDO = [-4, 0, -2], FRIO = [4, 0, -2], RADIO = 2.2;   // centros y radio de las dos piscinas (m)
 
   function construir(k) {
-    var T = k.THREE, escena = k.escena, cal = new k.Acopio(2.4), metal = new k.Acopio(1.6), lamparas = [];
+    var T = k.THREE, escena = k.escena, cal = new k.Acopio(2.4), lamparas = [];
     escena.background = new T.Color(0x9fd6e8);
     escena.add(new T.AmbientLight(0xfff2dc, 0.5));
 
@@ -29,7 +29,6 @@
       cal.caja(x - E, x - R, 0, 0.4, z - R, z + R, 0.9); cal.caja(x + R, x + E, 0, 0.4, z - R, z + R, 0.9);
     });
     escena.add(cal.malla(k.piedra("caliza")));
-    escena.add(metal.malla(new T.MeshStandardMaterial({ color: 0xd9824a, metalness: 0.6, roughness: 0.35 })));
 
     // Agua: cálida (turquesa tibia) y fría (azul profundo)
     [[CALIDO, 0x3fd0c4], [FRIO, 0x2a72b8]].forEach(function (w) {
@@ -44,11 +43,13 @@
   window.Interiores.registrar({
     id: "manantiales_atlante", civ: "atlantis", nombre: "Baños de los manantiales", monumentos: ["Manantiales Sagrados (Cálido y Frío)"], paso: 2.2, construir: construir,
     puntos: [
-      { p: [0, 0, 7], mira: [0, 1.6, 0], nombre: "La entrada de los baños", texto: "Dos manantiales brotan en la colina central: uno de agua caliente y otro helado. Los canales los llevan a estos baños cubiertos." },
+      { p: [0, 0, 7], mira: [0, 1.6, 0], nombre: "La entrada de los baños", texto: "Dos manantiales brotan en la colina central: uno de agua caliente y otro helado. Cada uno llena su propia piscina." },
       { p: [0, 0, 3.5] },
-      { p: [-4, 0, 3.5], mira: [-4, 0.6, -2], nombre: "El manantial cálido", texto: "El agua sube tibia y turquesa. Sobre el brocal se ve el vapor que sale por la mañana." },
+      { p: [-4, 0, 3.5], mira: [-4, 0.6, -2], nombre: "El manantial cálido", texto: "El agua sube tibia y turquesa, y el brocal de piedra sigue el borde de la piscina." },
+      { p: [0, 0, 3.5] },
       { p: [4, 0, 3.5], mira: [4, 0.6, -2], nombre: "El manantial frío", texto: "Al otro lado, el agua helada es de un azul profundo. Los atlantes la usaban para despertar tras el baño caliente." },
-      { p: [0, 0, -5], mira: [0, 1.6, -9], nombre: "El fondo de la sala", texto: "Desde aquí se cierran los dos caminos de agua. La sala queda en penumbra y solo entra luz por la puerta." }
+      { p: [0, 0, 3.5] },
+      { p: [0, 0, -5], mira: [0, 1.6, -9], nombre: "El fondo de la sala", texto: "Desde aquí se cierran los dos caminos de agua. La sala está iluminada por lámparas de aceite." }
     ]
   });
 })();
