@@ -1,7 +1,7 @@
-import bpy, math
+import bpy, math, os
 from mathutils import Vector
 
-OUT = "/home/user/oceanus_work"
+OUT = os.path.dirname(os.path.abspath(__file__))
 bpy.ops.wm.open_mainfile(filepath=f"{OUT}/sagitario_a_oceanus_fase1_v001.blend")
 sc = bpy.context.scene
 cols = {c.name: c for c in bpy.data.collections}
