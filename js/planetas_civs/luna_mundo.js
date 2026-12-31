@@ -120,22 +120,14 @@
 
   function lienzo(w, h) { var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
 
+  /* globo lejano con el mapa real de la Luna (NASA SVS, color LROC y relieve LOLA) */
   function crearGlobo(THREE) {
-    var c = lienzo(2048, 1024), x = c.getContext("2d");
-    x.fillStyle = "#8f8d89"; x.fillRect(0, 0, 2048, 1024);
-    for (var i = 0; i < 46; i++) { // mares: manchas oscuras suaves
-      var mx = azar() * 2048, my = 200 + azar() * 624, mr = 50 + azar() * 190, gr = x.createRadialGradient(mx, my, 0, mx, my, mr);
-      gr.addColorStop(0, "rgba(58,56,54,0.75)"); gr.addColorStop(1, "rgba(58,56,54,0)");
-      x.fillStyle = gr; x.beginPath(); x.arc(mx, my, mr, 0, 6.2832); x.fill();
-    }
-    for (var k = 0; k < 3000; k++) { // cráteres: cuenco oscuro y borde claro
-      var cx = azar() * 2048, cy = azar() * 1024, cr = 1 + Math.pow(azar(), 3) * 26;
-      x.fillStyle = "rgba(45,44,42,0.35)"; x.beginPath(); x.arc(cx, cy, cr, 0, 6.2832); x.fill();
-      x.strokeStyle = "rgba(220,218,212,0.28)"; x.lineWidth = Math.max(1, cr * 0.12); x.beginPath(); x.arc(cx + cr * 0.15, cy + cr * 0.15, cr, 0, 6.2832); x.stroke();
-    }
-    var tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    var cargador = new THREE.TextureLoader(), ruta = "assets/luna/";
+    var mapa = cargador.load(ruta + "lroc_color_2k.jpg"); mapa.colorSpace = THREE.SRGBColorSpace; mapa.anisotropy = 4;
+    var relieve = cargador.load(ruta + "ldem_3_8bit.jpg");
     // globo 3 m bajo el parche: evita parpadeo en la unión
-    var g = new THREE.SphereGeometry(RADIO - 3, 256, 128); g.rotateX(Math.PI / 2); var mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 }));
+    var g = new THREE.SphereGeometry(RADIO - 3, 256, 128); g.rotateX(Math.PI / 2);
+    var mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: mapa, bumpMap: relieve, bumpScale: 4, roughness: 1, metalness: 0 }));
     mesh.position.set(0, -RADIO, 0);
     return mesh;
   }
