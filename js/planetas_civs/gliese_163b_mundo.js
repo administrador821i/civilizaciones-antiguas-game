@@ -38,8 +38,8 @@
       sh.vertexShader = "varying vec3 vM;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\n  vM = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = "uniform float uT;\nvarying vec3 vM;\n" + sh.fragmentShader.replace("#include <emissivemap_fragment>",
         "#include <emissivemap_fragment>\n  float g = sin(vM.x * 0.11 + uT * 0.5) * cos(vM.z * 0.09 - uT * 0.35) + 0.5 * sin((vM.x - vM.z) * 0.27 + uT * 0.9);\n" +
-        "  float grieta = smoothstep(0.30, 0.0, abs(g));\n  float nucleo = pow(grieta, 4.0);\n" +
-        "  totalEmissiveRadiance = mix(vec3(0.16, 0.04, 0.02), vec3(1.0, 0.36, 0.05), grieta) * (0.10 + 1.9 * grieta) + vec3(1.0, 0.85, 0.3) * nucleo * 0.9;");
+        "  float grieta = smoothstep(0.42, 0.0, abs(g));\n  float nucleo = pow(grieta, 4.0);\n" +
+        "  totalEmissiveRadiance = mix(vec3(0.16, 0.04, 0.02), vec3(1.0, 0.36, 0.05), grieta) * (0.14 + 2.4 * grieta) + vec3(1.0, 0.85, 0.3) * nucleo * 1.4;");
     };
     new THREE.GLTFLoader().load(BASE + "lava.glb", function (g) {
       g.scene.updateMatrixWorld(true);

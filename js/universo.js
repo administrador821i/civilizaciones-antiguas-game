@@ -3555,7 +3555,7 @@
         vertexColors: true,
         map: sPBR.map,
         normalMap: sPBR.normalMap,
-        normalScale: new THREE.Vector2(1.75, 1.75),
+        normalScale: new THREE.Vector2(p.id === "gliese-163-b" ? 0.875 : 1.75, p.id === "gliese-163-b" ? 0.875 : 1.75),
         roughnessMap: sPBR.roughMap,
         roughness: surfBiome === "glacial_ice" ? 0.42 : 0.92,
         metalness: surfBiome === "glacial_ice" ? 0.12 : 0.04
@@ -3579,11 +3579,12 @@
         var rp163 = rg163.attributes.position;
         for (var r163 = 0; r163 < rp163.count; r163++) {
           var rx = rp163.getX(r163), rz = rp163.getZ(r163), rd = Math.hypot(rx, rz + 2048), ra = Math.atan2(rz + 2048, rx);
-          var rm = Math.sin(ra * 11 + p.seed) * 14 + Math.cos(ra * 23) * 9 + Math.sin(ra * 5) * 18;
-          rp163.setY(r163, window.Gliese163B.altura(rx, rz) - 2 + Math.max(0, 40 + rm) * Math.min(1, Math.max(0, (rd - 2300) / 200)));
+          var rm = Math.sin(ra * 11 + p.seed) * 30 + Math.cos(ra * 23) * 18 + Math.sin(ra * 5) * 40 + Math.sin(ra * 37 + rd * 0.01) * 8; // cresta irregular
+          var baseAnillo = -200, cima = 40 + rm, tAnillo = Math.min(1, Math.max(0, (rd - 2300) / 300)), suave = tAnillo * tAnillo * (3 - 2 * tAnillo); // faldón: la base queda bajo el mínimo del terreno
+          rp163.setY(r163, baseAnillo + (cima - baseAnillo) * suave);
         }
         rg163.computeVertexNormals();
-        var anillo163 = new THREE.Mesh(rg163, new THREE.MeshStandardMaterial({ color: 0x2a2220, roughness: 0.95, metalness: 0.02, side: THREE.DoubleSide }));
+        var anillo163 = new THREE.Mesh(rg163, new THREE.MeshStandardMaterial({ color: 0x2a2220, roughness: 0.95, metalness: 0.02, side: THREE.DoubleSide, flatShading: false }));
         worldRoot.add(anillo163);
       } else {
       var hRingGeo = new THREE.RingGeometry(280, 720, 96, 12);
