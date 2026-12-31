@@ -105,7 +105,7 @@
       var sitio = mundo.utopia();
       if (!sitio) return console.warn("[civ_gliese_667_kit] sin sitio libre para Utopía");
       ciudad.name = "utopia_ciudad";
-      ciudad.position.set(sitio.x - centro.x, sitio.y - caja.min.y, sitio.z - centro.z);
+      ciudad.position.set(sitio.x - centro.x, sitio.y, sitio.z - centro.z); // y=0 del modelo es el suelo; el sótano baja bajo él
       group.add(ciudad);
     }, undefined, function (err) { console.warn("[civ_gliese_667_kit] Error utopia_ciudad:", err); });
 
