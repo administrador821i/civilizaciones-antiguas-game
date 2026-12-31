@@ -13,7 +13,7 @@ import bpy, numpy as np
 from mathutils import Vector
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--blend", required=True); ap.add_argument("--salida", required=True)
+ap.add_argument("--blend", required=True); ap.add_argument("--salida", required=True); ap.add_argument("--ratio_lava", type=float, default=0.15)
 A = ap.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:])
 
 TERRENO = ["TER_Relief", "TER_Wall_L", "TER_Wall_R", "TER_Columns", "TER_Cinder_Right",
@@ -60,6 +60,11 @@ def en_region(o):
     p = np.array([o.matrix_world @ Vector(c) for c in o.bound_box])
     return not (p[:, 0].max() < X0 or p[:, 0].min() > X1 or p[:, 1].max() < Y0 or p[:, 1].min() > Y1)
 sel = [o for o in LAVA if en_region(o)]
+# lava plana: reducir polígonos antes de exportar (13 MB sin decimar)
+for o in sel:
+    m = o.modifiers.new("Decimado", "DECIMATE"); m.ratio = A.ratio_lava
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.modifier_apply(modifier=m.name)
 bpy.ops.object.select_all(action="DESELECT")
 for o in sel: o.select_set(True)
 bpy.context.view_layer.objects.active = sel[0]
