@@ -465,6 +465,37 @@
   }
 
   var _surfPBRCache = {};
+  // Kepler-442 b: hierba y tierra a pie. Manchas grandes + brizna fina; se repite cada ~3 m (repeat sobre 640 m).
+  var _keplerGroundTex = null;
+  function getKeplerGroundTexture() {
+    if (_keplerGroundTex) return _keplerGroundTex;
+    var S = 512, n1 = makeNoise2D(611), n2 = makeNoise2D(622);
+    var cv = document.createElement("canvas"); cv.width = cv.height = S;
+    var ctx = cv.getContext("2d"), img = ctx.createImageData(S, S), d = img.data;
+    for (var y = 0; y < S; y++) {
+      for (var x = 0; x < S; x++) {
+        var u = x / S, v = y / S;
+        var blot = n1(u * 4, v * 4, 3);
+        var blade = n2(u * 64, v * 64, 2);
+        var grit = n1(u * 128 + 5, v * 128 + 9, 1);
+        var t = 0.5 * blot + 0.3 * blade + 0.2 * grit;
+        var tierra = Math.max(0, Math.min(1, (blot - 0.55) * 3));
+        var idx = (y * S + x) * 4;
+        d[idx] = Math.max(0, Math.min(255, 52 + t * 40 + tierra * 70));
+        d[idx + 1] = Math.max(0, Math.min(255, 98 + t * 60 - tierra * 20));
+        d[idx + 2] = Math.max(0, Math.min(255, 46 + t * 20 + tierra * 30));
+        d[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    _keplerGroundTex = new THREE.CanvasTexture(cv);
+    if (THREE.SRGBColorSpace) _keplerGroundTex.colorSpace = THREE.SRGBColorSpace;
+    _keplerGroundTex.wrapS = _keplerGroundTex.wrapT = THREE.RepeatWrapping;
+    _keplerGroundTex.repeat.set(213, 213); // 640 m / 213 ≈ 3 m por repetición
+    _keplerGroundTex.anisotropy = 8;
+    return _keplerGroundTex;
+  }
+
   function getSurfacePBRTextures(biome) {
     if (_surfPBRCache[biome]) return _surfPBRCache[biome];
     var S = 256;
@@ -3590,6 +3621,7 @@
         metalness: surfBiome === "glacial_ice" ? 0.12 : 0.04
       }));
       surfMesh.receiveShadow = true;
+      if (isKepler) { surfMesh.material.map = getKeplerGroundTexture(); surfMesh.material.normalMap = null; surfMesh.material.roughnessMap = null; surfMesh.material.roughness = 0.95; } // hierba y tierra a pie (sustituye temperate_rock)
       if (p.id === "gliese-163-b" && surfMesh.material.map) { // triplanar: la roca de las paredes ya no se estira desde arriba
         surfMesh.material.userData.tri = true;
         surfMesh.material.onBeforeCompile = function (sh) {
