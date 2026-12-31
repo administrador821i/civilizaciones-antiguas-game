@@ -9,7 +9,7 @@
   "use strict";
   var PLANETAS = {
     "gliese-667-c-c": {
-      llegada: { x: 285, y: 128, z: 318, yaw: 0.80, pitch: -0.19 }, // lejos y en alto: río y pradera delante, ciudad al fondo y sierra con la cascada a la izquierda
+      llegada: { x: 66, y: 128, z: -2, yaw: 1.60, pitch: -0.19 }, // claro llano a 66 m de la ciudad, con 12 m libres alrededor (libre() de gliese_trozo), de cara a la ciudad
       limite: 1050, techo: 540, pisable: 256, copas: 13,
       mapa: "assets/blender/gliese_667/trozo/mapa.webp", ciudad: "assets/blender/gliese_667/trozo/mapa_ciudad.webp", // el mundo real visto desde arriba: 2048 m y 340 m de lado, centrados en la ciudad
       filtro: [1, 1.07, 1.08], exposicion: 0.98, // los mismos que pone el planeta al montarse
