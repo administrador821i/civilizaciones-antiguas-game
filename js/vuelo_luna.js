@@ -143,10 +143,11 @@
         v.cerrar(); hud.remove(); if (stick) stick.remove();
         c.renderer.shadowMap.enabled = prevSombras; c.renderer.shadowMap.type = prev.tipo;
         cam.near = prev.near; cam.far = prev.far; cam.updateProjectionMatrix();
-        escena.remove(nave); // la nave es de universo.js: sus materiales no se liberan
+        escena.remove(nave); // la nave es de universo.js: sus materiales y texturas no se liberan
+        nave.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); // sus geometrías se crean en cada visita
         escena.traverse(function (o) {
           if (o.geometry) o.geometry.dispose();
-          [].concat(o.material || []).forEach(function (m) { ["map", "bumpMap"].forEach(function (k) { if (m[k]) m[k].dispose(); }); m.dispose(); });
+          [].concat(o.material || []).forEach(function (m) { ["map", "normalMap"].forEach(function (k) { if (m[k]) m[k].dispose(); }); m.dispose(); });
         });
         if (luna.luz.shadow.map) luna.luz.shadow.map.dispose();
       }

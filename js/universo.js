@@ -3933,7 +3933,7 @@
   // prueba (sin efecto si no está): ?prueba=pie salta la bajada y arranca a pie; x, z, yaw y pitch opcionales
   var PRUEBA_PIE = new URLSearchParams(location.search).get("prueba") === "pie";
   function esPilotable(p) { return !PRUEBA_PIE && !!(p && window.VueloPlaneta && window.VueloPlaneta.PLANETAS[p.id]); }
-  function cerrarVuelo() { if (vuelo) { vuelo.cerrar(); vuelo = null; dom.canvas.style.filter = ""; } }
+  function cerrarVuelo() { if (vuelo) { var propio = vuelo.propio; vuelo.cerrar(); vuelo = null; if (propio) dom.canvas.style.filter = ""; } }
 
   /** cruce de la atmósfera y vuelo hasta el suelo a los mandos del jugador */
   function iniciarVuelo(planet) {

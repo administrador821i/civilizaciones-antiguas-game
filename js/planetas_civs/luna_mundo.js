@@ -85,7 +85,7 @@
   function muestra(G, lado, seg, x, z) {
     var h = lado / 2, cel = lado / seg, S = seg + 1;
     var fx = (x + h) / cel, fz = (z + h) / cel, i = Math.min(seg - 1, Math.floor(fx)), k = Math.min(seg - 1, Math.floor(fz)), u = fx - i, v = fz - k;
-    var a = G[k * S + i], b = G[k * S + i + 1], c = G[(k + 1) * S + i], d = G[(k + 1) * S + i + 1];
+    var a = G[k * S + i], b = G[(k + 1) * S + i], c = G[(k + 1) * S + i + 1], d = G[k * S + i + 1];
     // mismo corte de cada celda que PlaneGeometry: triángulos (a,b,d) y (b,c,d)
     return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
   }
@@ -129,9 +129,9 @@
     g.computeVertexNormals();
     // regolito: mapa de normales y de oclusión de un azulejo de 8 m (generado de antemano, ver assets/luna/)
     var cargador = new THREE.TextureLoader(), ruta = "assets/luna/", rep8 = LADO / 12; // azulejo de 12 m (regolito_*.png)
-    var normal = cargador.load(ruta + "regolito_normal.png"), oclusion = cargador.load(ruta + "regolito_oclusion.png");
-    [normal, oclusion].forEach(function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep8, rep8); t.rotation = 0.5; t.center.set(0.5, 0.5); }); // girado: no se ve la rejilla del azulejo
-    var mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0, normalMap: normal, normalScale: new THREE.Vector2(0.4, 0.4), aoMap: oclusion, aoMapIntensity: 1 });
+    var normal = cargador.load(ruta + "regolito_normal.png");
+    [normal].forEach(function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep8, rep8); t.rotation = 0.5; t.center.set(0.5, 0.5); }); // girado: no se ve la rejilla del azulejo
+    var mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.97, metalness: 0, normalMap: normal, normalScale: new THREE.Vector2(0.4, 0.4) });
     var m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
     // detalle: 120 m a 0,4 m, a la misma altura que el suelo
