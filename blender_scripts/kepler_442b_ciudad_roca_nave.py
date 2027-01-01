@@ -280,6 +280,11 @@ def build_torre_jardin_vertical(mats, lod=0):
             ang = (2.0 * math.pi * s) / shrubs + idx * 0.6
             tbm = bm_autumn if (s + idx) % 3 == 0 else bm_green
             add_sphere(tbm, (off_x + math.cos(ang) * r * 0.88, math.sin(ang) * r * 0.88, z_cur + h + 0.55), (0.95, 0.95, 0.82), 8 if hi else 5, 6 if hi else 4)
+        # Ventanas en relieve: paneles de cristal que sobresalen de la pared de cada planta
+        win = 14 if hi else 7
+        for w in range(win):
+            wa = (2.0 * math.pi * w) / win + idx * 0.3
+            add_box(bm_glass, (off_x + math.cos(wa) * r * 0.98, math.sin(wa) * r * 0.98, z_cur + h * 0.45), (0.14, 0.55, h * 0.42), 0.0, (0.0, 0.0, wa))
         z_cur += h
     add_cyl(bm_wood, (0, 0, z_cur + 0.3), 2.5, 2.2, 0.6, 14 if hi else 8)
     add_sphere(bm_green, (0, 0, z_cur + 0.9), (2.2, 2.2, 0.85), 10 if hi else 6, 6 if hi else 4)

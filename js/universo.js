@@ -465,6 +465,37 @@
   }
 
   var _surfPBRCache = {};
+  // Kepler-442 b: hierba y tierra a pie. Manchas grandes + brizna fina; se repite cada ~3 m (repeat sobre 640 m).
+  var _keplerGroundTex = null;
+  function getKeplerGroundTexture() {
+    if (_keplerGroundTex) return _keplerGroundTex;
+    var S = 512, n1 = makeNoise2D(611), n2 = makeNoise2D(622);
+    var cv = document.createElement("canvas"); cv.width = cv.height = S;
+    var ctx = cv.getContext("2d"), img = ctx.createImageData(S, S), d = img.data;
+    for (var y = 0; y < S; y++) {
+      for (var x = 0; x < S; x++) {
+        var u = x / S, v = y / S;
+        var blot = n1(u * 4, v * 4, 3);
+        var blade = n2(u * 64, v * 64, 2);
+        var grit = n1(u * 128 + 5, v * 128 + 9, 1);
+        var t = 0.5 * blot + 0.3 * blade + 0.2 * grit;
+        var tierra = Math.max(0, Math.min(1, (blot - 0.55) * 3));
+        var idx = (y * S + x) * 4;
+        d[idx] = Math.max(0, Math.min(255, 52 + t * 40 + tierra * 70));
+        d[idx + 1] = Math.max(0, Math.min(255, 98 + t * 60 - tierra * 20));
+        d[idx + 2] = Math.max(0, Math.min(255, 46 + t * 20 + tierra * 30));
+        d[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    _keplerGroundTex = new THREE.CanvasTexture(cv);
+    if (THREE.SRGBColorSpace) _keplerGroundTex.colorSpace = THREE.SRGBColorSpace;
+    _keplerGroundTex.wrapS = _keplerGroundTex.wrapT = THREE.RepeatWrapping;
+    _keplerGroundTex.repeat.set(213, 213); // 640 m / 213 ≈ 3 m por repetición
+    _keplerGroundTex.anisotropy = 8;
+    return _keplerGroundTex;
+  }
+
   function getSurfacePBRTextures(biome) {
     if (_surfPBRCache[biome]) return _surfPBRCache[biome];
     var S = 256;
@@ -3174,7 +3205,16 @@
       if (dSat2 < 74) blendU = Math.min(blendU, (dSat2 - 46) / 28);
       var bN = state.surfNoise(x * 0.011 + 27, z * 0.011 + 11, 4);
       var ridgeH = Math.max(0, (d - 190) / 130) * 28.0; // Cordilleras periféricas tipo valle real
-      return -0.15 * (1 - blendU) + ((bN - 0.36) * 24 + ridgeH * Math.max(0.2, bN)) * blendU;
+      var hKepler = -0.15 * (1 - blendU) + ((bN - 0.36) * 24 + ridgeH * Math.max(0.2, bN)) * blendU;
+      if (p.id === "kepler-442-b") {
+        // Borde: el terreno cercano se hunde bajo el disco del horizonte con una línea irregular (no recta)
+        var dBorde = Math.max(Math.abs(x), Math.abs(z)) + (state.surfNoise(x * 0.02 + 3, z * 0.02 + 9, 3) - 0.5) * 30;
+        var wBorde = Math.min(1, Math.max(0, (dBorde - 225) / 93));
+        wBorde = wBorde * wBorde * (3 - 2 * wBorde);
+        hKepler = hKepler * (1 - wBorde) + (-0.3) * wBorde;
+        if (Math.max(Math.abs(x), Math.abs(z)) > 305) hKepler = -2.3; // franja exterior: nada asoma por encima del disco
+      }
+      return hKepler;
     }
     if (p && p.id === "sgr-a-arenis") {
       // Gran cuenca árida con 3 oasis planos (capital + 2 satélites) y mesetas/cordilleras rojas en 360°
@@ -3259,7 +3299,7 @@
     var stars = sys.stars || [{ name: sys.star, type: p.starType, skySize: 0.7, skyPos: [0.38, 0.34, -0.86] }];
 
     state.surfNoise = makeNoise2D(p.seed ^ 0x77aa);
-    scene.fog = p.noAtm ? null : new THREE.FogExp2(sky.fog, isProxima ? 0.0024 : (p.id === "gliese-163-b" ? 0.0016 : (isFullPlanetKit ? 0.00145 : (p.gasGiant ? 0.0085 : 0.0032))));
+    scene.fog = p.noAtm ? null : new THREE.FogExp2(sky.fog, isProxima ? 0.0024 : (p.id === "gliese-163-b" ? 0.0016 : (isKepler ? 0.0011 : (isFullPlanetKit ? 0.00145 : (p.gasGiant ? 0.0085 : 0.0032)))));
 
     // Configurar hasta 3 soles reales en el cielo del planeta según la arquitectura de su sistema
     var s1Cfg = stars[0] || {};
@@ -3426,9 +3466,9 @@
       if (renderer) renderer.toneMappingExposure = 0.86;
       if (bloomPass) { bloomPass.strength = 0.08; bloomPass.radius = 0.24; bloomPass.threshold = 1.35; }
     }
-    var hemiL = new THREE.HemisphereLight(sky.hemiSky, sky.hemiGnd, p.noAtm ? 0.14 : (isBioWorld ? 0.44 : (isCalidoArido ? 0.54 : 0.56)));
+    var hemiL = new THREE.HemisphereLight(sky.hemiSky, sky.hemiGnd, p.noAtm ? 0.14 : (isKepler ? 1.4 : (isBioWorld ? 0.44 : (isCalidoArido ? 0.54 : 0.56)))); // Kepler: relleno para que el primer plano no quede a oscuras
     worldRoot.add(hemiL);
-    var sunL1 = new THREE.DirectionalLight(c1, isBioWorld ? 1.05 : (isCalidoArido ? 1.32 : 1.45));
+    var sunL1 = new THREE.DirectionalLight(c1, isKepler ? 1.28 : (isBioWorld ? 1.05 : (isCalidoArido ? 1.32 : 1.45)));
     sunL1.position.copy(d1).multiplyScalar(isFullPlanetKit ? 190 : 180);
     if (!p.gasGiant) {
       sunL1.castShadow = true;
@@ -3555,7 +3595,18 @@
         var x = pa.getX(i), z = pa.getZ(i);
         var h = terrainY(x, z, p);
         pa.setY(i, h);
-        var c = h < -1.0 ? cOcean : (h < 0.6 ? cSand : (h < 7.5 ? cLand.clone().lerp(cRock, (h - 0.6) / 7.5) : cRock.clone().lerp(cSnow, (isCalidoArido || isProxima) ? 0.0 : Math.min(1, (h - 7.5) / 14))));
+        var c = h < -1.0 ? ((isKepler && !(z < -60 && Math.abs(x) < 80)) ? cLand : cOcean) : (h < 0.6 ? cSand : (h < 7.5 ? cLand.clone().lerp(cRock, (h - 0.6) / 7.5) : cRock.clone().lerp(cSnow, (isCalidoArido || isProxima) ? 0.0 : Math.min(1, (h - 7.5) / 14))));
+        if (isKepler) { // mezcla hacia el verde del disco en la franja exterior, con borde irregular
+          var dCol = Math.max(Math.abs(x), Math.abs(z)) + (state.surfNoise(x * 0.02 + 3, z * 0.02 + 9, 3) - 0.5) * 30;
+          var wCol = Math.min(1, Math.max(0, (dCol - 190) / 110)); wCol = wCol * wCol * (3 - 2 * wCol);
+          if (Math.max(Math.abs(x), Math.abs(z)) > 305) wCol = 1;
+          c = c.clone().lerp(new THREE.Color(0.16, 0.36, 0.22), wCol);
+        }
+        if (isKepler && h > 1.2) { // roca por pendiente: laderas empinadas se ven de piedra, no de hierba
+          var sl = Math.max(Math.abs(terrainY(x + 1.5, z, p) - h), Math.abs(terrainY(x, z + 1.5, p) - h)) / 1.5;
+          var rk = Math.min(1, Math.max(0, (sl - 0.35) / 0.55));
+          c = c.clone().lerp(new THREE.Color(0.34, 0.31, 0.28), rk * 0.85);
+        }
         cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
       }
       geo.setAttribute("color", new THREE.BufferAttribute(cols, 3));
@@ -3569,12 +3620,13 @@
         vertexColors: true,
         map: sPBR.map,
         normalMap: sPBR.normalMap,
-        normalScale: new THREE.Vector2(p.id === "gliese-163-b" ? 0.875 : 1.75, p.id === "gliese-163-b" ? 0.875 : 1.75),
+        normalScale: new THREE.Vector2(p.id === "gliese-163-b" ? 0.875 : (isKepler ? 0.35 : 1.75), p.id === "gliese-163-b" ? 0.875 : (isKepler ? 0.35 : 1.75)), // Kepler: el relieve fuerte del mapa genérico hacía un suelo de ondas
         roughnessMap: sPBR.roughMap,
         roughness: surfBiome === "glacial_ice" ? 0.42 : 0.92,
         metalness: surfBiome === "glacial_ice" ? 0.12 : 0.04
       }));
       surfMesh.receiveShadow = true;
+      if (isKepler) { surfMesh.material.map = getKeplerGroundTexture(); surfMesh.material.normalMap = null; surfMesh.material.roughnessMap = null; surfMesh.material.roughness = 0.95; } // hierba y tierra a pie (sustituye temperate_rock)
       if (p.id === "gliese-163-b" && surfMesh.material.map) { // triplanar: la roca de las paredes ya no se estira desde arriba
         surfMesh.material.userData.tri = true;
         surfMesh.material.onBeforeCompile = function (sh) {

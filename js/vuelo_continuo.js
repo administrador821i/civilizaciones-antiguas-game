@@ -22,6 +22,13 @@
       mapa: "assets/blender/gliese_163b/mapa_2048.webp", ciudad: "assets/blender/gliese_163b/ciudad_340.webp",
       sinCiudad: true, filtro: [1, 1, 1], exposicion: 1,
       tierra: [[0.16, 0.11, 0.10], [0.50, 0.42, 0.38]], mar: [1.0, 0.36, 0.09], aire: [0.55, 0.25, 0.12], nube: [0.15, 0.08, 0.06], bruma: [0.24, 0.09, 0.05], bruma2: [0.07, 0.02, 0.01], estrellas: 0, hemi: [0xff8a5a, 0x2a0e06]
+    },
+    "kepler-442-b": {
+      llegada: { x: 62, y: 120, z: -60, yaw: 2.36, pitch: -0.19 }, // claro entre la Capital y el lago norte, fuera de cúpulas, torres y del canal (sueloSeco de la kit)
+      limite: 480, techo: 540, pisable: 300, copas: 13,
+      mapa: "assets/blender/kepler_442b/mapa.webp", ciudad: "assets/blender/kepler_442b/mapa_ciudad.webp", // mismo convenio que 667 C c: 2048 m y 340 m, centrados en la Capital
+      filtro: [1, 1, 1], exposicion: 1.0, torres: 0,
+      tierra: [[0.095 * 0.84, 0.197 * 0.73, 0.144 * 0.82], [0.242 * 0.84, 0.404 * 0.73, 0.319 * 0.82]], mar: [0.020, 0.120, 0.180], aire: [0.42, 0.62, 0.86], nube: [0.90, 0.92, 0.92]
     }
   };
   var CRUCERO = 38, TURBO = 85, ROCE = 1.95; // m/s, m/s y altura del tren bajo el centro de la nave
@@ -42,10 +49,10 @@
   function crearCruce(THREE, P, nave, entorno) {
     var V = function (a) { return new THREE.Vector3(a[0], a[1], a[2]); }, escena = new THREE.Scene(), cam = new THREE.PerspectiveCamera(58, 1, 0.8, 400);
     var u = { p: { value: 0 }, t: { value: 0 }, asp: { value: 1 }, tf: { value: 0.554 }, R: { value: 5000 }, M: { value: 4 }, cp: { value: new THREE.Vector3() }, base: { value: new THREE.Matrix3() }, conMapa: { value: 0 }, cen: { value: new THREE.Vector2() }, tM: { value: null }, tC: { value: null },
-      ti1: { value: V(P.tierra[0]) }, ti2: { value: V(P.tierra[1]) }, mar: { value: V(P.mar) }, aire: { value: V(P.aire) }, nube: { value: V(P.nube) }, bruma: { value: V(P.bruma || [0.33, 0.45, 0.52]) }, bruma2: { value: V(P.bruma2 || [0.07, 0.21, 0.38]) }, estr: { value: P.estrellas === undefined ? 1 : P.estrellas } };
+      ti1: { value: V(P.tierra[0]) }, torres: { value: P.torres === undefined ? 5 : P.torres }, ti2: { value: V(P.tierra[1]) }, mar: { value: V(P.mar) }, aire: { value: V(P.aire) }, nube: { value: V(P.nube) }, bruma: { value: V(P.bruma || [0.33, 0.45, 0.52]) }, bruma2: { value: V(P.bruma2 || [0.07, 0.21, 0.38]) }, estr: { value: P.estrellas === undefined ? 1 : P.estrellas } };
     var fondo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: u, depthTest: false, depthWrite: false, vertexShader: "varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,1.,1.); }",
-      fragmentShader: "uniform float p,t,asp,tf,R,M,conMapa; uniform vec2 cen; uniform vec3 cp,ti1,ti2,mar,aire,nube,bruma,bruma2; uniform float estr; uniform mat3 base; uniform sampler2D tM,tC; varying vec2 v;\n" + RUIDO + [
+      fragmentShader: "uniform float p,t,asp,tf,R,M,conMapa,torres; uniform vec2 cen; uniform vec3 cp,ti1,ti2,mar,aire,nube,bruma,bruma2; uniform float estr; uniform mat3 base; uniform sampler2D tM,tC; varying vec2 v;\n" + RUIDO + [
         "float zoom(vec2 q,float L){ float f=floor(L), k=L-f; return mix(fb(q*exp2(f)),fb(q*exp2(f+1.)),k); }", // el detalle crece al acercarse
         "void main(){",
         "  vec3 d=normalize(base*vec3(v.x*asp*tf,v.y*tf,-1.)); float u=1.-p, dens=1.-smoothstep(.22,.72,u);",
@@ -61,7 +68,7 @@
         "    float ti=smoothstep(.47,.53,co+(re-.5)*.25+.55*(1.-smoothstep(700.,2100.,r))+.5*dens), nb=smoothstep(.52,.70,zoom(w*1.5+vec2(t*.004,9.),max(L-1.,0.))*.62+co*.2+r2*.2);",
         "    vec3 k=mix(mar*(.85+r2*.4),mix(ti1,ti2,smoothstep(.40,.64,re))*(.6+r2*.8),ti);",
         "    if(conMapa>.5&&length(vec2(g.x,-g.y)-cen)<1100.){ vec2 h=vec2(g.x,-g.y)-cen; vec3 a=texture2D(tM,h/2048.+.5).rgb; vec2 hc=abs(h)/170.; float bo=max(hc.x,hc.y); if(bo<1.) a=mix(a,texture2D(tC,h/340.+.5).rgb,1.-smoothstep(.8,.98,bo));",
-        "      a+=a*smoothstep(.09,.30,dot(a,vec3(.33)))*(1.-smoothstep(85.,125.,length(g-vec2(0.,-10.))))*5.*smoothstep(.22,.55,u);", // las torres destacan de lejos
+        "      a+=a*smoothstep(.09,.30,dot(a,vec3(.33)))*(1.-smoothstep(85.,125.,length(g-vec2(0.,-10.))))*torres*smoothstep(.22,.55,u);", // las torres destacan de lejos
        
         "      k=mix(k,a,1.-smoothstep(720.,1000.,length(h)+(re-.5)*420.)); }",
         "    float lz=smoothstep(-.25,.55,dot(n,sol)); k*=mix(lz,1.,dens)*(1.+.9*smoothstep(.2,.9,u)); k+=vec3(1.,.8,.55)*pow(max(dot(reflect(d,n),sol),0.),40.)*(1.-ti)*(1.-nb)*.5;",
