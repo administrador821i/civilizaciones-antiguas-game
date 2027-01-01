@@ -5,7 +5,7 @@
   "use strict";
   if (!window.Interiores) return;
 
-  var MURO_C = 54.5;  // centro del paso en z (m); la portada del GLB mide unos 21 m de muro a cada lado
+  var MURO_C = 54.5;  // centro del paso en z (m); la portada del GLB tiene unos 11 m de muro a cada lado
 
   // Entorno de reflejos: cielo claro arriba, horizonte cálido y suelo oscuro. Da brillo al metal sin cargar texturas.
   function entorno(T) {
@@ -37,8 +37,8 @@
     escena.add(new T.AmbientLight(0xffffff, 0.8));
     var sol = new T.DirectionalLight(0xfff0d0, 1.4); sol.position.set(-30, 60, 40); escena.add(sol);
 
-    // Anillo de tierra (suelo a y = 0). La portada, el muro de plata y las columnas vienen del GLB de Blender.
-    cal.caja(-18, 18, -0.6, 0, 38, 62, 0.9);
+    // Anillo de tierra (suelo a y = 0). La portada, el muro de plata y el friso vienen del GLB de Blender.
+    cal.caja(-24, 24, -0.6, 0, 38, 62, 0.9);
     escena.add(cal.malla(k.piedra("caliza")));
 
     // Portada: el GLB tal cual, con el paso a lo largo de z y su centro en el paso (z = 54.5)
@@ -74,7 +74,7 @@
     puntos: [
       { p: [0, 0, 43], mira: [0, 2, 60], nombre: "El anillo de plata", texto: "Dentro del muro de plata y estaño, el paseo de ronda queda a la altura de la tierra, a nivel del mar." },
       { p: [0, 0, 50] },
-      { p: [0, 0, 55.2], mira: [0, 3.5, 62], nombre: "La puerta de oricalco", texto: "Dos torres de granito flanquean el paso de quince metros. Sus remates de cobre reflejan la luz del sol." },
+      { p: [0, 0, 55.2], mira: [0, 3.5, 62], nombre: "La puerta de oricalco", texto: "Dos torres de sillar flanquean el paso de quince metros. Sus remates de cobre reflejan la luz del sol." },
       { p: [0, 0, 58.5], mira: [0, 1.5, 80], nombre: "Hacia el canal", texto: "Más allá del paso se ve el agua del canal y, al otro lado, el siguiente anillo de edificios." }
     ]
   });

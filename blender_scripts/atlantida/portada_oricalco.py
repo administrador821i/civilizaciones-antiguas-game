@@ -1,8 +1,8 @@
-"""Portada de oricalco de la Atlántida: dos torres de granito y sillar con zócalo y cornisa, dintel de
+"""Portada de oricalco de la Atlántida: dos torres de sillar con zócalo y cornisa, dintel de
 oricalco con friso y remaches, hojas de puerta con paneles y bisagras, braseros y muro de plata curvo.
 Exporta GLB ligero (texturas WebP embebidas, sin Draco). Ejecutar con bpy (Blender 5.x):
   blender_env/bin/python -c "import sys,runpy; sys.argv=['x','--','salida.glb']; runpy.run_path('portada_oricalco.py', run_name='__main__')"
-Origen: centro del paso, suelo en y = 0 de Blender (z en glTF). El paso va a lo largo del eje y de Blender.
+Origen: centro del paso, suelo en z = 0 de Blender (y en glTF). El paso va a lo largo del eje y de Blender; el lado norte del juego es el +y.
 """
 import bpy, math, sys
 import numpy as np
@@ -149,8 +149,8 @@ for x in (-8.8, 8.8):
 piezas.append(caja("dintel", (0, 0, 7.2), (15.0, 1.6, 1.2), M_ORICALCO))
 for i in range(-6, 7):
     alto_b = 0.9 if i % 2 == 0 else 0.6
-    piezas.append(caja("friso", (i * 1.1, -0.95, 7.2), (0.62, 0.22, alto_b), M_ORICALCO, 0.03))
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.1, location=(i * 1.1 + 0.55, -1.08, 7.2))
+    piezas.append(caja("friso", (i * 1.1, 0.95, 7.2), (0.62, 0.22, alto_b), M_ORICALCO, 0.03))
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.1, location=(i * 1.1 + 0.55, 1.08, 7.2))
     r = bpy.context.active_object
     r.name = "remache"
     r.data.materials.append(M_ORICALCO)
@@ -160,7 +160,7 @@ for i in range(-6, 7):
 # Hojas de puerta abiertas: losa de oricalco con paneles en relieve y bisagras, girada hacia el paso
 def hoja(lado):
     ang = math.radians(-28 * lado)
-    cx, cy, cz = lado * 3.9, -2.2 * lado, 2.9
+    cx, cy, cz = lado * 3.9, 0.0, 2.9
     ca, sa = math.cos(ang), math.sin(ang)
 
     def en_mundo(dx, dy):
@@ -189,8 +189,8 @@ for lado in (-1, 1):
 
 # Braseros a cada lado del paso
 for x in (-5.4, 5.4):
-    piezas.append(caja("pie", (x, -2.6, 1.0), (0.5, 0.5, 2.0), M_MADERA))
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.6, depth=0.5, location=(x, -2.6, 2.3))
+    piezas.append(caja("pie", (x, 2.6, 1.0), (0.5, 0.5, 2.0), M_MADERA))
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.6, depth=0.5, location=(x, 2.6, 2.3))
     c = bpy.context.active_object
     c.name = "brasero"
     c.data.materials.append(M_ORICALCO)
