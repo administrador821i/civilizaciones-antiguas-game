@@ -25,6 +25,48 @@
     petra:    { x: 15.5, z: 44.0, yaw: -0.35 }
   };
 
+  /* ===== NAVEGACIÓN CONTINUA POR LA TIERRA (sin teletransporte) =====
+     La nave recorre la superficie por círculo máximo: cada fotograma avanza
+     unos grados según rumbo/velocidad, pasando por el camino entre
+     civilizaciones. Funciones puras (probadas en pruebas/navegacion_tierra.test.mjs). */
+  // NAV-TIERRA-INICIO
+  var NavTierra = (function () {
+    var D = Math.PI / 180;
+    function normLon(lon) { return ((lon + 540) % 360) - 180; }
+    // Avanza distGrados desde (lat,lon) con rumbo (0=N, 90=E). Devuelve {lat,lon}.
+    function paso(lat, lon, rumboDeg, distGrados) {
+      var f1 = lat * D, l1 = lon * D, th = rumboDeg * D, d = distGrados * D;
+      var f2 = Math.asin(Math.sin(f1) * Math.cos(d) + Math.cos(f1) * Math.sin(d) * Math.cos(th));
+      var l2 = l1 + Math.atan2(Math.sin(th) * Math.sin(d) * Math.cos(f1), Math.cos(d) - Math.sin(f1) * Math.sin(f2));
+      return { lat: f2 / D, lon: normLon(l2 / D) };
+    }
+    function distanciaGrados(aLat, aLon, bLat, bLon) {
+      var f1 = aLat * D, f2 = bLat * D, df = (bLat - aLat) * D, dl = (bLon - aLon) * D;
+      var h = Math.sin(df / 2) * Math.sin(df / 2) + Math.cos(f1) * Math.cos(f2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+      return 2 * Math.asin(Math.min(1, Math.sqrt(h))) / D;
+    }
+    // Velocidad angular (grados/s): crucero, turbo (Shift) y súper velocidad
+    // (Shift sostenido con W y altura de crucero: se cruza un océano en segundos,
+    // pero se sigue pasando por la superficie, sin salto de golpe).
+    function velocidadGrados(boost, gas, alt) {
+      if (gas <= 0) return gas < 0 ? -1.2 : 0;
+      if (boost && alt >= 13) return 24;
+      if (boost) return 9;
+      return 3;
+    }
+    // Civilización más cercana si está a alcance de aterrizaje (grados) y bajo.
+    function civAterrizable(lat, lon, alt, civs) {
+      var mejor = null, mejorD = 3.2;
+      (civs || []).forEach(function (c) {
+        var d = distanciaGrados(lat, lon, c.lat, c.lon);
+        if (d < mejorD) { mejorD = d; mejor = c; }
+      });
+      return (mejor && alt <= 13.5) ? { civ: mejor, grados: mejorD } : null;
+    }
+    return { paso: paso, distanciaGrados: distanciaGrados, velocidadGrados: velocidadGrados, civAterrizable: civAterrizable, normLon: normLon };
+  })();
+  // NAV-TIERRA-FIN
+
   var state = {
     shipGroup: null,
     padGroup: null,
@@ -48,6 +90,7 @@
     shipRoll: 0,
     shipSpeed: 0,
     warpActive: false,
+    tierra: { activa: false, rumbo: 90, vel: 0 }, // navegación continua por el globo
     warpRaf: 0
   };
 
@@ -531,7 +574,11 @@
       '  <div class="nave-dest-grid">',
       '    <button type="button" class="nave-dest primary" id="nave-go-fly">',
       '      <b>🕹️ Pilotar Nave en Vuelo Libre</b>',
-      '      <span>Despega sobre la ciudad con WASD + Shift (turbo). ¡Si subes por encima de 140 m rompes la atmósfera hacia el espacio!</span>',
+      '      <span>Despega sobre la ciudad con WASD + Shift (turbo) y súper velocidad en altura. Ya no te expulsa al espacio: el salto es solo con H o el botón.</span>',
+      '    </button>',
+      '    <button type="button" class="nave-dest primary" id="nave-go-tierra">',
+      '      <b>🌍 Navegar la Tierra entre civilizaciones</b>',
+      '      <span>Pilota sobre la superficie completa sin teletransporte: WASD rumbo, Shift turbo y súper velocidad en altura, Espacio/Q subir y bajar. Baja cerca de una civilización y pulsa F para estacionarte en ella.</span>',
       '    </button>',
       '    <button type="button" class="nave-dest primary" id="nave-go-mundos">',
       '      <b>🪐 Despegar a Mundos Habitables (45)</b>',
@@ -571,7 +618,7 @@
       '  <p id="nave-launch-sub">Abandonando la atmósfera terrestre…</p>',
       '</div>',
       '<div class="nave-flight-bar" id="nave-flight-bar">',
-      '  <span class="nave-flight-hint"><b>WASD</b> volar · <b>Espacio/Q</b> subir/bajar · <b>Shift</b> Turbo · Sube a <b>140 m</b> para salir al espacio</span>',
+      '  <span class="nave-flight-hint"><b>WASD</b> volar · <b>Espacio/Q</b> subir/bajar · <b>Shift</b> Turbo · <b>Shift+W en altura</b> Súper velocidad · <b>H</b> salto al espacio</span>',
       '  <button type="button" class="nave-fbtn gold" id="nave-hud-mundos">🪐 Salto a Mundos Habitables</button>',
       '  <button type="button" class="nave-fbtn" id="nave-hud-land">🛬 Aterrizar y Bajar [F]</button>',
       '</div>'
@@ -626,6 +673,10 @@
     document.getElementById("nave-close-modal").addEventListener("click", closeFlightComputer);
     mbg.addEventListener("click", function (e) { if (e.target === mbg) closeFlightComputer(); });
 
+    document.getElementById("nave-go-tierra").addEventListener("click", function () {
+      closeFlightComputer();
+      startEarthNavigation();
+    });
     document.getElementById("nave-go-fly").addEventListener("click", function () {
       closeFlightComputer();
       startManualFlight();
@@ -653,6 +704,10 @@
         e.stopImmediatePropagation();
         closeFlightComputer();
         return;
+      }
+      if (state.tierra.activa) {
+        if (k === "f") { landOnNearestCiv(); return; }
+        if (k === "escape") { stopEarthNavigation(); return; }
       }
       if (state.flightMode === "flying") {
         if (k === " " || k === "arrowup" || k === "arrowdown" || k === "arrowleft" || k === "arrowright") {
@@ -683,6 +738,63 @@
     state.modalOpen = false;
     dom.modalBg.classList.remove("show");
     if (state.flightMode === "parked") API.paused = false;
+  }
+
+  /* Navegación continua por la superficie de la Tierra: mueve el punto
+     lat/lon del globo fotograma a fotograma (círculo máximo), así se pasa
+     por océanos y continentes entre civilizaciones, sin pausa ni salto. */
+  function startEarthNavigation() {
+    if (API.getActiveMode() === "city") API.exitCityToEarth();
+    state.tierra.activa = true;
+    state.tierra.rumbo = 90; // rumbo este inicial
+    state.tierra.vel = 0;
+    if (API.geState) { API.geState.flight = null; API.geState.tAlt = Math.max(API.geState.tAlt || 14.5, 13); }
+    dom.cockpitHud.classList.add("show");
+    dom.flightBar.style.display = "flex";
+    mejorarSuperficieTierra();
+    playRocketAudio("launch");
+  }
+  function stopEarthNavigation() {
+    state.tierra.activa = false;
+    dom.cockpitHud.classList.remove("show");
+  }
+  function landOnNearestCiv() {
+    var g = API.geState; if (!g) return false;
+    var hit = NavTierra.civAterrizable(g.lat, g.lon, g.alt, API.CIVILIZATIONS);
+    if (!hit) return false;
+    stopEarthNavigation();
+    // Descenso continuo existente hacia la ciudad (no teletransporte seco).
+    if (typeof API.startDiveToCity === "function") API.startDiveToCity(hit.civ, null);
+    else API.enterCity(hit.civ, null);
+    return true;
+  }
+  /* Superficie terrestre más realista sobre el material existente: relieve
+     más marcado, anisotropía para que no se emborrone en ángulo rasante y
+     detalle procedural fino + brillo oceánico inyectados en el shader. */
+  function mejorarSuperficieTierra() {
+    try {
+      var malla = API.globo && API.globo.malla;
+      if (!malla || malla.userData.superficieMejorada) return;
+      malla.userData.superficieMejorada = true;
+      var mat = malla.material;
+      mat.bumpScale = 0.42;
+      [mat.map, mat.bumpMap, mat.roughnessMap].forEach(function (t) {
+        if (t && API.renderer && API.renderer.capabilities) t.anisotropy = Math.min(8, API.renderer.capabilities.getMaxAnisotropy());
+      });
+      var prev = mat.onBeforeCompile;
+      mat.onBeforeCompile = function (shader, renderer) {
+        if (prev) prev(shader, renderer);
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <map_fragment>",
+          ["#include <map_fragment>",
+           "float detT = sin(vMapUv.x * 1400.0) * sin(vMapUv.y * 900.0);",
+           "diffuseColor.rgb *= 1.0 + detT * 0.035;", // grano fino de terreno
+           "float oceanoT = smoothstep(0.55, 0.25, diffuseColor.b - diffuseColor.r);",
+           "diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.92, 1.0, 1.12), oceanoT * 0.35);"
+          ].join("\n"));
+      };
+      mat.needsUpdate = true;
+    } catch (e) { console.warn("[nave] superficie Tierra:", e); }
   }
 
   function startManualFlight() {
@@ -880,11 +992,33 @@
 
   API.on("onTick", function (dt, elapsed, mode) {
     // 1. Animar nave miniatura orbitando la Tierra en modo Globo
-    if (mode === "globe" && state.globeShip) {
-      var a = elapsed * 0.32;
-      var r = 6.15;
-      state.globeShip.position.set(Math.cos(a) * r, Math.sin(a * 0.7) * 2.2, Math.sin(a) * r);
-      state.globeShip.lookAt(Math.cos(a + 0.1) * r, Math.sin((a + 0.1) * 0.7) * 2.2, Math.sin(a + 0.1) * r);
+    if (mode === "globe") {
+      if (state.tierra.activa && API.geState) {
+        var g = API.geState, kk = keysHeld;
+        var gas = (kk["w"] || kk["arrowup"] ? 1 : 0) - (kk["s"] || kk["arrowdown"] ? 1 : 0);
+        var giro = (kk["d"] || kk["arrowright"] ? 1 : 0) - (kk["a"] || kk["arrowleft"] ? 1 : 0);
+        var sube = (kk[" "] ? 1 : 0) - (kk["q"] || kk["c"] ? 1 : 0);
+        state.tierra.rumbo = (state.tierra.rumbo + giro * 55 * dt + 360) % 360;
+        var obj = NavTierra.velocidadGrados(!!kk["shift"], gas, g.alt);
+        state.tierra.vel += (obj - state.tierra.vel) * Math.min(1, dt * 1.6); // acelera/frena suave, sin golpe
+        if (Math.abs(state.tierra.vel) > 0.01) {
+          var np = NavTierra.paso(g.lat, g.lon, state.tierra.rumbo, state.tierra.vel * dt);
+          g.lat = g.tLat = Math.max(-85, Math.min(85, np.lat));
+          g.lon = g.tLon = np.lon;
+        }
+        g.tAlt = Math.max(10.7, Math.min(30, (g.tAlt || g.alt) + sube * dt * 6));
+        g.tHeading = state.tierra.rumbo * Math.PI / 180;
+        var hit = NavTierra.civAterrizable(g.lat, g.lon, g.alt, API.CIVILIZATIONS);
+        dom.telAlt.textContent = Math.round((g.alt - 10) * 850) + " km";
+        dom.telSpd.textContent = Math.round(Math.abs(state.tierra.vel) * 111) + " km/s";
+        dom.telZone.textContent = hit ? ("🛬 " + (hit.civ.shortName || hit.civ.name) + " · F estacionarse")
+          : (state.tierra.vel > 12 ? "⚡ SÚPER VELOCIDAD" : state.tierra.vel > 4 ? "🔥 TURBO" : "🌍 NAVEGANDO LA TIERRA");
+      } else if (state.globeShip) {
+        var a = elapsed * 0.32;
+        var r = 11.4; // órbita decorativa sobre la superficie (radio Tierra = 10)
+        state.globeShip.position.set(Math.cos(a) * r, Math.sin(a * 0.7) * 2.2, Math.sin(a) * r);
+        state.globeShip.lookAt(Math.cos(a + 0.1) * r, Math.sin((a + 0.1) * 0.7) * 2.2, Math.sin(a + 0.1) * r);
+      }
       return;
     }
 
@@ -964,15 +1098,18 @@
       var targetRoll = turn * 0.42;
       state.shipRoll += (targetRoll - state.shipRoll) * Math.min(1, dt * 6);
 
-      var targetSpd = boost ? 78 : (fwd > 0 ? 44 : (fwd < 0 ? -12 : 14));
+      var superVel = boost && fwd > 0 && state.shipPos.y > 60; // súper velocidad por el planeta en altura
+      var targetSpd = superVel ? 240 : boost ? 78 : (fwd > 0 ? 44 : (fwd < 0 ? -12 : 14));
       state.shipSpeed += (targetSpd - state.shipSpeed) * Math.min(1, dt * 3.5);
 
       var fx = -Math.sin(state.shipYaw) * Math.cos(state.shipPitch);
       var fy = Math.sin(state.shipPitch);
       var fz = -Math.cos(state.shipYaw) * Math.cos(state.shipPitch);
 
-      state.shipPos.x = Math.max(-240, Math.min(240, state.shipPos.x + fx * state.shipSpeed * dt));
-      state.shipPos.z = Math.max(-240, Math.min(240, state.shipPos.z + fz * state.shipSpeed * dt));
+      // Sin caja ±240 m: se puede seguir volando lejos de la ciudad; solo un
+      // límite blando muy amplio para no perder la nave en el vacío.
+      state.shipPos.x = Math.max(-1600, Math.min(1600, state.shipPos.x + fx * state.shipSpeed * dt));
+      state.shipPos.z = Math.max(-1600, Math.min(1600, state.shipPos.z + fz * state.shipSpeed * dt));
       var gH = API.getCityGroundHeight(state.shipPos.x, state.shipPos.z);
       state.shipPos.y = Math.max(gH + 2.5, state.shipPos.y + (fy * state.shipSpeed + vert * (boost ? 36 : 20)) * dt);
 
@@ -985,7 +1122,7 @@
       updateExhaust(dt, boost ? 2.0 : 0.8);
 
       // Cámara persecución dinámica detrás de la nave
-      var camDist = boost ? 14.5 : 12.2;
+      var camDist = superVel ? 22 : boost ? 14.5 : 12.2;
       var cx = state.shipPos.x + Math.sin(state.shipYaw) * camDist;
       var cy = state.shipPos.y + 4.0 - Math.sin(state.shipPitch) * 4.5;
       var cz = state.shipPos.z + Math.cos(state.shipYaw) * camDist;
@@ -995,15 +1132,10 @@
       var altM = Math.max(0, Math.round(state.shipPos.y));
       dom.telAlt.textContent = altM + " m";
       dom.telSpd.textContent = Math.round(Math.abs(state.shipSpeed) * 18) + " km/h";
-      dom.telZone.textContent = altM > 110 ? "⚡ LÍMITE ATMOSFÉRICO" : (boost ? "🔥 TURBO PLASMA" : "VUELO ATMOSFÉRICO");
-
-      // ¡ROMPER LA ATMÓSFERA AL SUBIR POR ENCIMA DE 140 METROS -> SALIDA AUTOMÁTICA AL ESPACIO!
-      if (state.shipPos.y >= 140 && !state.warpActive) {
-        dom.launchBanner.classList.add("show");
-        dom.launchTitle.textContent = "⚡ ESCAPE ATMOSFÉRICO";
-        dom.launchSub.textContent = "Saliendo de la Tierra hacia el Espacio Profundo…";
-        triggerWarpToSpace("mundos");
-      }
+      dom.telZone.textContent = superVel ? "⚡ SÚPER VELOCIDAD" : (boost ? "🔥 TURBO PLASMA" : "VUELO ATMOSFÉRICO");
+      // Ya NO expulsa al espacio por subir: navegar la Tierra es continuo.
+      // El salto hiperespacial queda solo en la tecla H / botón de Mundos.
+      if (state.shipPos.y > 420) state.shipPos.y = 420; // techo blando de crucero
     }
   });
 
@@ -1023,7 +1155,12 @@
       var p = state.flightMode === "launching" ? state.shipGroup.position : (state.flightMode === "flying" ? state.shipPos : state.padPos);
       return { x: p.x, y: p.y, z: p.z, yaw: state.flightMode === "flying" ? state.shipYaw : state.padYaw };
     },
-    getLandingPads: function () { return LANDING_PADS; }
+    getLandingPads: function () { return LANDING_PADS; },
+    navegarTierra: startEarthNavigation,
+    detenerNavegacionTierra: stopEarthNavigation,
+    aterrizarEnCivilizacion: landOnNearestCiv,
+    navegandoTierra: function () { return !!state.tierra.activa; },
+    NavTierra: NavTierra
   };
 
   injectStyles();
