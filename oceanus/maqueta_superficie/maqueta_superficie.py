@@ -1,4 +1,5 @@
 # Maqueta de superficie sobre el agua de Oceanus (Sagitario A).
+# Sin cables, fauna ni montañas flotantes: ver GUIA_SUPERFICIE.md.
 # Ejecutar: <venv>/bin/python maqueta_superficie.py   (bpy 5.0.1, Cycles CPU)
 # Geometría alineada con oceanus/blender/fase2.py (habitat, torres, cúpulas). Nivel del mar: z = 0.
 import bpy, math, os
@@ -44,6 +45,7 @@ m_roca = mat("M_Roca_Isla", (0.42, 0.36, 0.30, 1), rough=0.9)
 m_titan = mat("M_Titanio_Blanco", (0.85, 0.87, 0.9, 1), metal=0.6, rough=0.25)
 m_dome = mat("M_Policristal_Cupula", (0.2, 0.55, 0.6, 1), rough=0.05)
 m_rotor = mat("M_Rotor_Mareomotriz", (0.7, 0.72, 0.75, 1), metal=0.7, rough=0.3)
+m_fuelle = mat("M_Fuelle", (0.1, 0.12, 0.13, 1), rough=0.8)
 
 # 01. Superficie: plano con modificador Ocean (misma config que fase1)
 bpy.ops.mesh.primitive_plane_add(size=1400, location=(0, 0, 0))
@@ -60,7 +62,7 @@ mod.wind_velocity = 14.0
 shade(sea, m_agua)
 
 # 02. Islas pequeñas (regla de fase 2: islas, no 0 % tierra). Roca procedural, 40 m de eslora.
-def isla(name, loc, sx, sy, sz, seed):
+def isla(name, loc, sx, sy, sz):
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=5, radius=1.0, location=loc)
     o = bpy.context.active_object
     o.name = name
@@ -76,8 +78,8 @@ def isla(name, loc, sx, sy, sz, seed):
     to(COLS["02_ISLAS"], o)
     return o
 
-isla("Isla_Roca_Principal", (-70, 40, 0), 20, 16, 5, 1)
-isla("Isla_Roca_Secundaria", (95, -55, 0), 11, 9, 3, 2)
+isla("Isla_Roca_Principal", (-70, 40, 0), 20, 16, 5)
+isla("Isla_Roca_Secundaria", (55, -60, 0), 11, 9, 3)
 
 # 03. Habitat modular (fase2): anillo 55 m de diámetro, torre central, 6 cúpulas, tubos con fuelles
 hab = []
@@ -95,6 +97,14 @@ torre.name = "Habitat_Torre_Central"
 shade(torre, m_titan)
 to(COLS["03_HABITAT"], torre)
 
+bpy.ops.mesh.primitive_uv_sphere_add(radius=6.0, location=(0, 0, 19.5))
+cupula_c = bpy.context.active_object
+cupula_c.name = "Cupula_Policristal_Central"
+cupula_c.scale = (1.0, 1.0, 0.45)
+bpy.ops.object.transform_apply(scale=True)
+shade(cupula_c, m_dome)
+to(COLS["03_HABITAT"], cupula_c)
+
 for i in range(6):
     a = i * math.tau / 6
     bpy.ops.mesh.primitive_uv_sphere_add(radius=3.0, location=(17.5 * math.cos(a), 17.5 * math.sin(a), 13.5))
@@ -106,27 +116,35 @@ for i in range(6):
     to(COLS["03_HABITAT"], cu)
 
 for i in range(4):
-    a0, a1 = i * math.tau / 4, (i + 1) * math.tau / 4
-    p0 = Vector((17.5 * math.cos(a0), 17.5 * math.sin(a0), 6.0))
-    p1 = Vector((17.5 * math.cos(a1), 17.5 * math.sin(a1), 6.0))
+    a = math.pi / 4 + 2 * math.pi * i / 4
+    p0 = Vector((17.5 * math.cos(a), 17.5 * math.sin(a), 0.0))
+    p1 = Vector((30.0 * math.cos(a), 30.0 * math.sin(a), 0.0))
     bpy.ops.mesh.primitive_cylinder_add(radius=1.25, depth=(p1 - p0).length, location=(p0 + p1) / 2)
     tubo = bpy.context.active_object
-    tubo.name = f"Tubo_{i+1}"
-    tubo.rotation_euler = (p1 - p0).to_track_quat('Z', 'Y').to_euler()
+    tubo.name = f"Tubo_Transito_{i+1:02d}"
+    tubo.rotation_euler = (0, math.pi / 2, math.atan2(p1.y - p0.y, p1.x - p0.x))
+    bpy.ops.object.transform_apply(rotation=True)
     shade(tubo, m_titan)
     to(COLS["03_HABITAT"], tubo)
+    for k in (0.33, 0.66):
+        bpy.ops.mesh.primitive_torus_add(major_radius=1.4, minor_radius=0.25, location=p0 + (p1 - p0) * k)
+        f = bpy.context.active_object
+        f.name = f"Fuelle_{i+1:02d}_{int(k*100)}"
+        f.rotation_euler = (0, math.pi / 2, math.atan2(p1.y - p0.y, p1.x - p0.x))
+        shade(f, m_fuelle)
+        to(COLS["03_HABITAT"], f)
 
 # 04. Dos torres mareomotrices a 60 m del habitat; rotor vertical de 16.5 m de radio
-for sx, nombre in [(-60, "Torre_Mareomotriz_Oeste"), (60, "Torre_Mareomotriz_Este")]:
-    bpy.ops.mesh.primitive_cylinder_add(radius=2.0, depth=38.0, location=(sx, 0, 17.0))
+for i, sx in enumerate((-60.0, 60.0)):
+    bpy.ops.mesh.primitive_cylinder_add(radius=2.0, depth=38.0, location=(sx, 0, -2.0))
     t = bpy.context.active_object
-    t.name = nombre
+    t.name = f"Torre_Mareomotriz_{i+1:02d}"
     shade(t, m_titan)
     to(COLS["04_TORRES_MAREOMOTRICES"], t)
-    bpy.ops.mesh.primitive_torus_add(major_radius=16.5, minor_radius=0.9, location=(sx, -2.5, 14.0))
+    bpy.ops.mesh.primitive_torus_add(major_radius=16.5, minor_radius=0.9, location=(sx, 0, 14.0))
     r = bpy.context.active_object
-    r.name = nombre + "_Rotor"
-    r.rotation_euler = (math.radians(90), 0, 0)
+    r.name = f"Rotor_Mareomotriz_{i+1:02d}"
+    r.rotation_euler = (0, math.pi / 2, 0)
     shade(r, m_rotor)
     to(COLS["04_TORRES_MAREOMOTRICES"], r)
 
