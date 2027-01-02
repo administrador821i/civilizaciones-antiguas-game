@@ -4,17 +4,25 @@ Experiencia 3D unificada en el navegador (Three.js / WebGL + activos Blender 5.3
 
 ## Galería de capturas
 
+### Tierra y Civilizaciones Antiguas 3D
+
 | Globo 3D Interactivo (Planeta Tierra) | Antiguo Egipto — Guiza (2560 a.C.) |
 | :---: | :---: |
 | ![Globo 3D de la Tierra](docs/capturas/civilizaciones/01_globo_3d.png) | ![Pirámides de Guiza y Gran Esfinge](docs/capturas/civilizaciones/02_egipto_piramides.png) |
 
-| Templo del Valle (Antiguo Egipto) | La Atlántida — Metrópolis de Poseidón |
+| La Atlántida — Metrópolis de Poseidón | Machu Picchu — Imperio Inca (1470 d.C.) |
 | :---: | :---: |
-| ![Interior del Templo del Valle](docs/capturas/civilizaciones/03_egipto_templo_valle.png) | ![La Atlántida y el Gran Templo de Poseidón](docs/capturas/civilizaciones/04_atlantida_metropolis.png) |
+| ![La Atlántida y el Gran Templo de Poseidón](docs/capturas/civilizaciones/03_atlantida_metropolis.png) | ![Vista aérea de Machu Picchu y Huayna Picchu](docs/capturas/civilizaciones/04_machu_picchu_aereo.png) |
 
-**Machu Picchu — Imperio Inca (1470 d.C.)**
+### Universo 3D y Mundos Habitables
 
-![Vista aérea de Machu Picchu y Huayna Picchu](docs/capturas/civilizaciones/05_machu_picchu_aereo.png)
+| Universo 3D — Vía Láctea y Horizonte-I | Próxima Centauri b (Cañón Volcánico) |
+| :---: | :---: |
+| ![Universo 3D Vía Láctea y sistemas estelares](docs/capturas/civilizaciones/05_universo_3d.png) | ![Próxima Centauri b en vuelo libre](docs/capturas/civilizaciones/06_proxima_centauri_b.png) |
+
+**Gliese 163 d — Ciudadela Helada y Gigante Anillado**
+
+![Gliese 163 d con ciudadela helada, biodomos y gigante anillado](docs/capturas/civilizaciones/07_gliese_163d.png)
 
 ## Cómo jugar
 
